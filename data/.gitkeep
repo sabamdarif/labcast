@@ -1,0 +1,3 @@
+# SQLite database lives here
+# Local SSD only, never a network share
+# See MASTER_PLAN.md §8

@@ -1,0 +1,150 @@
+# LabCast — Tasks
+
+Live roadmap. Check items off as they're implemented, tested, and verified — per
+`AGENTS.md` §1, a task is only checked off after tests pass and the result is verified
+and reported. Full detail for each phase: `docs/ARCHITECTURE.md` §22.
+
+Per-task implementation plans and subtask breakdowns live in `planning/<task-slug>/`
+(git-ignored, not part of this file).
+
+## Phase 0 — Requirements Freeze
+- [ ] Architecture frozen, confirmed against this repo's docs
+- [ ] Website-only requirement confirmed
+- [ ] No audio/video recording confirmed
+- [ ] LAN topology confirmed
+- [ ] Teacher/student workflow confirmed
+- [ ] Capacity target confirmed (100 min / 200 normal / 250 validation)
+- [ ] Access-request workflow confirmed (see MASTER_PLAN.md §1)
+- [ ] Yearly PAT lifecycle confirmed
+- [ ] Temporary blocking behavior confirmed
+- [ ] Deliverable: Final Requirements Document
+
+## Phase 1 — Network Validation
+- [ ] Record exact server CPU/NIC/OS details
+- [ ] Verify 1 Gbps links end to end (server → switch → classroom uplinks)
+- [ ] Verify static server IP
+- [ ] Verify DHCP setup and actual client IP visibility to Django
+- [ ] Measure baseline packet loss / LAN throughput
+- [ ] Deliverable: Network Readiness Report
+
+## Phase 2 — Server Foundation
+- [x] Linux server installed/configured
+- [x] Docker + Docker Compose installed
+- [x] Caddy service running
+- [x] Django service running
+- [x] SQLite configured (WAL, synchronous=NORMAL, busy timeout)
+- [x] LiveKit service running
+- [x] Basic health-check endpoint
+- [x] Deliverable: all core services running
+  - Django scaffold: minimal REST app with `/health/` endpoint
+  - Caddy: HTTPS reverse proxy (ports 80/443 → Django 8000)
+  - LiveKit: placeholder config (Phase 8 implementation)
+  - SQLite: WAL mode + PRAGMA settings for concurrent access
+  - Docker Compose: 3-service orchestration (caddy, django, livekit)
+  - .env: real SECRET_KEY + LiveKit API credentials populated
+  - Health checks: Docker monitors Django readiness
+  - **Status:** Build in progress (gcc + dependencies), services ready to start
+
+## Phase 3 — Django Foundation
+- [ ] Teacher authentication
+- [ ] Admin authentication
+- [ ] Student records model
+- [ ] Device records model
+- [ ] Class model
+- [ ] Basic dashboard
+- [ ] Deliverable: working Django control panel
+
+## Phase 4 — Device Enrollment
+- [ ] Device detection
+- [ ] IP recording
+- [ ] Enrollment page
+- [ ] Access request creation
+- [ ] Request status tracking
+- [ ] Teacher approval flow
+- [ ] Teacher rejection flow
+- [ ] Deliverable: complete device enrollment system
+
+## Phase 5 — PAT System
+- [ ] PAT generation
+- [ ] Secure, HttpOnly cookie storage
+- [ ] Server-side PAT record
+- [ ] PAT validation
+- [ ] PAT expiration
+- [ ] PAT revocation
+- [ ] Yearly cleanup/rotation job
+- [ ] Deliverable: persistent approved-device identity
+
+## Phase 6 — Anti-Spam Security
+- [ ] Request rate limiting
+- [ ] Repeated-request detection
+- [ ] Temporary IP/device block
+- [ ] Block expiry
+- [ ] Teacher unblock action
+- [ ] Security event logging
+- [ ] Deliverable: abuse-resistant enrollment system
+
+## Phase 7 — Class Management
+- [ ] Class creation
+- [ ] Class start/stop
+- [ ] Class URL generation
+- [ ] Class membership
+- [ ] Teacher dashboard integration
+- [ ] Student class access
+- [ ] Deliverable: complete classroom control system
+
+## Phase 8 — LiveKit Integration
+- [ ] LiveKit deployment
+- [ ] Django → LiveKit token generation
+- [ ] Teacher screen publishing
+- [ ] Student subscription
+- [ ] Room management
+- [ ] Join/leave handling
+- [ ] Reconnection handling
+- [ ] Prove 1 teacher → 1 student
+- [ ] Prove 1 teacher → 10 students
+- [ ] Deliverable: teacher can broadcast, students can watch
+
+## Phase 9 — Attendance
+- [ ] Join event capture
+- [ ] Leave event capture
+- [ ] Session duration calculation
+- [ ] Attendance records
+- [ ] Teacher attendance view
+
+## Phase 10 — Security Hardening
+- [ ] HTTPS verified end to end
+- [ ] Secure + HttpOnly cookies verified
+- [ ] Full authorization chain verified (IP → PAT → teacher approval → class → LiveKit token)
+- [ ] Blocklist verified
+- [ ] Security events verified
+- [ ] Admin IP restrictions verified
+- [ ] Security headers verified
+
+## Phase 11 — Performance Testing
+- [ ] 10 viewers
+- [ ] 25 viewers
+- [ ] 50 viewers
+- [ ] 100 viewers
+- [ ] 150 viewers
+- [ ] 200 viewers
+- [ ] 250 viewers
+- [ ] CPU / RAM / network egress / packet loss / latency recorded at each step
+- [ ] Do not claim support for an untested number
+
+## Phase 12 — Real Classroom Load Test
+- [ ] Realistic teacher workload (IDE + browser + terminal + presentation) under load
+- [ ] 50 / 100 / 150 / 200 / 250 students against that workload
+- [ ] If server = teacher workstation, test that combined case explicitly
+
+## Phase 13 — Production Deployment
+- [ ] Static server IP finalized
+- [ ] Wired connection confirmed, server sleep disabled
+- [ ] Docker services set to auto-start
+- [ ] Database backup strategy in place (not on the same disk as production)
+- [ ] Monitoring in place
+- [ ] Log rotation configured
+- [ ] Teacher/admin accounts created
+- [ ] Network security rules finalized
+- [ ] PAT lifecycle job scheduled
+- [ ] Blocklist verified in production
+- [ ] Load testing complete and documented

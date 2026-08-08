@@ -1,0 +1,12 @@
+# LabCast Caddy Configuration
+# SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+
+{
+    auto_https off
+}
+
+:80 {
+    reverse_proxy /health django:8000
+    reverse_proxy /admin django:8000
+    reverse_proxy / django:8000
+}
