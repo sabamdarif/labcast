@@ -1,6 +1,6 @@
 Django==4.2.14
 gunicorn==21.2.0
 python-dotenv==1.0.1
-livekit==0.11.0
+livekit==1.1.14
 livekit-protocol==0.13.3
 requests==2.32.3
