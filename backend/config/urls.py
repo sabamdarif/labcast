@@ -4,17 +4,16 @@ SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.
 """
 
 from django.contrib import admin
-from django.urls import path
 from django.http import JsonResponse
+from django.urls import path
+
 
 def health_check(request):
     """Health-check endpoint for orchestration."""
-    return JsonResponse({
-        'status': 'ok',
-        'service': 'labcast-django'
-    })
+    return JsonResponse({"status": "ok", "service": "labcast-django"})
+
 
 urlpatterns = [
-    path('health/', health_check, name='health'),
-    path('admin/', admin.site.urls),
+    path("health/", health_check, name="health"),
+    path("admin/", admin.site.urls),
 ]
