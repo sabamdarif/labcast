@@ -25,13 +25,13 @@ services:
       dockerfile: Dockerfile
     container_name: labcast-django
     command: >
-      sh -c "python manage.py migrate &&
-             python manage.py runserver 0.0.0.0:8000"
+      sh -c "uv run manage.py migrate &&
+             uv run gunicorn --bind 0.0.0.0:8000 --workers 4 --timeout 60 config.wsgi:application"
     environment:
       - DEBUG=${DEBUG:-False}
       - SECRET_KEY=${SECRET_KEY}
       - ALLOWED_HOSTS=${ALLOWED_HOSTS:-localhost,127.0.0.1}
-      - DATABASE_URL=sqlite:////data/db.sqlite3
+      - DB_PATH=/data/labcast.db
     volumes:
       - ./backend:/app
       - data:/data

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Sign in — LabCast{% endblock %}
+{% block content %}
+<div class="login-box">
+  <h1>LabCast</h1>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    {% if form.errors %}
+      <p class="error">Invalid username or password.</p>
+    {% endif %}
+    <button type="submit">Sign in</button>
+  </form>
+</div>
+{% endblock %}

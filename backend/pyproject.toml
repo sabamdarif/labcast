@@ -33,6 +33,9 @@ target-version = "py313"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP"]
 
+[tool.ruff.lint.per-file-ignores]
+"*/migrations/*.py" = ["E501"]
+
 [tool.mypy]
 python_version = "3.13"
 plugins = ["mypy_django_plugin.main"]

@@ -1,0 +1,34 @@
+/* SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com> */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body   { font-family: system-ui, sans-serif; background: #f5f5f5; color: #222; }
+
+.site-header { display: flex; justify-content: space-between; align-items: center;
+               padding: .75rem 1.5rem; background: #1a1a2e; color: #fff; }
+.site-header a { color: #adf; text-decoration: none; margin-left: 1rem; }
+.logo { font-weight: 700; font-size: 1.1rem; letter-spacing: .05em; }
+
+.content { max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
+h1 { margin-bottom: 1.25rem; }
+h2 { margin: 1.5rem 0 .75rem; }
+
+.stats { display: flex; gap: 1rem; margin-bottom: 2rem; flex-wrap: wrap; }
+.stat-card { background: #fff; border-radius: 6px; padding: 1.25rem 1.75rem;
+             box-shadow: 0 1px 3px rgba(0,0,0,.08); text-align: center; min-width: 120px; }
+.stat-value { display: block; font-size: 2rem; font-weight: 700; color: #1a1a2e; }
+.stat-label { display: block; font-size: .85rem; color: #666; margin-top: .25rem; }
+
+table { width: 100%; border-collapse: collapse; background: #fff;
+        border-radius: 6px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+th, td { padding: .65rem 1rem; text-align: left; border-bottom: 1px solid #eee; }
+th { background: #f0f0f0; font-weight: 600; }
+
+.login-box { max-width: 360px; margin: 4rem auto; background: #fff;
+             padding: 2rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
+.login-box h1 { text-align: center; margin-bottom: 1.5rem; color: #1a1a2e; }
+.login-box p  { margin-bottom: .75rem; }
+.login-box input { width: 100%; padding: .5rem .75rem; border: 1px solid #ccc;
+                   border-radius: 4px; font-size: 1rem; }
+.login-box button { width: 100%; padding: .6rem; background: #1a1a2e; color: #fff;
+                    border: none; border-radius: 4px; font-size: 1rem; cursor: pointer;
+                    margin-top: 1rem; }
+.error { color: #c00; font-size: .9rem; margin-bottom: .5rem; }

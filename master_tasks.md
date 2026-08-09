@@ -46,13 +46,13 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
   - **Status:** Build in progress (gcc + dependencies), services ready to start
 
 ## Phase 3 — Django Foundation
-- [ ] Teacher authentication
-- [ ] Admin authentication
-- [ ] Student records model
-- [ ] Device records model
-- [ ] Class model
-- [ ] Basic dashboard
-- [ ] Deliverable: working Django control panel
+- [x] Teacher authentication
+- [x] Admin authentication
+- [x] Student records model
+- [x] Device records model
+- [x] Class model
+- [x] Basic dashboard
+- [x] Deliverable: working Django control panel
 
 ## Phase 4 — Device Enrollment
 - [ ] Device detection

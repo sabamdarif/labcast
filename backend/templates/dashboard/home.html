@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — LabCast{% endblock %}
+{% block content %}
+<h1>Teacher Dashboard</h1>
+<section class="stats">
+  <div class="stat-card">
+    <span class="stat-value">{{ student_count }}</span>
+    <span class="stat-label">Students</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-value">{{ pending_device_count }}</span>
+    <span class="stat-label">Pending devices</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-value">{{ active_class_count }}</span>
+    <span class="stat-label">Active classes</span>
+  </div>
+</section>
+
+<section>
+  <h2>Your Classes</h2>
+  {% if classes %}
+  <table>
+    <thead><tr><th>Name</th><th>Status</th><th>Created</th></tr></thead>
+    <tbody>
+    {% for cls in classes %}
+      <tr>
+        <td>{{ cls.name }}</td>
+        <td>{{ cls.get_status_display }}</td>
+        <td>{{ cls.created_at|date:"Y-m-d H:i" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p>No classes yet.</p>
+  {% endif %}
+</section>
+{% endblock %}
