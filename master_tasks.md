@@ -8,16 +8,16 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
 (git-ignored, not part of this file).
 
 ## Phase 0 — Requirements Freeze
-- [ ] Architecture frozen, confirmed against this repo's docs
-- [ ] Website-only requirement confirmed
-- [ ] No audio/video recording confirmed
-- [ ] LAN topology confirmed
-- [ ] Teacher/student workflow confirmed
-- [ ] Capacity target confirmed (100 min / 200 normal / 250 validation)
-- [ ] Access-request workflow confirmed (see MASTER_PLAN.md §1)
-- [ ] Yearly PAT lifecycle confirmed
-- [ ] Temporary blocking behavior confirmed
-- [ ] Deliverable: Final Requirements Document
+- [x] Architecture frozen, confirmed against this repo's docs
+- [x] Website-only requirement confirmed
+- [x] No audio/video recording confirmed
+- [x] LAN topology confirmed (star)
+- [x] Teacher/student workflow confirmed
+- [x] Capacity target confirmed (100 min / 500 max — see MASTER_PLAN.md §11, 500 exceeds 1 Gbps)
+- [x] Access-request workflow confirmed (see MASTER_PLAN.md §1)
+- [x] Yearly PAT lifecycle confirmed
+- [x] Temporary blocking behavior confirmed
+- [x] Deliverable: Final Requirements Document — `master_plan.md` §0
 
 ## Phase 1 — Network Validation
 - [ ] Record exact server CPU/NIC/OS details
@@ -57,6 +57,9 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
 ## Phase 4 — Device Enrollment
 - [ ] Device detection
 - [ ] IP recording
+- [ ] Registered lab-IP list (teacher-managed; drives tiered block expiry)
+- [ ] Custom admin page (host-only): register/remove/block teacher devices, manage lab IPs
+- [ ] `Device.role` (student / teacher)
 - [ ] Enrollment page
 - [ ] Access request creation
 - [ ] Request status tracking
@@ -65,10 +68,11 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
 - [ ] Deliverable: complete device enrollment system
 
 ## Phase 5 — PAT System
-- [ ] PAT generation
-- [ ] Secure, HttpOnly cookie storage
+- [ ] PAT generation (256-bit CSPRNG, stored SHA-256 hashed)
+- [ ] Secure, HttpOnly, SameSite=Strict cookie storage
 - [ ] Server-side PAT record
-- [ ] PAT validation
+- [ ] PAT validation (timing-safe compare, IP-bound)
+- [ ] Teacher PAT + Django login required to publish
 - [ ] PAT expiration
 - [ ] PAT revocation
 - [ ] Yearly cleanup/rotation job
@@ -78,7 +82,7 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
 - [ ] Request rate limiting
 - [ ] Repeated-request detection
 - [ ] Temporary IP/device block
-- [ ] Block expiry
+- [ ] Tiered block expiry (registered IP → next server-local midnight; unregistered → manual only)
 - [ ] Teacher unblock action
 - [ ] Security event logging
 - [ ] Deliverable: abuse-resistant enrollment system
@@ -88,7 +92,9 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
 - [ ] Class start/stop
 - [ ] Class URL generation
 - [ ] Class membership
-- [ ] Teacher dashboard integration
+- [ ] Per-join identity form (name / roll no / machine no — never prefilled)
+- [ ] Teacher dashboard integration (joined count + name/roll/machine detail view)
+- [ ] Teacher block/kick action on a joined device
 - [ ] Student class access
 - [ ] Deliverable: complete classroom control system
 
@@ -96,7 +102,7 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
 - [ ] LiveKit deployment
 - [ ] Django → LiveKit token generation
 - [ ] Teacher screen publishing
-- [ ] Student subscription
+- [ ] Student subscription (subscribe-only enforced by token grant, not UI)
 - [ ] Room management
 - [ ] Join/leave handling
 - [ ] Reconnection handling
@@ -105,7 +111,7 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
 - [ ] Deliverable: teacher can broadcast, students can watch
 
 ## Phase 9 — Attendance
-- [ ] Join event capture
+- [ ] Join event capture (with name / roll no / machine no from the join form)
 - [ ] Leave event capture
 - [ ] Session duration calculation
 - [ ] Attendance records
@@ -113,11 +119,14 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
 
 ## Phase 10 — Security Hardening
 - [ ] HTTPS verified end to end
-- [ ] Secure + HttpOnly cookies verified
+- [ ] Secure + HttpOnly + SameSite cookies verified
 - [ ] Full authorization chain verified (IP → PAT → teacher approval → class → LiveKit token)
 - [ ] Blocklist verified
 - [ ] Security events verified
-- [ ] Admin IP restrictions verified
+- [ ] Admin plane unreachable from LAN — verified from a second machine, not just asserted
+- [ ] Teacher PAT alone cannot publish without login — verified by replaying a copied cookie
+- [ ] PATs confirmed hashed at rest (no plaintext token in the DB)
+- [ ] Switch hardening in place (DHCP snooping, IP Source Guard, port security) — IP binding depends on it
 - [ ] Security headers verified
 
 ## Phase 11 — Performance Testing
@@ -128,6 +137,7 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
 - [ ] 150 viewers
 - [ ] 200 viewers
 - [ ] 250 viewers
+- [ ] 500 viewers — **blocked on 2.5/10 Gbps NIC** (1 Gbps saturates at ~250; see master_plan.md §20)
 - [ ] CPU / RAM / network egress / packet loss / latency recorded at each step
 - [ ] Do not claim support for an untested number
 
