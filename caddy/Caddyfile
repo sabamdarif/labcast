@@ -5,8 +5,20 @@
     auto_https off
 }
 
+# LAN-facing listener. Admin is deliberately NOT served here (master_plan.md §9).
 :80 {
-    reverse_proxy /health django:8000
-    reverse_proxy /admin django:8000
-    reverse_proxy / django:8000
+    handle /admin* {
+        abort
+    }
+    handle {
+        reverse_proxy django:8000
+    }
+}
+
+# Admin plane. docker-compose publishes this as 127.0.0.1:8443 only, so the host
+# kernel refuses LAN connections before Caddy or Django runs. Do NOT add `bind
+# 127.0.0.1` here — that binds the container's loopback, which Docker's published
+# port cannot reach, and the listener would answer nobody at all.
+:8443 {
+    reverse_proxy django:8000
 }
