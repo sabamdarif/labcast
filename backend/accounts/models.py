@@ -18,8 +18,11 @@ class User(AbstractUser):
 
 class Student(models.Model):
     """
-    A school student. Not a Django auth user.
-    Identity is tied to devices via PAT (Phase 5).
+    School roster entry — a reference list, not an identity mechanism.
+
+    Students are not authenticated and are not linked to devices. Who is at a
+    machine is captured per-join on Attendance (Phase 9); this table only
+    records who exists.
     """
 
     name = models.CharField(max_length=200)
