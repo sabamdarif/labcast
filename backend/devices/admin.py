@@ -6,7 +6,7 @@ from .models import Device, DeviceStatus
 
 @admin.register(Device)
 class DeviceAdmin(admin.ModelAdmin):
-    list_display = ("hostname", "last_seen_ip", "mac_address", "student", "status", "created_at")
+    list_display = ("hostname", "last_seen_ip", "mac_address", "status", "created_at")
     list_filter = ("status",)
     search_fields = ("hostname", "last_seen_ip", "mac_address")
     readonly_fields = ("created_at", "updated_at")

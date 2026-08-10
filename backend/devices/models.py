@@ -14,6 +14,9 @@ class Device(models.Model):
     """
     A student computer. Identity established by MAC + IP at enrollment.
     Status drives the entire authorization chain.
+
+    A Device has no persistent owner. Students use whatever machine is free, so
+    name/roll/machine are collected per-join on Attendance (Phase 9), never here.
     """
 
     hostname = models.CharField(
@@ -33,13 +36,6 @@ class Device(models.Model):
         protocol="both",
         db_index=True,
         help_text="Most recent IP seen by Django. Updated on every request.",
-    )
-    student = models.ForeignKey(
-        "accounts.Student",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="devices",
     )
     status = models.CharField(
         max_length=10,
