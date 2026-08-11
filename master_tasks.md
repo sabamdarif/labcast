@@ -55,17 +55,17 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
 - [x] Deliverable: working Django control panel
 
 ## Phase 4 — Device Enrollment
-- [ ] Device detection
-- [ ] IP recording
-- [ ] Registered lab-IP list (teacher-managed; drives tiered block expiry)
-- [ ] Custom admin page (host-only): register/remove/block teacher devices, manage lab IPs
-- [ ] `Device.role` (student / teacher)
-- [ ] Enrollment page
-- [ ] Access request creation
-- [ ] Request status tracking
-- [ ] Teacher approval flow
-- [ ] Teacher rejection flow
-- [ ] Deliverable: complete device enrollment system
+- [x] Device detection
+- [x] IP recording
+- [x] Registered lab-IP list (teacher-managed; drives tiered block expiry)
+- [x] Custom admin page (host-only): register/remove/block teacher devices, manage lab IPs
+- [x] `Device.role` (student / teacher)
+- [x] Enrollment page
+- [x] Access request creation
+- [x] Request status tracking
+- [x] Teacher approval flow
+- [x] Teacher rejection flow
+- [x] Deliverable: complete device enrollment system
 
 ## Phase 5 — PAT System
 - [ ] PAT generation (256-bit CSPRNG, stored SHA-256 hashed)

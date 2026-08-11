@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Admin Panel — LabCast{% endblock %}
+{% block content %}
+<h1>Admin Panel</h1>
+<section class="stats">
+  <div class="stat-card">
+    <span class="stat-value">{{ teacher_device_count }}</span>
+    <span class="stat-label">Teacher devices</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-value">{{ registered_ip_count }}</span>
+    <span class="stat-label">Registered lab IPs</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-value">{{ pending_request_count }}</span>
+    <span class="stat-label">Pending requests</span>
+  </div>
+</section>
+<ul>
+  <li><a href="{% url 'admin_panel:teacher-devices' %}">Manage teacher devices</a></li>
+  <li><a href="{% url 'admin_panel:lab-ips' %}">Manage registered lab IPs</a></li>
+</ul>
+{% endblock %}

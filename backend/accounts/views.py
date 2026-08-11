@@ -4,7 +4,7 @@ from django.views.generic import TemplateView
 
 from accounts.models import Student
 from classes.models import ClassStatus, LabClass
-from devices.models import Device, DeviceStatus
+from devices.models import AccessRequest, AccessRequestStatus, Device, DeviceStatus
 
 
 class TeacherRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
@@ -29,4 +29,7 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
         ctx["classes"] = LabClass.objects.filter(
             teacher=self.request.user
         ).order_by("-created_at")[:10]
+        ctx["pending_request_count"] = AccessRequest.objects.filter(
+            status=AccessRequestStatus.PENDING
+        ).count()
         return ctx

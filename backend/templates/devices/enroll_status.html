@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Enrollment Status — LabCast{% endblock %}
+{% block content %}
+<h1>Enrollment Status</h1>
+{% if access_request %}
+  <p>Status: <strong>{{ access_request.get_status_display }}</strong></p>
+  {% if access_request.status == "PENDING" %}
+    <p>Your request is waiting for teacher approval. Please check back later.</p>
+  {% elif access_request.status == "APPROVED" %}
+    <p>Your device has been approved. You may now join a class session.</p>
+  {% elif access_request.status == "REJECTED" %}
+    <p>Your request was rejected. Contact your teacher for assistance.</p>
+  {% elif access_request.status == "BLOCKED" %}
+    <p>This device has been blocked. Contact your teacher to unblock it.</p>
+  {% else %}
+    <p>Your request status is {{ access_request.get_status_display }}.</p>
+  {% endif %}
+{% else %}
+  <p>No enrollment request found for your device. <a href="{% url 'devices:enroll' %}">Submit a request</a>.</p>
+{% endif %}
+{% endblock %}

@@ -15,6 +15,10 @@
     <span class="stat-value">{{ active_class_count }}</span>
     <span class="stat-label">Active classes</span>
   </div>
+  <div class="stat-card">
+    <span class="stat-value">{{ pending_request_count }}</span>
+    <span class="stat-label">Pending requests</span>
+  </div>
 </section>
 
 <section>
@@ -34,6 +38,15 @@
   </table>
   {% else %}
     <p>No classes yet.</p>
+  {% endif %}
+</section>
+
+<section>
+  <h2>Enrollment Requests</h2>
+  {% if pending_request_count %}
+    <p><a href="{% url 'pending-requests' %}">{{ pending_request_count }} pending request{{ pending_request_count|pluralize }}</a></p>
+  {% else %}
+    <p>No pending requests.</p>
   {% endif %}
 </section>
 {% endblock %}

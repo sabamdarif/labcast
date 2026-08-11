@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Registered Lab IPs — LabCast Admin{% endblock %}
+{% block content %}
+<h1>Registered Lab IPs</h1>
+<a href="{% url 'admin_panel:home' %}">← Admin Panel</a>
+
+<h2>Add a Lab IP</h2>
+<form method="post" action="{% url 'admin_panel:add-lab-ip' %}">
+  {% csrf_token %}
+  <p><label>IP Address: <input type="text" name="ip_address" required></label></p>
+  <p><label>Label (optional): <input type="text" name="label"></label></p>
+  <button type="submit">Add</button>
+</form>
+
+<h2>Registered IPs</h2>
+{% if ips %}
+<table>
+  <thead><tr><th>IP Address</th><th>Label</th><th>Added</th><th>Actions</th></tr></thead>
+  <tbody>
+  {% for ip in ips %}
+    <tr>
+      <td>{{ ip.ip_address }}</td>
+      <td>{{ ip.label }}</td>
+      <td>{{ ip.created_at|date:"Y-m-d" }}</td>
+      <td>
+        <form method="post" action="{% url 'admin_panel:remove-lab-ip' ip.pk %}">
+          {% csrf_token %}<button type="submit">Remove</button>
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+  <p>No lab IPs registered.</p>
+{% endif %}
+{% endblock %}
