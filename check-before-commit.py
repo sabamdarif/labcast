@@ -25,7 +25,7 @@ BACKEND_DIR = (Path(__file__).resolve().parent / "backend").resolve()
 def run_check(name: str, *command: str) -> None:
     """Run a check command and print its status, exiting on failure."""
     print(f"\n{BLUE}Running {name}...{NC}")
-    result = subprocess.run(command, cwd=BACKEND_DIR)
+    result = subprocess.run(command, cwd=BACKEND_DIR, check=False)
     if result.returncode == 0:
         print(f"{GREEN}\u2713 {name} passed!{NC}")
     else:

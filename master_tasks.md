@@ -86,13 +86,24 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
   - **Status:** 32 tests, `./check-before-commit` green, migration 0004 applies clean
 
 ## Phase 6 — Anti-Spam Security
-- [ ] Request rate limiting
-- [ ] Repeated-request detection
-- [ ] Temporary IP/device block
-- [ ] Tiered block expiry (registered IP → next server-local midnight; unregistered → manual only)
-- [ ] Teacher unblock action
-- [ ] Security event logging
-- [ ] Deliverable: abuse-resistant enrollment system
+- [x] Request rate limiting
+- [x] Repeated-request detection
+- [x] Temporary IP/device block
+- [x] Tiered block expiry (registered IP → next server-local midnight; unregistered → manual only)
+- [x] Teacher unblock action
+- [x] Security event logging
+- [x] Deliverable: abuse-resistant enrollment system
+  - `security.BlockRecord` — status BLOCKED + PAT revoked + live requests BLOCKED in one
+    place; `expires_at` NULL (indefinite) or next server-local midnight for spam on a
+    registered IP; expiry is lazy on first read, no scheduled job
+  - `security.SecurityEvent` — `device_blocked`, `device_unblocked`, `pat_ip_mismatch`
+    audit trail; teacher dashboard list + Django admin (break-glass)
+  - `EnrollView.post` — blocked devices get no new request; > `ENROLL_RATE_LIMIT`
+    creations per `ENROLL_RATE_WINDOW_MINUTES` earns a block
+  - Teacher dashboard: blocked-devices list + unblock action, security-events list,
+    blocked-device count
+  - **Status:** 18 Phase 6 tests, 86 total, `./check-before-commit.py` green, migration
+    `security 0001` applies clean
 
 ## Phase 7 — Class Management
 - [ ] Class creation

@@ -18,4 +18,15 @@ urlpatterns = [
         device_views.RejectRequestView.as_view(),
         name="reject-request",
     ),
+    path("blocks/", device_views.BlockedDevicesView.as_view(), name="blocked-devices"),
+    path(
+        "blocks/<int:pk>/unblock/",
+        device_views.UnblockDeviceView.as_view(),
+        name="unblock-device",
+    ),
+    path(
+        "security-events/",
+        device_views.SecurityEventsView.as_view(),
+        name="security-events",
+    ),
 ]

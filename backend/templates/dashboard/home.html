@@ -19,6 +19,10 @@
     <span class="stat-value">{{ pending_request_count }}</span>
     <span class="stat-label">Pending requests</span>
   </div>
+  <div class="stat-card">
+    <span class="stat-value">{{ blocked_device_count }}</span>
+    <span class="stat-label">Blocked devices</span>
+  </div>
 </section>
 
 <section>
@@ -48,5 +52,10 @@
   {% else %}
     <p>No pending requests.</p>
   {% endif %}
+</section>
+
+<section>
+  <h2>Security</h2>
+  <p><a href="{% url 'blocked-devices' %}">Blocked devices</a> · <a href="{% url 'security-events' %}">Security events</a></p>
 </section>
 {% endblock %}

@@ -2,6 +2,8 @@
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 from django.contrib import admin
 
+from security.models import BlockRecord
+
 from .models import AccessRequest, Device, DeviceStatus, DeviceToken, RegisteredIP
 
 
@@ -19,11 +21,16 @@ class DeviceAdmin(admin.ModelAdmin):
 
     @admin.action(description="Block selected devices")
     def block_devices(self, request, queryset):
-        queryset.update(status=DeviceStatus.BLOCKED)
-        # A block that leaves the PAT live would let the device keep asserting the
-        # identity the block was meant to take away.
+        # BlockRecord.block() sets status, revokes the PAT and marks live requests
+        # BLOCKED in one place; a deliberate admin block is indefinite (tiered=False).
         for device in queryset:
-            DeviceToken.revoke_for(device)
+            BlockRecord.block(
+                device,
+                device.last_seen_ip,
+                "Admin block",
+                created_by=getattr(request, "user", None),
+                tiered=False,
+            )
 
 
 @admin.register(DeviceToken)

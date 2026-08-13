@@ -56,4 +56,7 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
         ctx["pending_request_count"] = AccessRequest.objects.filter(
             status=AccessRequestStatus.PENDING
         ).count()
+        ctx["blocked_device_count"] = Device.objects.filter(
+            status=DeviceStatus.BLOCKED
+        ).count()
         return ctx

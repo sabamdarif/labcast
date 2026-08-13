@@ -2,6 +2,9 @@
 {% block title %}Enrollment Status — LabCast{% endblock %}
 {% block content %}
 <h1>Enrollment Status</h1>
+{% if block %}
+  <p>This device is <strong>blocked</strong>{% if block.expires_at %} until {{ block.expires_at|date:"Y-m-d H:i" }}{% else %} indefinitely{% endif %}. Contact your teacher to unblock it.</p>
+{% endif %}
 {% if access_request %}
   <p>Status: <strong>{{ access_request.get_status_display }}</strong></p>
   {% if access_request.status == "PENDING" %}

@@ -104,6 +104,11 @@ PAT_LIFETIME_DAYS = 365  # R9: PATs expire and rotate yearly
 # silently instead of protecting anything.
 PAT_COOKIE_SECURE = not DEBUG
 
+# Anti-spam enrollment (master_plan.md §4) — a device that creates more requests
+# than ENROLL_RATE_LIMIT inside the window is blocked instead.
+ENROLL_RATE_LIMIT = 3
+ENROLL_RATE_WINDOW_MINUTES = 10
+
 # Security headers (hardened in production)
 if not DEBUG:
     SECURE_SSL_REDIRECT = True

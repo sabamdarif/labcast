@@ -184,6 +184,11 @@ class DeviceToken(models.Model):
                 ip_address,
                 token.ip_address,
             )
+            # Local import: security.models imports this module, so a top-level
+            # import here would cycle the two apps.
+            from security.events import log_event
+
+            log_event("pat_ip_mismatch", ip_address, token.device, f"bound to {token.ip_address}")
             return None
         return token
 
