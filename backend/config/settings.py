@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+# SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 """
 LabCast Django Configuration
 """
@@ -94,6 +95,14 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# PAT — persistent device identity (master_plan.md §9, R16)
+PAT_COOKIE_NAME = "labcast_pat"
+PAT_LIFETIME_DAYS = 365  # R9: PATs expire and rotate yearly
+# Secure is mandatory in production. Left off under DEBUG because a browser never
+# sends a Secure cookie over plain HTTP — enabling it in dev breaks enrollment
+# silently instead of protecting anything.
+PAT_COOKIE_SECURE = not DEBUG
 
 # Security headers (hardened in production)
 if not DEBUG:

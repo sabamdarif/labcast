@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+# SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 from django.contrib import admin
 
-from .models import AccessRequest, Device, DeviceStatus, RegisteredIP
+from .models import AccessRequest, Device, DeviceStatus, DeviceToken, RegisteredIP
 
 
 @admin.register(Device)
@@ -19,6 +20,32 @@ class DeviceAdmin(admin.ModelAdmin):
     @admin.action(description="Block selected devices")
     def block_devices(self, request, queryset):
         queryset.update(status=DeviceStatus.BLOCKED)
+        # A block that leaves the PAT live would let the device keep asserting the
+        # identity the block was meant to take away.
+        for device in queryset:
+            DeviceToken.revoke_for(device)
+
+
+@admin.register(DeviceToken)
+class DeviceTokenAdmin(admin.ModelAdmin):
+    """
+    Break-glass view of the PAT records (master_plan.md §9). Tokens are minted by the
+    request path, never here — there is no raw value to hand out from an admin form.
+    """
+
+    list_display = ("device", "ip_address", "issued_at", "expires_at", "revoked_at")
+    list_filter = ("device__role",)
+    search_fields = ("device__hostname", "ip_address")
+    readonly_fields = ("device", "token_hash", "ip_address", "issued_at", "expires_at")
+    actions = ["revoke_tokens"]
+
+    def has_add_permission(self, request) -> bool:
+        return False
+
+    @admin.action(description="Revoke selected PATs")
+    def revoke_tokens(self, request, queryset):
+        for token in queryset:
+            token.revoke()
 
 
 @admin.register(RegisteredIP)
@@ -34,4 +61,3 @@ class AccessRequestAdmin(admin.ModelAdmin):
     list_filter = ("status",)
     search_fields = ("ip_address",)
     readonly_fields = ("created_at", "resolved_at")
-
