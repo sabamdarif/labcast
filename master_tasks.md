@@ -68,15 +68,22 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
 - [x] Deliverable: complete device enrollment system
 
 ## Phase 5 — PAT System
-- [ ] PAT generation (256-bit CSPRNG, stored SHA-256 hashed)
-- [ ] Secure, HttpOnly, SameSite=Strict cookie storage
-- [ ] Server-side PAT record
-- [ ] PAT validation (timing-safe compare, IP-bound)
-- [ ] Teacher PAT + Django login required to publish
-- [ ] PAT expiration
-- [ ] PAT revocation
-- [ ] Yearly cleanup/rotation job
-- [ ] Deliverable: persistent approved-device identity
+- [x] PAT generation (256-bit CSPRNG, stored SHA-256 hashed)
+- [x] Secure, HttpOnly, SameSite=Strict cookie storage
+- [x] Server-side PAT record
+- [x] PAT validation (timing-safe compare, IP-bound)
+- [x] Teacher PAT + Django login required to publish
+- [x] PAT expiration
+- [x] PAT revocation
+- [x] Yearly cleanup/rotation job
+- [x] Deliverable: persistent approved-device identity
+  - `devices.DeviceToken` — `secrets.token_urlsafe(32)`, SHA-256 at rest, IP-bound,
+    365-day expiry, revocable; one live PAT per device
+  - Issued by `DeviceDetectionMiddleware` on the device's own next request —
+    approval happens in the teacher's browser, so it cannot set the cookie itself
+  - `TeacherDeviceRequiredMixin` — the publish gate for Phase 8 (PAT + login, R15)
+  - `manage.py rotate_pats [--dry-run]` — cron target for Phase 13
+  - **Status:** 32 tests, `./check-before-commit` green, migration 0004 applies clean
 
 ## Phase 6 — Anti-Spam Security
 - [ ] Request rate limiting

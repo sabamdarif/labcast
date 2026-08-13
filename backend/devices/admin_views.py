@@ -3,7 +3,14 @@ from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import ListView, TemplateView, View
 
-from devices.models import AccessRequest, Device, DeviceRole, DeviceStatus, RegisteredIP
+from devices.models import (
+    AccessRequest,
+    Device,
+    DeviceRole,
+    DeviceStatus,
+    DeviceToken,
+    RegisteredIP,
+)
 
 
 class AdminRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
@@ -59,6 +66,9 @@ class RemoveTeacherDeviceView(AdminRequiredMixin, View):
         device.role = DeviceRole.STUDENT
         device.status = DeviceStatus.REVOKED
         device.save(update_fields=["role", "status"])
+        # §4: removing a teacher device invalidates its PAT immediately — otherwise
+        # the cookie on that machine would still assert teacher-device identity.
+        DeviceToken.revoke_for(device)
         return redirect("admin_panel:teacher-devices")
 
 
