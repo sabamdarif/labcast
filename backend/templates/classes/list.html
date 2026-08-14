@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Classes — LabCast{% endblock %}
+{% block content %}
+<h1>Classes</h1>
+<p><a href="{% url 'classes:create' %}">+ New class</a> &middot; <a href="{% url 'dashboard' %}">Dashboard</a></p>
+{% if classes %}
+<table>
+  <thead><tr><th>Name</th><th>Status</th><th>Created</th><th></th></tr></thead>
+  <tbody>
+  {% for cls in classes %}
+    <tr>
+      <td><a href="{% url 'classes:detail' cls.room_id %}">{{ cls.name }}</a></td>
+      <td>{{ cls.get_status_display }}</td>
+      <td>{{ cls.created_at|date:"Y-m-d H:i" }}</td>
+      <td>
+        {% if cls.status == "PENDING" %}
+          <form method="post" action="{% url 'classes:start' cls.room_id %}" style="display:inline">{% csrf_token %}<button type="submit">Start</button></form>
+        {% elif cls.status == "ACTIVE" %}
+          <form method="post" action="{% url 'classes:stop' cls.room_id %}" style="display:inline">{% csrf_token %}<button type="submit">Stop</button></form>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+  <p>No classes yet.</p>
+{% endif %}
+{% endblock %}

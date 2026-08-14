@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ lab_class.name }} — LabCast{% endblock %}
+{% block content %}
+<h1>{{ lab_class.name }}</h1>
+{% if state == "pending" %}
+  <p>This class has not started yet. Please wait.</p>
+{% elif state == "ended" %}
+  <p>This class has ended.</p>
+{% elif state == "enroll" %}
+  <p>Your device is not approved for LabCast yet.</p>
+  <p><a href="{% url 'devices:enroll' %}">Enroll your device</a></p>
+{% elif state == "blocked" %}
+  <p>This device is blocked from LabCast.</p>
+{% elif state == "joined" %}
+  <p>You are in this class.</p>
+{% elif state == "form" %}
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Join class</button>
+  </form>
+{% endif %}
+{% endblock %}

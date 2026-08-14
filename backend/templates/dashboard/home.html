@@ -27,13 +27,14 @@
 
 <section>
   <h2>Your Classes</h2>
+  <p><a href="{% url 'classes:create' %}">+ New class</a> &middot; <a href="{% url 'classes:list' %}">View all</a></p>
   {% if classes %}
   <table>
     <thead><tr><th>Name</th><th>Status</th><th>Created</th></tr></thead>
     <tbody>
     {% for cls in classes %}
       <tr>
-        <td>{{ cls.name }}</td>
+        <td><a href="{% url 'classes:detail' cls.room_id %}">{{ cls.name }}</a></td>
         <td>{{ cls.get_status_display }}</td>
         <td>{{ cls.created_at|date:"Y-m-d H:i" }}</td>
       </tr>

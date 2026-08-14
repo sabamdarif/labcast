@@ -20,4 +20,5 @@ urlpatterns = [
     path("dashboard/", include("accounts.dashboard_urls")),
     path("", include("devices.urls", namespace="devices")),
     path("admin-panel/", include("devices.admin_urls", namespace="admin_panel")),
+    path("", include("classes.urls")),
 ]

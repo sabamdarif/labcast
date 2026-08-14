@@ -106,15 +106,15 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
     `security 0001` applies clean
 
 ## Phase 7 — Class Management
-- [ ] Class creation
-- [ ] Class start/stop
-- [ ] Class URL generation
-- [ ] Class membership
-- [ ] Per-join identity form (name / roll no / machine no — never prefilled)
-- [ ] Teacher dashboard integration (joined count + name/roll/machine detail view)
-- [ ] Teacher block/kick action on a joined device
-- [ ] Student class access
-- [ ] Deliverable: complete classroom control system
+- [x] Class creation
+- [x] Class start/stop
+- [x] Class URL generation
+- [x] Class membership
+- [x] Per-join identity form (name / roll no / machine no — never prefilled)
+- [x] Teacher dashboard integration (joined count + name/roll/machine detail view)
+- [x] Teacher block/kick action on a joined device
+- [x] Student class access
+- [x] Deliverable: complete classroom control system
 
 ## Phase 8 — LiveKit Integration
 - [ ] LiveKit deployment

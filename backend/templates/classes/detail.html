@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ lab_class.name }} — LabCast{% endblock %}
+{% block content %}
+<h1>{{ lab_class.name }}</h1>
+<p>Status: {{ lab_class.get_status_display }}</p>
+
+{% if lab_class.status == "PENDING" %}
+  <form method="post" action="{% url 'classes:start' lab_class.room_id %}">{% csrf_token %}<button type="submit">Start class</button></form>
+{% elif lab_class.status == "ACTIVE" %}
+  <form method="post" action="{% url 'classes:stop' lab_class.room_id %}">{% csrf_token %}<button type="submit">Stop class</button></form>
+{% endif %}
+
+{% if lab_class.status != "ACTIVE" %}
+  <form method="post" action="{% url 'classes:delete' lab_class.room_id %}" onsubmit="return confirm('Delete this class?')">{% csrf_token %}<button type="submit">Delete</button></form>
+{% endif %}
+
+<section>
+  <h2>Class URL</h2>
+  <p>Share this link with students:</p>
+  <input type="text" readonly value="{{ join_url }}" style="width:100%; max-width:40em">
+</section>
+
+<section>
+  <h2>Joined ({{ joined_count }})</h2>
+  {% if roster %}
+  <table>
+    <thead><tr><th>Name</th><th>Roll</th><th>Machine</th><th>IP</th><th>Actions</th></tr></thead>
+    <tbody>
+    {% for row in roster %}
+      <tr>
+        <td>{{ row.name }}</td>
+        <td>{{ row.roll_number }}</td>
+        <td>{{ row.machine_number }}</td>
+        <td>{{ row.device.last_seen_ip }}</td>
+        <td>
+          <form method="post" action="{% url 'classes:kick' lab_class.room_id row.pk %}" style="display:inline">{% csrf_token %}<button type="submit">Kick</button></form>
+          <form method="post" action="{% url 'classes:block' lab_class.room_id row.pk %}" style="display:inline">{% csrf_token %}<button type="submit">Block</button></form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p>No one has joined yet.</p>
+  {% endif %}
+</section>
+<p><a href="{% url 'classes:list' %}">← Back to classes</a></p>
+{% endblock %}
