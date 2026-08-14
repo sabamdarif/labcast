@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}{{ lab_class.name }} — LabCast{% endblock %}
 {% block content %}
 <h1>{{ lab_class.name }}</h1>
@@ -13,11 +14,27 @@
   <p>This device is blocked from LabCast.</p>
 {% elif state == "joined" %}
   <p>You are in this class.</p>
+  <p id="status">Connecting…</p>
+  <div id="video-container"
+       style="background:#111;min-height:400px;width:100%;display:flex;align-items:center;justify-content:center">
+    <p style="color:#aaa">Waiting for the teacher to start broadcasting…</p>
+  </div>
 {% elif state == "form" %}
   <form method="post">
     {% csrf_token %}
     {{ form.as_p }}
     <button type="submit">Join class</button>
   </form>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if state == "joined" %}
+<script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
+<script>
+const LIVEKIT_URL = "{{ livekit_url }}";
+const LIVEKIT_TOKEN = "{{ livekit_token }}";
+</script>
+<script src="{% static 'js/student.js' %}"></script>
 {% endif %}
 {% endblock %}

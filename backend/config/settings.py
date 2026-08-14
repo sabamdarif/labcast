@@ -96,6 +96,16 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# LiveKit — media plane (master_plan.md §2). LIVEKIT_URL is the server-side
+# SDK URL (container-to-container). LIVEKIT_PUBLIC_URL is the WebSocket address
+# browsers use; leave empty to derive from the HTTP Host header at request time.
+LIVEKIT_URL = os.environ.get("LIVEKIT_URL", "ws://livekit:7880")
+LIVEKIT_API_KEY = os.environ.get("LIVEKIT_API_KEY", "devkey")
+LIVEKIT_API_SECRET = os.environ.get("LIVEKIT_API_SECRET", "devsecret")
+# ws://<server-ip>:7880 — what browsers use to reach LiveKit.
+# If unset, each view derives it from the request's Host header.
+LIVEKIT_PUBLIC_URL = os.environ.get("LIVEKIT_PUBLIC_URL", "")
+
 # PAT — persistent device identity (master_plan.md §9, R16)
 PAT_COOKIE_NAME = "labcast_pat"
 PAT_LIFETIME_DAYS = 365  # R9: PATs expire and rotate yearly

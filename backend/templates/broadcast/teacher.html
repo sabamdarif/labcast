@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Broadcasting — {{ lab_class.name }} — LabCast{% endblock %}
+
+{% block content %}
+<h1>{{ lab_class.name }} — Broadcast</h1>
+<p>
+  Status: <strong id="status">Ready</strong>
+  &nbsp;|&nbsp;
+  Viewers: <strong id="viewer-count">0</strong>
+</p>
+
+<div style="margin: 1em 0; display:flex; gap:0.5em">
+  <button id="start-btn" onclick="startBroadcast()">Share Screen</button>
+  <button id="stop-btn" disabled>Stop</button>
+</div>
+
+<!-- Self-preview; hidden until broadcasting -->
+<video id="preview" muted playsinline
+       style="display:none;max-width:800px;width:100%;border:1px solid #ccc"></video>
+
+<p style="margin-top:1.5em"><a href="{% url 'classes:detail' lab_class.room_id %}">← Back to class</a></p>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
+<script>
+const LIVEKIT_URL = "{{ livekit_url }}";
+const LIVEKIT_TOKEN = "{{ livekit_token }}";
+</script>
+<script src="{% static 'js/teacher.js' %}"></script>
+{% endblock %}

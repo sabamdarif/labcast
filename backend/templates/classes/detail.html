@@ -8,6 +8,7 @@
   <form method="post" action="{% url 'classes:start' lab_class.room_id %}">{% csrf_token %}<button type="submit">Start class</button></form>
 {% elif lab_class.status == "ACTIVE" %}
   <form method="post" action="{% url 'classes:stop' lab_class.room_id %}">{% csrf_token %}<button type="submit">Stop class</button></form>
+  <p><a href="{% url 'broadcast:teach' lab_class.room_id %}">📺 Start Broadcasting</a></p>
 {% endif %}
 
 {% if lab_class.status != "ACTIVE" %}
