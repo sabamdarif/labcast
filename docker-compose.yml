@@ -63,9 +63,10 @@ services:
       - "7881:7881"
       - "7882:7882/udp"
       - "7883:7883/udp"
+    # LIVEKIT_KEYS overrides the keys: section in livekit.yaml — single source
+    # of truth via .env. Format: apikey:apisecret (no spaces).
     environment:
-      - LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
-      - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
+      - LIVEKIT_KEYS=${LIVEKIT_API_KEY}:${LIVEKIT_API_SECRET}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:7880/"]

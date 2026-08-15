@@ -8,6 +8,7 @@ from django.views.generic import CreateView, DetailView, ListView, View
 
 from accounts.views import TeacherRequiredMixin
 from attendance.models import Attendance
+from broadcast.token import browser_livekit_url, student_token
 from classes.forms import IdentityForm
 from classes.models import ClassStatus, LabClass
 from devices.models import DeviceStatus
@@ -165,6 +166,17 @@ class ClassJoinView(View):
             context["form"] = IdentityForm()
         if state == "blocked" and extra is not None:
             context["block"] = extra
+        if state == "joined":
+            attendance = cls.attendance.filter(  # type: ignore[attr-defined]
+                device=request.device, left_at__isnull=True
+            ).first()
+            display_name = attendance.name if attendance else "Student"
+            context["livekit_token"] = student_token(
+                str(cls.room_id),
+                f"device-{request.device.pk}",  # type: ignore[union-attr]
+                display_name,
+            )
+            context["livekit_url"] = browser_livekit_url(request)
         return render(request, self.template, context)
 
     def post(self, request, room_id):  # type: ignore[override]

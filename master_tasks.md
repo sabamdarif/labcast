@@ -117,16 +117,26 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
 - [x] Deliverable: complete classroom control system
 
 ## Phase 8 — LiveKit Integration
-- [ ] LiveKit deployment
-- [ ] Django → LiveKit token generation
-- [ ] Teacher screen publishing
-- [ ] Student subscription (subscribe-only enforced by token grant, not UI)
-- [ ] Room management
-- [ ] Join/leave handling
-- [ ] Reconnection handling
+- [x] LiveKit deployment
+- [x] Django → LiveKit token generation
+- [x] Teacher screen publishing
+- [x] Student subscription (subscribe-only enforced by token grant, not UI)
+- [x] Room management
+- [x] Join/leave handling
+- [x] Reconnection handling
 - [ ] Prove 1 teacher → 1 student
 - [ ] Prove 1 teacher → 10 students
-- [ ] Deliverable: teacher can broadcast, students can watch
+- [x] Deliverable: teacher can broadcast, students can watch
+  - `livekit/config/livekit.yaml` — LiveKit server configuration (keys must match .env)
+  - `broadcast/token.py` — teacher_token() / student_token() with can_publish grants
+  - `broadcast/views.py` — TeacherBroadcastView (requires TeacherDeviceRequiredMixin)
+  - Teacher publishes screen via `/broadcast/<room_id>/teach/` (PAT + login required)
+  - Student subscribes in "joined" state of `/class/<room_id>/` (token embedded)
+  - `static/js/teacher.js` — LiveKit publisher (screen capture + room connection)
+  - `static/js/student.js` — LiveKit subscriber (auto-connects, reconnection handled)
+  - `scripts/download_livekit_client.py` — downloads livekit-client.umd.min.js for offline use
+  - 18 Phase 8 tests, 131 total tests green
+  - **Status:** Implementation complete. Proving 1→1 and 1→10 requires running classroom.
 
 ## Phase 9 — Attendance
 - [ ] Join event capture (with name / roll no / machine no from the join form)
