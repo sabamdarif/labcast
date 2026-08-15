@@ -14,7 +14,7 @@ from django.conf import settings
 from accounts.models import User
 from attendance.models import Attendance
 from broadcast.token import browser_livekit_url, student_token, teacher_token
-from classes.models import ClassStatus, LabClass
+from classes.models import LabClass
 from devices.models import Device, DeviceRole, DeviceStatus, DeviceToken
 
 PAT = settings.PAT_COOKIE_NAME
@@ -193,7 +193,7 @@ def test_broadcast_view_404_for_pending_class(client):
 
 @pytest.mark.django_db
 def test_broadcast_view_404_for_other_teachers_class(client):
-    teacher = _teacher()
+    _teacher()  # create a teacher but use a different one for the class
     other = _teacher("p8_other_teacher")
     cls = _active_class(other)
     _device, raw = _teacher_device("10.9.0.5")
