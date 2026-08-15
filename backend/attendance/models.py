@@ -1,5 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+from datetime import timedelta
+
 from django.db import models
+from django.utils import timezone
 
 
 class Attendance(models.Model):
@@ -9,7 +12,7 @@ class Attendance(models.Model):
     `left_at IS NULL` means the device is currently in the class — the teacher's
     live roster is exactly this filter (§5). The identity tuple (name/roll/machine)
     is collected on every join and never prefilled; there is no persistent student↔
-    device link (master_plan.md §8). Duration and leave events are Phase 9.
+    device link (master_plan.md §8).
     """
 
     device = models.ForeignKey(
@@ -37,3 +40,16 @@ class Attendance(models.Model):
     @property
     def is_present(self) -> bool:
         return self.left_at is None
+
+    def leave(self) -> None:
+        """Mark the session as left. Idempotent — keeps the first leave time."""
+        if self.left_at is None:
+            self.left_at = timezone.now()
+            self.save(update_fields=["left_at"])
+
+    @property
+    def duration(self) -> timedelta | None:
+        """Session length, or None while the student is still present."""
+        if self.left_at is None:
+            return None
+        return self.left_at - self.joined_at

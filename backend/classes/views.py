@@ -97,8 +97,7 @@ class KickStudentView(TeacherRequiredMixin, View):
     def post(self, request, room_id, attendance_id):  # type: ignore[override]
         cls = get_object_or_404(LabClass, room_id=room_id, teacher=request.user)
         attendance = get_object_or_404(cls.attendance, pk=attendance_id, left_at__isnull=True)  # type: ignore[attr-defined]
-        attendance.left_at = timezone.now()
-        attendance.save(update_fields=["left_at"])
+        attendance.leave()
         return redirect("classes:detail", room_id=room_id)
 
 
@@ -115,9 +114,27 @@ class BlockStudentView(TeacherRequiredMixin, View):
             created_by=request.user,
             tiered=False,
         )
-        attendance.left_at = timezone.now()
-        attendance.save(update_fields=["left_at"])
+        attendance.leave()
         return redirect("classes:detail", room_id=room_id)
+
+
+class ClassAttendanceView(TeacherRequiredMixin, ListView):
+    """Teacher-facing attendance records for one class (master_plan.md §6)."""
+
+    template_name = "classes/attendance.html"
+    context_object_name = "records"
+
+    def get_queryset(self):
+        self.lab_class = get_object_or_404(
+            LabClass, room_id=self.kwargs["room_id"], teacher=self.request.user
+        )
+        return self.lab_class.attendance.select_related("device")  # type: ignore[attr-defined]
+
+    def get_context_data(self, **kwargs):  # type: ignore[override]
+        ctx = super().get_context_data(**kwargs)
+        ctx["lab_class"] = self.lab_class
+        ctx["present_count"] = self.lab_class.attendance.filter(left_at__isnull=True).count()  # type: ignore[attr-defined]
+        return ctx
 
 
 # ---------------------------------------------------------------------------
@@ -200,4 +217,18 @@ class ClassJoinView(View):
             roll_number=form.cleaned_data["roll_number"],
             machine_number=form.cleaned_data["machine_number"],
         )
+        return redirect("classes:join", room_id=room_id)
+
+
+class ClassLeaveView(View):
+    """POST only. A student marks their own active attendance as left."""
+
+    def post(self, request, room_id):  # type: ignore[override]
+        cls = get_object_or_404(LabClass, room_id=room_id)
+        if request.device is not None:
+            attendance = cls.attendance.filter(  # type: ignore[attr-defined]
+                device=request.device, left_at__isnull=True
+            ).first()
+            if attendance is not None:
+                attendance.leave()
         return redirect("classes:join", room_id=room_id)

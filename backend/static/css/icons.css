@@ -1,0 +1,22 @@
+/* SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com> */
+/* Subset of Symbols Nerd Font (MIT) with only the glyphs used in templates.
+   Regenerate with scripts/download_icons.py after adding a new icon. */
+@font-face {
+  font-family: "LabCast Icons";
+  src: url("../fonts/icons.woff2") format("woff2");
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+.fa-solid {
+  font-family: "LabCast Icons";
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+  margin-right: 0.25em;
+  -webkit-font-smoothing: antialiased;
+}
+
+.fa-tv::before              { content: "\f26c"; }
+.fa-clipboard-list::before  { content: "\ed7b"; }

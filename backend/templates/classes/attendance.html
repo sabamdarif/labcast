@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Attendance — {{ lab_class.name }} — LabCast{% endblock %}
+{% block content %}
+<h1>Attendance — {{ lab_class.name }}</h1>
+<p>{{ present_count }} present, {{ records|length }} total.</p>
+{% if records %}
+<table>
+  <thead><tr><th>Name</th><th>Roll</th><th>Machine</th><th>Joined</th><th>Left</th><th>Duration</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for row in records %}
+    <tr>
+      <td>{{ row.name }}</td>
+      <td>{{ row.roll_number }}</td>
+      <td>{{ row.machine_number }}</td>
+      <td>{{ row.joined_at|date:"Y-m-d H:i:s" }}</td>
+      <td>{% if row.left_at %}{{ row.left_at|date:"Y-m-d H:i:s" }}{% else %}—{% endif %}</td>
+      <td>{% if row.duration %}{{ row.duration }}{% else %}—{% endif %}</td>
+      <td>{% if row.is_present %}Present{% else %}Left{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+  <p>No attendance records for this class.</p>
+{% endif %}
+<p><a href="{% url 'classes:detail' lab_class.room_id %}">← Back to class</a></p>
+{% endblock %}

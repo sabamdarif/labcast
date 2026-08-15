@@ -23,6 +23,12 @@ urlpatterns = [
         views.BlockStudentView.as_view(),
         name="block",
     ),
+    path(
+        "classes/<uuid:room_id>/attendance/",
+        views.ClassAttendanceView.as_view(),
+        name="attendance",
+    ),
     # Student join page
     path("class/<uuid:room_id>/", views.ClassJoinView.as_view(), name="join"),
+    path("class/<uuid:room_id>/leave/", views.ClassLeaveView.as_view(), name="leave"),
 ]

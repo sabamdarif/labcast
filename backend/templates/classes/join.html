@@ -19,6 +19,7 @@
        style="background:#111;min-height:400px;width:100%;display:flex;align-items:center;justify-content:center">
     <p style="color:#aaa">Waiting for the teacher to start broadcasting…</p>
   </div>
+  <form method="post" action="{% url 'classes:leave' lab_class.room_id %}">{% csrf_token %}<button type="submit">Leave class</button></form>
 {% elif state == "form" %}
   <form method="post">
     {% csrf_token %}

@@ -139,11 +139,17 @@ Per-task implementation plans and subtask breakdowns live in `planning/<task-slu
   - **Status:** Implementation complete. Proving 1→1 and 1→10 requires running classroom.
 
 ## Phase 9 — Attendance
-- [ ] Join event capture (with name / roll no / machine no from the join form)
-- [ ] Leave event capture
-- [ ] Session duration calculation
-- [ ] Attendance records
-- [ ] Teacher attendance view
+- [x] Join event capture (with name / roll no / machine no from the join form)
+- [x] Leave event capture
+- [x] Session duration calculation
+- [x] Attendance records
+- [x] Teacher attendance view
+  - `Attendance.leave()` — idempotent close, shared by teacher stop/kick/block and the new student leave action
+  - `Attendance.duration` — timedelta once left, `None` while present
+  - Student "Leave class" button on the join page (POST, marks only the device's own active session)
+  - Teacher per-class attendance view (`/classes/<room_id>/attendance/`): name/roll/machine, joined/left, duration, present count
+  - Icons served from `static/fonts/icons.woff2` — a Symbols-Nerd-Font subset (fa-tv, fa-clipboard-list) rebuilt by `scripts/download_icons.py`
+  - **Status:** 10 Phase 9 tests, 141 total tests green, `./check-before-commit` green, no migration needed
 
 ## Phase 10 — Security Hardening
 - [ ] HTTPS verified end to end
