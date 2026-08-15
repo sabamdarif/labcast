@@ -74,6 +74,15 @@ with internet access before deploying.
 docker compose up -d
 ```
 
+Or, if you want the server to check the system, generate a TLS cert, and
+register a hostname for you:
+
+```bash
+make up
+```
+
+See [Makefile commands](#makefile-commands) below.
+
 ### 4. Create your first teacher account
 
 ```bash
@@ -89,13 +98,65 @@ The server is now running. Three services:
 | Django | 8000 (internal) | Control plane |
 | LiveKit | 7880–7883 | WebRTC media |
 
+## Makefile commands
+
+The `Makefile` wraps Docker Compose with pre-flight checks, self-signed TLS,
+hostname registration, and a URL cheat sheet. Run these from the repo root.
+
+### Recommended sequence
+
+```bash
+make up        # typical start — checks, cert, hosts, launch, URLs, logs
+make down      # stop the server (containers removed, data volume kept)
+make restart   # down then up — for config/.env changes
+make logs      # follow live logs while the server runs
+make check     # re-run the pre-flight checks anytime
+make urls      # re-print the accessible URLs whenever you need them
+```
+
+| Command | What it does |
+|---------|--------------|
+| `make up` | Runs everything needed for a first start: **check → cert → hosts → start → URLs → live logs**. Press `Ctrl+C` to stop viewing logs; services keep running. |
+| `make check` | Pre-flight: Docker installed & running, Compose available, ports free, `.env` present with a real `SECRET_KEY`, LiveKit JS bundle downloaded, config files exist. Exits non-zero if anything is wrong. |
+| `make cert` | Generates a 10-year self-signed TLS certificate into `certs/` (git-ignored) if missing. **Idempotent** — does nothing if the cert already exists. Use `make cert-force` to regenerate. |
+| `make cert-force` | Removes the existing cert and regenerates it. Needed after changing the `DOMAIN` variable. |
+| `make hosts` | Adds `127.0.0.1 <DOMAIN>` to `/etc/hosts` so the hostname resolves locally. Needs passwordless `sudo`; otherwise it prints the line to add manually. |
+| `make urls` | Prints every URL you can reach: HTTP/HTTPS, IP-based and domain-based, admin panel, LiveKit dashboard. |
+| `make down` | Stops and removes containers. The `data` volume (SQLite DB) is **kept**. |
+| `make restart` | `down` then `up` — use after editing `.env`, `docker-compose.yml`, or `caddy/Caddyfile`. |
+| `make logs` | `docker compose logs -f` — live output of all three services. |
+
+The hostname is configurable:
+
+```bash
+make DOMAIN=myclass.bcrec.com up
+```
+
+Crash recovery is handled by Docker itself: every service runs with
+`restart: unless-stopped`, so a crashed container comes back automatically
+(and the Django container's health check gates it). No manual babysitting.
+
+### First start gotcha
+
+Services report healthy only after their health checks pass (~30–60 s). If
+`make up` reports a service stuck unhealthy, check its logs:
+
+```bash
+docker compose logs <service>
+```
+
+The two historical culprits on a fresh install: LiveKit API key/secret must be
+set in both `.env` **and** `livekit/config/livekit.yaml` (same key name, and
+the key format is `devkey: devsecret` with a space after the colon), and the
+LiveKit browser client must have been downloaded (`scripts/download_livekit_client.py`).
+
 ## First-time configuration
 
 All done from the server itself (SSH in, use a browser on the server, or curl):
 
 ### Register known lab machines
 
-The admin panel at **`http://<server-ip>:8443/admin-panel/`** lets you:
+The admin panel at **`https://localhost:8443/admin-panel/`** lets you:
 
 - **Register teacher devices** — the machine gets a teacher PAT (bearer token).
   Publishing a screen requires **teacher PAT + Django login** (R15). A stolen
@@ -114,7 +175,7 @@ locally.
 
 ### Django stock admin (break-glass only)
 
-`http://127.0.0.1:8443/admin/` — Django's built-in admin. Available locally for
+`https://localhost:8443/admin/` — Django's built-in admin. Available locally for
 emergencies only. The LAN-facing Caddy at port 80 returns a blank abort for any
 `/admin*` path.
 

@@ -121,6 +121,9 @@ ENROLL_RATE_WINDOW_MINUTES = 10
 
 # Security headers (hardened in production)
 if not DEBUG:
+    # Caddy terminates TLS and forwards plain HTTP to this app; trust its
+    # X-Forwarded-Proto so SECURE_SSL_REDIRECT doesn't loop on the HTTPS path.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
