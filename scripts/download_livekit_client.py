@@ -12,7 +12,7 @@ by Django's static files. The teacher and student pages will not work without it
 import urllib.request
 from pathlib import Path
 
-URL = "https://unpkg.com/livekit-client/dist/livekit-client.umd.min.js"
+URL = "https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"
 DEST = Path(__file__).resolve().parent.parent / "backend" / "static" / "js" / "livekit-client.umd.min.js"
 
 

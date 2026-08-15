@@ -25,7 +25,7 @@ If the file is missing at runtime, the teacher and student broadcast pages will 
 
 ```bash
 curl -o backend/static/js/livekit-client.umd.min.js \
-  https://unpkg.com/livekit-client/dist/livekit-client.umd.min.js
+  https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js
 ```
 
 ## Why vendor instead of CDN?
