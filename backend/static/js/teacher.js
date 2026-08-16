@@ -96,4 +96,5 @@ async function stopBroadcast() {
 // Wire up stop button
 document.addEventListener("DOMContentLoaded", () => {
   stopBtn().onclick = stopBroadcast;
+  startBroadcast();
 });

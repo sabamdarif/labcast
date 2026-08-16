@@ -63,12 +63,12 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
 
 
 class ClassStartView(TeacherRequiredMixin, View):
-    """POST only. Start a PENDING class — idempotent."""
+    """POST only. Start a PENDING class and go straight to the broadcast page."""
 
     def post(self, request, room_id):  # type: ignore[override]
         cls = get_object_or_404(LabClass, room_id=room_id, teacher=request.user)
         cls.start()
-        return redirect("classes:detail", room_id=room_id)
+        return redirect("broadcast:teach", room_id=room_id)
 
 
 class ClassStopView(TeacherRequiredMixin, View):

@@ -17,7 +17,7 @@
         {% csrf_token %}<button type="submit" class="btn btn-danger">Stop class</button>
       </form>
       <a href="{% url 'broadcast:teach' lab_class.room_id %}"
-         class="btn btn-primary"><i class="fa-solid fa-tv"></i>Start Broadcasting</a>
+         class="btn btn-primary"><i class="fa-solid fa-tv"></i>Go to broadcast</a>
       <a href="{% url 'classes:attendance' lab_class.room_id %}"
          class="btn btn-outline"><i class="fa-solid fa-clipboard-list"></i>Attendance</a>
     </div>

@@ -17,6 +17,7 @@
           <button id="start-btn" class="btn btn-primary" onclick="startBroadcast()">Share Screen</button>
           <button id="stop-btn" class="btn btn-danger" disabled>Stop</button>
         </div>
+        <button id="back-to-class" class="btn btn-outline" onclick="location.href='{% url 'classes:detail' lab_class.room_id %}'">Back to class</button>
       </div>
     </div>
   </div>
