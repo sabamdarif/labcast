@@ -294,6 +294,24 @@ cmd_logs() {
 }
 
 # ---------------------------------------------------------------------------
+# Django management commands — run wherever the app runs
+# ---------------------------------------------------------------------------
+
+# Runs a manage.py command against the same database the app uses: inside the
+# django container under Docker, directly on the host under NO_DOCKER.
+_manage() {
+    if [ -n "$NO_DOCKER" ]; then
+        (cd backend && uv run manage.py "$@")
+    elif [ -n "$($COMPOSE ps -q django 2>/dev/null)" ]; then
+        $COMPOSE exec -T django uv run manage.py "$@"
+    else
+        echo "! LabCast (django) is not running."
+        echo "  Run '${SCRIPT_NAME} up' first, then retry. Or use NO_DOCKER=1 to run locally."
+        return 1
+    fi
+}
+
+# ---------------------------------------------------------------------------
 # Add teacher
 # ---------------------------------------------------------------------------
 
@@ -301,7 +319,7 @@ cmd_add_teacher() {
     # Forward --help to the management command so it shows its own usage.
     for arg in "$@"; do
         if [ "$arg" = "--help" ] || [ "$arg" = "-h" ]; then
-            (cd backend && uv run manage.py add_teacher --help)
+            _manage add_teacher --help
             return
         fi
     done
@@ -331,7 +349,7 @@ cmd_add_teacher() {
     [ -n "$_at_ip" ]    && _at_args+=(--ip="${_at_ip}")
     [ -n "$_at_label" ] && _at_args+=(--label="${_at_label}")
 
-    (cd backend && uv run manage.py add_teacher "${_at_args[@]}")
+    _manage add_teacher "${_at_args[@]}"
 }
 
 
@@ -370,7 +388,7 @@ cmd_add_host() {
     _ah_args+=(--username="${_ah_username}" --password="${_ah_password}")
     [ -n "$_ah_email" ] && _ah_args+=(--email="${_ah_email}")
 
-    (cd backend && uv run manage.py add_host "${_ah_args[@]}")
+    _manage add_host "${_ah_args[@]}"
 }
 
 
