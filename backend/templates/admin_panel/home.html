@@ -2,7 +2,7 @@
 {% block title %}Admin Panel — LabCast{% endblock %}
 {% block content %}
 <h1>Admin Panel</h1>
-<section class="stats">
+<section class="stats-grid">
   <div class="stat-card">
     <span class="stat-value">{{ teacher_device_count }}</span>
     <span class="stat-label">Teacher devices</span>
@@ -16,8 +16,8 @@
     <span class="stat-label">Pending requests</span>
   </div>
 </section>
-<ul>
-  <li><a href="{% url 'admin_panel:teacher-devices' %}">Manage teacher devices</a></li>
-  <li><a href="{% url 'admin_panel:lab-ips' %}">Manage registered lab IPs</a></li>
-</ul>
+<div class="link-group">
+  <a href="{% url 'admin_panel:teacher-devices' %}" class="btn btn-outline">Manage teacher devices</a>
+  <a href="{% url 'admin_panel:lab-ips' %}" class="btn btn-outline">Manage registered lab IPs</a>
+</div>
 {% endblock %}

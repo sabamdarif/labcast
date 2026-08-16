@@ -2,28 +2,44 @@
 {% block title %}Classes — LabCast{% endblock %}
 {% block content %}
 <h1>Classes</h1>
-<p><a href="{% url 'classes:create' %}">+ New class</a> &middot; <a href="{% url 'dashboard' %}">Dashboard</a></p>
+<div class="link-group mb-2">
+  <a href="{% url 'classes:create' %}" class="btn btn-primary btn-sm">+ New class</a>
+  <a href="{% url 'dashboard' %}" class="btn btn-ghost btn-sm">Dashboard</a>
+</div>
 {% if classes %}
-<table>
-  <thead><tr><th>Name</th><th>Status</th><th>Created</th><th></th></tr></thead>
-  <tbody>
-  {% for cls in classes %}
-    <tr>
-      <td><a href="{% url 'classes:detail' cls.room_id %}">{{ cls.name }}</a></td>
-      <td>{{ cls.get_status_display }}</td>
-      <td>{{ cls.created_at|date:"Y-m-d H:i" }}</td>
-      <td>
-        {% if cls.status == "PENDING" %}
-          <form method="post" action="{% url 'classes:start' cls.room_id %}" style="display:inline">{% csrf_token %}<button type="submit">Start</button></form>
-        {% elif cls.status == "ACTIVE" %}
-          <form method="post" action="{% url 'classes:stop' cls.room_id %}" style="display:inline">{% csrf_token %}<button type="submit">Stop</button></form>
-        {% endif %}
-      </td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+  <div class="card">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Name</th><th>Status</th><th>Created</th><th></th></tr></thead>
+        <tbody>
+        {% for cls in classes %}
+          <tr>
+            <td><a href="{% url 'classes:detail' cls.room_id %}">{{ cls.name }}</a></td>
+            <td><span class="badge badge-{{ cls.status|lower }}">{{ cls.get_status_display }}</span></td>
+            <td class="text-sm text-muted">{{ cls.created_at|date:"Y-m-d H:i" }}</td>
+            <td>
+              {% if cls.status == "PENDING" %}
+                <form method="post" action="{% url 'classes:start' cls.room_id %}" class="inline-form">
+                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-primary">Start</button>
+                </form>
+              {% elif cls.status == "ACTIVE" %}
+                <form method="post" action="{% url 'classes:stop' cls.room_id %}" class="inline-form">
+                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-danger">Stop</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
 {% else %}
-  <p>No classes yet.</p>
+  <div class="card">
+    <div class="empty-state">
+      <p>No classes yet.</p>
+      <p class="hint">Create your first class to get started.</p>
+    </div>
+  </div>
 {% endif %}
 {% endblock %}

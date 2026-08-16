@@ -3,29 +3,55 @@
 {% block title %}{{ lab_class.name }} — LabCast{% endblock %}
 {% block content %}
 <h1>{{ lab_class.name }}</h1>
+
 {% if state == "pending" %}
-  <p>This class has not started yet. Please wait.</p>
-{% elif state == "ended" %}
-  <p>This class has ended.</p>
-{% elif state == "enroll" %}
-  <p>Your device is not approved for LabCast yet.</p>
-  <p><a href="{% url 'devices:enroll' %}">Enroll your device</a></p>
-{% elif state == "blocked" %}
-  <p>This device is blocked from LabCast.</p>
-{% elif state == "joined" %}
-  <p>You are in this class.</p>
-  <p id="status">Connecting…</p>
-  <div id="video-container"
-       style="background:#111;min-height:400px;width:100%;display:flex;align-items:center;justify-content:center">
-    <p style="color:#aaa">Waiting for the teacher to start broadcasting…</p>
+  <div class="card">
+    <div class="card-body">
+      <p>This class has not started yet. Please wait.</p>
+    </div>
   </div>
-  <form method="post" action="{% url 'classes:leave' lab_class.room_id %}">{% csrf_token %}<button type="submit">Leave class</button></form>
-{% elif state == "form" %}
-  <form method="post">
-    {% csrf_token %}
-    {{ form.as_p }}
-    <button type="submit">Join class</button>
+{% elif state == "ended" %}
+  <div class="card">
+    <div class="card-body">
+      <p>This class has ended.</p>
+    </div>
+  </div>
+{% elif state == "enroll" %}
+  <div class="card">
+    <div class="card-body">
+      <p>Your device is not approved for LabCast yet.</p>
+      <a href="{% url 'devices:enroll' %}" class="btn btn-primary mt-2">Enroll your device</a>
+    </div>
+  </div>
+{% elif state == "blocked" %}
+  <div class="card">
+    <div class="card-body">
+      <p>This device is blocked from LabCast.</p>
+    </div>
+  </div>
+{% elif state == "joined" %}
+  <div class="card mb-2">
+    <div class="card-body">
+      <p>You are in this class.</p>
+      <p id="status" class="text-sm text-muted">Connecting…</p>
+    </div>
+  </div>
+  <div id="video-container" class="video-container mb-2">
+    <p>Waiting for the teacher to start broadcasting…</p>
+  </div>
+  <form method="post" action="{% url 'classes:leave' lab_class.room_id %}">
+    {% csrf_token %}<button type="submit" class="btn btn-outline">Leave class</button>
   </form>
+{% elif state == "form" %}
+  <div class="card" style="max-width:480px">
+    <div class="card-body">
+      <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="btn btn-primary mt-2">Join class</button>
+      </form>
+    </div>
+  </div>
 {% endif %}
 {% endblock %}
 

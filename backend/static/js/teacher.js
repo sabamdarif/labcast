@@ -8,15 +8,21 @@
 const { Room, RoomEvent, createLocalScreenTracks } = LivekitClient;
 
 const statusEl = () => document.getElementById("status");
+const statusDot = () => document.getElementById("status-dot");
 const viewerEl = () => document.getElementById("viewer-count");
 const startBtn = () => document.getElementById("start-btn");
 const stopBtn = () => document.getElementById("stop-btn");
+
+function setStatus(text, active) {
+  statusEl().textContent = text;
+  statusDot().className = active ? "dot active" : "dot";
+}
 
 let _room = null;
 
 async function startBroadcast() {
   startBtn().disabled = true;
-  statusEl().textContent = "Connecting…";
+  setStatus("Connecting…", false);
 
   _room = new Room();
 
@@ -28,7 +34,7 @@ async function startBroadcast() {
   _room.on(RoomEvent.ParticipantDisconnected, updateCount);
 
   _room.on(RoomEvent.Disconnected, () => {
-    statusEl().textContent = "Disconnected";
+    setStatus("Disconnected", false);
     startBtn().disabled = false;
     stopBtn().disabled = true;
     document.getElementById("preview").style.display = "none";
@@ -37,7 +43,7 @@ async function startBroadcast() {
   try {
     await _room.connect(LIVEKIT_URL, LIVEKIT_TOKEN);
   } catch (err) {
-    statusEl().textContent = "Connection failed: " + err.message;
+    setStatus("Connection failed: " + err.message, false);
     startBtn().disabled = false;
     return;
   }
@@ -47,7 +53,7 @@ async function startBroadcast() {
     tracks = await createLocalScreenTracks({ audio: false });
   } catch (err) {
     // User cancelled the screen picker or permission denied
-    statusEl().textContent = "Screen capture cancelled";
+    setStatus("Screen capture cancelled", false);
     await _room.disconnect();
     startBtn().disabled = false;
     return;
@@ -55,7 +61,7 @@ async function startBroadcast() {
 
   const screenTrack = tracks.find((t) => t.kind === "video");
   if (!screenTrack) {
-    statusEl().textContent = "No video track returned";
+    setStatus("No video track returned", false);
     await _room.disconnect();
     startBtn().disabled = false;
     return;
@@ -69,7 +75,7 @@ async function startBroadcast() {
   preview.style.display = "block";
   preview.play().catch(() => {});
 
-  statusEl().textContent = "Broadcasting";
+  setStatus("Broadcasting", true);
   stopBtn().disabled = false;
 
   // If the user stops screen share from the browser's native UI
@@ -83,7 +89,7 @@ async function stopBroadcast() {
     _room = null;
   }
   document.getElementById("preview").style.display = "none";
-  statusEl().textContent = "Stopped";
+  setStatus("Stopped", false);
   startBtn().disabled = false;
 }
 

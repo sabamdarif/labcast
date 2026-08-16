@@ -2,9 +2,13 @@
 {% block title %}Enroll Device — LabCast{% endblock %}
 {% block content %}
 <h1>Device Enrollment</h1>
-<p>Your device has not been registered with LabCast. Submit a request and wait for your teacher to approve it.</p>
-<form method="post">
-  {% csrf_token %}
-  <button type="submit">Request Access</button>
-</form>
+<div class="card">
+  <div class="card-body">
+    <p>Your device has not been registered with LabCast. Submit a request and wait for your teacher to approve it.</p>
+    <form method="post" class="mt-2">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-primary">Request Access</button>
+    </form>
+  </div>
+</div>
 {% endblock %}

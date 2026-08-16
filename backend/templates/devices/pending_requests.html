@@ -2,31 +2,40 @@
 {% block title %}Pending Requests — LabCast{% endblock %}
 {% block content %}
 <h1>Pending Enrollment Requests</h1>
-<a href="{% url 'dashboard' %}">← Dashboard</a>
+<a href="{% url 'dashboard' %}" class="back-link">← Back to Dashboard</a>
 {% if requests %}
-<table>
-  <thead>
-    <tr><th>IP Address</th><th>Device</th><th>Requested</th><th>Actions</th></tr>
-  </thead>
-  <tbody>
-  {% for req in requests %}
-    <tr>
-      <td>{{ req.ip_address }}</td>
-      <td>{{ req.device }}</td>
-      <td>{{ req.created_at|date:"Y-m-d H:i" }}</td>
-      <td>
-        <form method="post" action="{% url 'approve-request' req.pk %}" style="display:inline">
-          {% csrf_token %}<button type="submit">Approve</button>
-        </form>
-        <form method="post" action="{% url 'reject-request' req.pk %}" style="display:inline">
-          {% csrf_token %}<button type="submit">Reject</button>
-        </form>
-      </td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+  <div class="card">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>IP Address</th><th>Device</th><th>Requested</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+        {% for req in requests %}
+          <tr>
+            <td class="mono">{{ req.ip_address }}</td>
+            <td>{{ req.device }}</td>
+            <td class="text-sm text-muted">{{ req.created_at|date:"Y-m-d H:i" }}</td>
+            <td>
+              <form method="post" action="{% url 'approve-request' req.pk %}" class="inline-form">
+                {% csrf_token %}<button type="submit" class="btn btn-sm btn-primary">Approve</button>
+              </form>
+              <form method="post" action="{% url 'reject-request' req.pk %}" class="inline-form">
+                {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Reject</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
 {% else %}
-  <p>No pending requests.</p>
+  <div class="card">
+    <div class="empty-state">
+      <p>No pending requests.</p>
+      <p class="hint">Student enrollment requests will appear here.</p>
+    </div>
+  </div>
 {% endif %}
 {% endblock %}

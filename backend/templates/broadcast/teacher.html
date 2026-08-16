@@ -4,22 +4,29 @@
 
 {% block content %}
 <h1>{{ lab_class.name }} — Broadcast</h1>
-<p>
-  Status: <strong id="status">Ready</strong>
-  &nbsp;|&nbsp;
-  Viewers: <strong id="viewer-count">0</strong>
-</p>
 
-<div style="margin: 1em 0; display:flex; gap:0.5em">
-  <button id="start-btn" onclick="startBroadcast()">Share Screen</button>
-  <button id="stop-btn" disabled>Stop</button>
+<div class="card mb-2">
+  <div class="card-body">
+    <div class="broadcast-bar">
+      <div class="broadcast-status">
+        <span class="dot" id="status-dot"></span>
+        Status: <strong id="status">Ready</strong>
+      </div>
+      <div class="broadcast-status">
+        Viewers: <strong id="viewer-count">0</strong>
+      </div>
+      <div class="broadcast-actions">
+        <button id="start-btn" class="btn btn-primary" onclick="startBroadcast()">Share Screen</button>
+        <button id="stop-btn" class="btn btn-danger" disabled>Stop</button>
+      </div>
+    </div>
+  </div>
 </div>
 
-<!-- Self-preview; hidden until broadcasting -->
 <video id="preview" muted playsinline
-       style="display:none;max-width:800px;width:100%;border:1px solid #ccc"></video>
+       style="display:none;max-width:800px;width:100%;border-radius:var(--radius-lg);border:1px solid var(--border)"></video>
 
-<p style="margin-top:1.5em"><a href="{% url 'classes:detail' lab_class.room_id %}">← Back to class</a></p>
+<a href="{% url 'classes:detail' lab_class.room_id %}" class="back-link mt-2">← Back to class</a>
 {% endblock %}
 
 {% block scripts %}

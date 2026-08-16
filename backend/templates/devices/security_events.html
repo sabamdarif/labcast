@@ -2,25 +2,34 @@
 {% block title %}Security Events — LabCast{% endblock %}
 {% block content %}
 <h1>Security Events</h1>
-<a href="{% url 'dashboard' %}">← Dashboard</a>
+<a href="{% url 'dashboard' %}" class="back-link">← Back to Dashboard</a>
 {% if events %}
-<table>
-  <thead>
-    <tr><th>Time</th><th>Type</th><th>Device</th><th>IP</th><th>Detail</th></tr>
-  </thead>
-  <tbody>
-  {% for event in events %}
-    <tr>
-      <td>{{ event.created_at|date:"Y-m-d H:i" }}</td>
-      <td>{{ event.event_type }}</td>
-      <td>{{ event.device|default:"—" }}</td>
-      <td>{{ event.ip_address|default:"—" }}</td>
-      <td>{{ event.detail }}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+  <div class="card">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Time</th><th>Type</th><th>Device</th><th>IP</th><th>Detail</th></tr>
+        </thead>
+        <tbody>
+        {% for event in events %}
+          <tr>
+            <td class="text-sm text-muted">{{ event.created_at|date:"Y-m-d H:i" }}</td>
+            <td><span class="badge badge-{% if event.event_type == 'device_blocked' %}destructive{% else %}pending{% endif %}">{{ event.event_type }}</span></td>
+            <td>{{ event.device|default:"—" }}</td>
+            <td class="mono">{{ event.ip_address|default:"—" }}</td>
+            <td class="text-sm">{{ event.detail }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
 {% else %}
-  <p>No security events.</p>
+  <div class="card">
+    <div class="empty-state">
+      <p>No security events.</p>
+      <p class="hint">Security-related events will be logged here.</p>
+    </div>
+  </div>
 {% endif %}
 {% endblock %}

@@ -2,23 +2,28 @@
 {% block title %}Enrollment Status — LabCast{% endblock %}
 {% block content %}
 <h1>Enrollment Status</h1>
-{% if block %}
-  <p>This device is <strong>blocked</strong>{% if block.expires_at %} until {{ block.expires_at|date:"Y-m-d H:i" }}{% else %} indefinitely{% endif %}. Contact your teacher to unblock it.</p>
-{% endif %}
-{% if access_request %}
-  <p>Status: <strong>{{ access_request.get_status_display }}</strong></p>
-  {% if access_request.status == "PENDING" %}
-    <p>Your request is waiting for teacher approval. Please check back later.</p>
-  {% elif access_request.status == "APPROVED" %}
-    <p>Your device has been approved. You may now join a class session.</p>
-  {% elif access_request.status == "REJECTED" %}
-    <p>Your request was rejected. Contact your teacher for assistance.</p>
-  {% elif access_request.status == "BLOCKED" %}
-    <p>This device has been blocked. Contact your teacher to unblock it.</p>
-  {% else %}
-    <p>Your request status is {{ access_request.get_status_display }}.</p>
-  {% endif %}
-{% else %}
-  <p>No enrollment request found for your device. <a href="{% url 'devices:enroll' %}">Submit a request</a>.</p>
-{% endif %}
+<div class="card">
+  <div class="card-body">
+    {% if block %}
+      <p>This device is <strong>blocked</strong>{% if block.expires_at %} until {{ block.expires_at|date:"Y-m-d H:i" }}{% else %} indefinitely{% endif %}. Contact your teacher to unblock it.</p>
+    {% endif %}
+    {% if access_request %}
+      <p>Status: <span class="badge badge-{{ access_request.status|lower }}">{{ access_request.get_status_display }}</span></p>
+      {% if access_request.status == "PENDING" %}
+        <p class="mt-2">Your request is waiting for teacher approval. Please check back later.</p>
+      {% elif access_request.status == "APPROVED" %}
+        <p class="mt-2">Your device has been approved. You may now join a class session.</p>
+      {% elif access_request.status == "REJECTED" %}
+        <p class="mt-2">Your request was rejected. Contact your teacher for assistance.</p>
+      {% elif access_request.status == "BLOCKED" %}
+        <p class="mt-2">This device has been blocked. Contact your teacher to unblock it.</p>
+      {% else %}
+        <p class="mt-2">Your request status is {{ access_request.get_status_display }}.</p>
+      {% endif %}
+    {% else %}
+      <p>No enrollment request found for your device.</p>
+      <a href="{% url 'devices:enroll' %}" class="btn btn-primary mt-2">Submit a request</a>
+    {% endif %}
+  </div>
+</div>
 {% endblock %}

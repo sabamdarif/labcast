@@ -10,7 +10,7 @@
 </head>
 <body>
   <header class="site-header">
-    <span class="logo">LabCast</span>
+    <a href="{% url 'dashboard' %}" class="logo">LabCast</a>
     {% if user.is_authenticated %}
       <nav>
         <span>{{ user.username }}</span>
@@ -18,7 +18,7 @@
       </nav>
     {% endif %}
   </header>
-  <main class="content">
+  <main class="container">
     {% block content %}{% endblock %}
   </main>
   {% block scripts %}{% endblock %}
