@@ -21,3 +21,6 @@ htmlcov/
 .env.local
 node_modules/
 certs/
+
+# Build artifacts
+backend/staticfiles/

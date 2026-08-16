@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 # LabCast Makefile — system check, cert generation, start, URLs, logs
+# Set NO_DOCKER=1 to run Django directly on the host (no Docker).
 
 DOMAIN       ?= labcast.bcrec.com
 CERT_DIR     ?= ./certs
@@ -14,21 +15,44 @@ RED           = $(shell printf '\033[31m')
 CYAN          = $(shell printf '\033[36m')
 RESET         = $(shell printf '\033[0m')
 
-.PHONY: up check cert cert-force hosts down logs restart urls
+.PHONY: up check cert cert-force hosts down clean logs restart urls
 
 # ─── Main ────────────────────────────────────────────────────────────────────
 
+ifdef NO_DOCKER
+up:
+	@echo "$(BOLD)Starting LabCast directly (NO_DOCKER)...$(RESET)"
+	cd backend && uv sync --frozen 2>/dev/null || uv sync
+	cd backend && uv run manage.py migrate
+	cd backend && uv run manage.py collectstatic --noinput
+	@echo ""
+	@echo "$(BOLD)$(GREEN)╔══════════════════════════════════════════════════════╗$(RESET)"
+	@echo "$(BOLD)$(GREEN)║  LabCast running at http://localhost:8000           ║$(RESET)"
+	@echo "$(BOLD)$(GREEN)║  Ctrl+C to stop                                    ║$(RESET)"
+	@echo "$(BOLD)$(GREEN)╚══════════════════════════════════════════════════════╝$(RESET)"
+	@echo ""
+	cd backend && uv run manage.py runserver 0.0.0.0:8000
+else
 up: check cert hosts compose-up wait-healthy urls
 	@echo ""
 	@echo "$(BOLD)$(GREEN)✓ LabCast is running. Showing live logs (Ctrl+C to stop viewing — services keep running).$(RESET)"
 	@$(MAKE) logs
+endif
 
 restart: down up
 
 down:
 	@echo "$(BOLD)Stopping LabCast...$(RESET)"
-	$(COMPOSE) down
-	@echo "$(GREEN)✓ Stopped.$(RESET)"
+	$(COMPOSE) down -v --rmi local --remove-orphans 2>/dev/null; \
+	rm -f certs/labcast.crt certs/labcast.key
+	@echo "$(GREEN)✓ Stopped — containers, volumes, images, and certs cleaned.$(RESET)"
+
+# Remove everything including cached build layers (slower, but guaranteed fresh).
+clean:
+	@echo "$(BOLD)Full cleanup...$(RESET)"
+	$(COMPOSE) down -v --rmi all --remove-orphans 2>/dev/null; \
+	rm -f certs/labcast.crt certs/labcast.key
+	@echo "$(GREEN)✓ All cleaned. Next 'make up' will be a fresh build.$(RESET)"
 
 # ─── System Checks ───────────────────────────────────────────────────────────
 
@@ -184,32 +208,53 @@ wait-healthy:
 
 urls:
 	@echo ""
-	@echo "$(BOLD)$(GREEN)═══════════════════════════════════════$(RESET)"
+	@echo "$(BOLD)$(GREEN)═══════════════════════════════════════════════════════════════$(RESET)"
 	@echo "$(BOLD)$(GREEN)  LabCast — Accessible URLs$(RESET)"
-	@echo "$(BOLD)$(GREEN)═══════════════════════════════════════$(RESET)"
+	@echo "$(BOLD)$(GREEN)═══════════════════════════════════════════════════════════════$(RESET)"
 	@echo ""
 	@IP=$$(ip route get 1 2>/dev/null | awk '{print $$7; exit}'); \
 	[ -z "$$IP" ] && IP="<your-ip>"; \
 	\
-	echo "$(BOLD)Main Application$(RESET)"; \
-	echo "  $(CYAN)http://localhost$(RESET)           — localhost"; \
-	echo "  $(CYAN)http://$$IP$(RESET)        — LAN (IP-based)"; \
-	echo "  $(CYAN)http://$(DOMAIN)$(RESET)   — via /etc/hosts"; \
+	echo "$(BOLD)┌─ Teachers & Students (over LAN) ─────────────────────────┐$(RESET)"; \
 	echo ""; \
-	echo "$(BOLD)HTTPS (self-signed cert)$(RESET)"; \
-	echo "  $(CYAN)https://localhost$(RESET)          — localhost"; \
-	echo "  $(CYAN)https://$(DOMAIN)$(RESET)  — via /etc/hosts"; \
+	echo "  $(BOLD)Main app — HTTP$(RESET)"; \
+	echo "  $(CYAN)http://localhost$(RESET)"; \
+	echo "  $(CYAN)http://$$IP$(RESET)"; \
+	echo "  $(CYAN)http://$(DOMAIN)$(RESET)"; \
+	echo "  $(DIM)  Teacher dashboard, classes, student join pages$(RESET)"; \
 	echo ""; \
-	echo "$(BOLD)Admin Panel (host only)$(RESET)"; \
-	echo "  $(CYAN)https://localhost:8443/admin/$(RESET)        — Django admin"; \
-	echo "  $(CYAN)https://localhost:8443/admin-panel/$(RESET)  — Custom admin"; \
+	echo "  $(BOLD)Main app — HTTPS (self-signed cert)$(RESET)"; \
+	echo "  $(CYAN)https://localhost$(RESET)"; \
+	echo "  $(CYAN)https://$(DOMAIN)$(RESET)"; \
 	echo ""; \
-	echo "$(BOLD)LiveKit Dashboard$(RESET)"; \
-	echo "  $(CYAN)http://localhost:7880$(RESET)"; \
+	echo "  $(BOLD)Teacher pages$(RESET)"; \
+	echo "  $(CYAN)/dashboard/$(RESET)              — Teacher dashboard (stats, classes, enrollments)"; \
+	echo "  $(CYAN)/classes/$(RESET)                — Class list & management"; \
+	echo "  $(CYAN)/classes/<id>/$(RESET)           — Class detail (roster, broadcast, attendance)"; \
+	echo "  $(CYAN)/broadcast/<id>/teach/$(RESET)   — Share screen (LiveKit)"; \
+	echo "  $(CYAN)/pending-requests/$(RESET)       — Approve/reject student device requests"; \
+	echo "  $(CYAN)/blocked-devices/$(RESET)        — View & unblock devices"; \
+	echo "  $(CYAN)/security-events/$(RESET)        — Security event log"; \
 	echo ""; \
-	echo "$(BOLD)Attendance & Student Pages$(RESET)"; \
-	echo "  $(CYAN)http://localhost/classes/join/<code>/$(RESET)"; \
-	echo "  $(CYAN)http://localhost/attendance/class/<pk>/$(RESET)";
+	echo "  $(BOLD)Student pages$(RESET)"; \
+	echo "  $(CYAN)/classes/join/<code>/$(RESET)   — Join a class (identity form → watch broadcast)"; \
+	echo "  $(CYAN)/devices/enroll/$(RESET)         — Enroll device (request teacher approval)"; \
+	echo "  $(CYAN)/devices/status/$(RESET)         — Check enrollment status"; \
+	echo ""; \
+	echo "$(BOLD)┌─ Host System Admin (local machine only) ─────────────────┐$(RESET)"; \
+	echo ""; \
+	echo "  $(BOLD)Custom admin panel$(RESET)"; \
+	echo "  $(CYAN)https://localhost:8443/admin-panel/$(RESET)"; \
+	echo "  $(DIM)  Register teacher devices, manage lab IPs$(RESET)"; \
+	echo ""; \
+	echo "  $(BOLD)Edirect Django admin (break-glass)$(RESET)"; \
+	echo "  $(CYAN)https://localhost:8443/admin/$(RESET)"; \
+	echo "  $(DIM)  Raw DB access — users, devices, tokens$(RESET)"; \
+	echo ""; \
+	echo "$(BOLD)┌─ Infrastructure ──────────────────────────────────────────┐$(RESET)"; \
+	echo ""; \
+	echo "  $(CYAN)http://localhost:7880$(RESET)    — LiveKit dashboard (media server)"; \
+	echo ""
 
 # ─── Logs ────────────────────────────────────────────────────────────────────
 
@@ -222,7 +267,9 @@ help:
 	@echo "$(BOLD)LabCast Makefile$(RESET)"
 	@echo ""
 	@echo "  $(GREEN)make up$(RESET)       — check → cert → hosts → start → URLs → live logs"
-	@echo "  $(GREEN)make down$(RESET)     — stop all services"
+	@echo "  $(GREEN)make NO_DOCKER=1 up$(RESET) — run Django directly on host (no Docker)"
+	@echo "  $(GREEN)make down$(RESET)     — stop all services, clean volumes/images/certs"
+	@echo "  $(GREEN)make clean$(RESET)    — full cleanup (all images, cached layers)"
 	@echo "  $(GREEN)make restart$(RESET)  — down then up"
 	@echo "  $(GREEN)make logs$(RESET)     — follow live logs"
 	@echo "  $(GREEN)make check$(RESET)    — run system checks only"
@@ -232,3 +279,4 @@ help:
 	@echo ""
 	@echo "$(DIM)Override domain:  make DOMAIN=myclass.local up$(RESET)"
 	@echo "$(DIM)Override compose: make COMPOSE='docker-compose' up$(RESET)"
+	@echo "$(DIM)No Docker:        make NO_DOCKER=1 up$(RESET)"
