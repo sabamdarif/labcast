@@ -31,7 +31,7 @@
   /* Custom — LabCast brand */
   --primary-dark: #0f766e;
   --primary-light: #14b8a6;
-  --header-bg: #0f172a;
+  --header-bg: #14171d;
   --header-fg: #f8fafc;
 
   /* Typography */
@@ -92,26 +92,6 @@ body {
   letter-spacing: -0.02em;
   color: #fff;
   text-decoration: none;
-}
-.logo::after {
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  background: var(--primary);
-  border-radius: 50%;
-  margin-left: 6px;
-  vertical-align: middle;
-  animation: pulse-dot 2s ease-in-out infinite;
-}
-@keyframes pulse-dot {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.4;
-  }
 }
 .site-header nav {
   display: flex;
@@ -770,9 +750,6 @@ form p input:focus {
   }
   .stat-card:hover {
     transform: none;
-  }
-  .logo::after {
-    animation: none;
   }
   .broadcast-status .dot.active {
     animation: none;
