@@ -47,6 +47,7 @@ def test_middleware_attaches_client_ip():
         called["ip"] = req.client_ip
         called["device"] = req.device
         from django.http import HttpResponse
+
         return HttpResponse()
 
     middleware = DeviceDetectionMiddleware(get_response)
@@ -66,6 +67,7 @@ def test_middleware_device_none_for_unknown_ip():
     def get_response(req):
         called["device"] = req.device
         from django.http import HttpResponse
+
         return HttpResponse()
 
     middleware = DeviceDetectionMiddleware(get_response)
@@ -128,6 +130,7 @@ def test_access_request_reject():
 @pytest.mark.django_db(transaction=True)
 def test_registered_ip_str_and_unique():
     from django.db import IntegrityError
+
     ip = RegisteredIP.objects.create(ip_address="192.168.1.50", label="Lab 1 Seat 1")
     assert str(ip) == "192.168.1.50"
     with pytest.raises(IntegrityError):

@@ -73,9 +73,7 @@ def test_block_marks_device_blocked_revokes_pat_and_blocks_requests():
     device.refresh_from_db()
     assert device.status == DeviceStatus.BLOCKED
     assert DeviceToken.validate(raw, "10.8.0.4") is None
-    assert (
-        AccessRequest.objects.get(device=device).status == AccessRequestStatus.BLOCKED
-    )
+    assert AccessRequest.objects.get(device=device).status == AccessRequestStatus.BLOCKED
     assert SecurityEvent.objects.filter(event_type="device_blocked").exists()
 
 
@@ -124,9 +122,7 @@ def test_lift_for_handles_a_device_without_a_record():
     BlockRecord.lift_for(device, detail="by teacher")
     device.refresh_from_db()
     assert device.status == DeviceStatus.PENDING
-    assert SecurityEvent.objects.filter(
-        event_type="device_unblocked", detail="by teacher"
-    ).exists()
+    assert SecurityEvent.objects.filter(event_type="device_unblocked", detail="by teacher").exists()
 
 
 @pytest.mark.django_db

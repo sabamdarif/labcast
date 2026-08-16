@@ -5,6 +5,7 @@ Phase 8 — LiveKit integration tests.
 Covers: token generation (format + grants), TeacherBroadcastView access control,
 and the "joined" state LiveKit context injection in ClassJoinView.
 """
+
 import base64
 import json
 

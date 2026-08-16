@@ -18,9 +18,7 @@ from security.events import log_event
 
 def _next_local_midnight() -> datetime:
     """Next 00:00 server-local — the daily auto-unblock moment for registered IPs (§4)."""
-    return timezone.make_aware(
-        datetime.combine(timezone.localdate() + timedelta(days=1), time.min)
-    )
+    return timezone.make_aware(datetime.combine(timezone.localdate() + timedelta(days=1), time.min))
 
 
 class BlockRecord(models.Model):

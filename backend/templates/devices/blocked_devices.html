@@ -1,42 +1,51 @@
 {% extends "base.html" %}
 {% block title %}Blocked Devices — LabCast{% endblock %}
 {% block content %}
-<h1>Blocked Devices</h1>
-<a href="{% url 'dashboard' %}" class="back-link">← Back to Dashboard</a>
-{% if devices %}
-  <div class="card">
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>Device</th><th>IP</th><th>Reason</th><th>Blocked</th><th>Expires</th><th>Actions</th></tr>
-        </thead>
-        <tbody>
-        {% for device in devices %}
-          {% with block=device.blocks.first %}
-          <tr>
-            <td>{{ device }}</td>
-            <td class="mono">{{ device.last_seen_ip }}</td>
-            <td>{{ block.reason|default:"—" }}</td>
-            <td class="text-sm text-muted">{{ block.created_at|date:"Y-m-d H:i"|default:"—" }}</td>
-            <td class="text-sm text-muted">{{ block.expires_at|date:"Y-m-d H:i"|default:"Indefinite" }}</td>
-            <td>
-              <form method="post" action="{% url 'unblock-device' device.pk %}" class="inline-form">
-                {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline">Unblock</button>
-              </form>
-            </td>
-          </tr>
-          {% endwith %}
-        {% endfor %}
-        </tbody>
-      </table>
+  <h1>Blocked Devices</h1>
+  <a href="{% url 'dashboard' %}" class="back-link">← Back to Dashboard</a>
+  {% if devices %}
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Device</th>
+              <th>IP</th>
+              <th>Reason</th>
+              <th>Blocked</th>
+              <th>Expires</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for device in devices %}
+              {% with block=device.blocks.first %}
+                <tr>
+                  <td>{{ device }}</td>
+                  <td class="mono">{{ device.last_seen_ip }}</td>
+                  <td>{{ block.reason|default:"—" }}</td>
+                  <td class="text-sm text-muted">{{ block.created_at|date:"Y-m-d H:i"|default:"—" }}</td>
+                  <td class="text-sm text-muted">{{ block.expires_at|date:"Y-m-d H:i"|default:"Indefinite" }}</td>
+                  <td>
+                    <form method="post"
+                          action="{% url 'unblock-device' device.pk %}"
+                          class="inline-form">
+                      {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline">Unblock</button>
+                    </form>
+                  </td>
+                </tr>
+              {% endwith %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
-  </div>
-{% else %}
-  <div class="card">
-    <div class="empty-state">
-      <p>No blocked devices.</p>
-      <p class="hint">Blocked devices will appear here.</p>
+  {% else %}
+    <div class="card">
+      <div class="empty-state">
+        <p>No blocked devices.</p>
+        <p class="hint">Blocked devices will appear here.</p>
+      </div>
     </div>
-  </div>
-{% endif %}
+  {% endif %}
 {% endblock %}

@@ -5,6 +5,7 @@ LiveKit token generation — short-lived per-session media credentials.
 PAT  = long-term device identity (devices.DeviceToken).
 This = short-lived LiveKit JWT, issued when a session starts (master_plan.md §4).
 """
+
 from datetime import timedelta
 
 from django.conf import settings

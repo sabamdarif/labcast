@@ -1,78 +1,86 @@
 {% extends "base.html" %}
 {% block title %}Dashboard — LabCast{% endblock %}
 {% block content %}
-<h1>Dashboard</h1>
-
-<section class="stats-grid">
-  <div class="stat-card">
-    <span class="stat-value">{{ student_count }}</span>
-    <span class="stat-label">Students</span>
-  </div>
-  <div class="stat-card">
-    <span class="stat-value">{{ pending_device_count }}</span>
-    <span class="stat-label">Pending devices</span>
-  </div>
-  <div class="stat-card">
-    <span class="stat-value">{{ active_class_count }}</span>
-    <span class="stat-label">Active classes</span>
-  </div>
-  <div class="stat-card">
-    <span class="stat-value">{{ pending_request_count }}</span>
-    <span class="stat-label">Pending requests</span>
-  </div>
-  <div class="stat-card">
-    <span class="stat-value">{{ blocked_device_count }}</span>
-    <span class="stat-label">Blocked devices</span>
-  </div>
-</section>
-
-<section class="mb-3">
-  <div class="section-heading"><h2>Your Classes</h2></div>
-  <div class="link-group mb-2">
-    <a href="{% url 'classes:create' %}" class="btn btn-primary btn-sm">+ New class</a>
-    <a href="{% url 'classes:list' %}" class="btn btn-outline btn-sm">View all</a>
-  </div>
-  {% if classes %}
-    <div class="card">
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Name</th><th>Status</th><th>Created</th></tr></thead>
-          <tbody>
-          {% for cls in classes %}
-            <tr>
-              <td><a href="{% url 'classes:detail' cls.room_id %}">{{ cls.name }}</a></td>
-              <td><span class="badge badge-{{ cls.status|lower }}">{{ cls.get_status_display }}</span></td>
-              <td class="text-sm text-muted">{{ cls.created_at|date:"Y-m-d H:i" }}</td>
-            </tr>
-          {% endfor %}
-          </tbody>
-        </table>
-      </div>
+  <h1>Dashboard</h1>
+  <section class="stats-grid">
+    <div class="stat-card">
+      <span class="stat-value">{{ student_count }}</span>
+      <span class="stat-label">Students</span>
     </div>
-  {% else %}
-    <div class="card">
-      <div class="empty-state">
-        <p>No classes yet.</p>
-        <p class="hint">Create your first class to start broadcasting.</p>
-      </div>
+    <div class="stat-card">
+      <span class="stat-value">{{ pending_device_count }}</span>
+      <span class="stat-label">Pending devices</span>
     </div>
-  {% endif %}
-</section>
-
-<section class="mb-3">
-  <div class="section-heading"><h2>Enrollment</h2></div>
-  {% if pending_request_count %}
-    <p><a href="{% url 'pending-requests' %}" class="btn btn-outline btn-sm">{{ pending_request_count }} pending request{{ pending_request_count|pluralize }}</a></p>
-  {% else %}
-    <p class="text-sm text-muted">No pending requests.</p>
-  {% endif %}
-</section>
-
-<section>
-  <div class="section-heading"><h2>Security</h2></div>
-  <div class="link-group">
-    <a href="{% url 'blocked-devices' %}" class="btn btn-outline btn-sm">Blocked devices</a>
-    <a href="{% url 'security-events' %}" class="btn btn-outline btn-sm">Security events</a>
-  </div>
-</section>
+    <div class="stat-card">
+      <span class="stat-value">{{ active_class_count }}</span>
+      <span class="stat-label">Active classes</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-value">{{ pending_request_count }}</span>
+      <span class="stat-label">Pending requests</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-value">{{ blocked_device_count }}</span>
+      <span class="stat-label">Blocked devices</span>
+    </div>
+  </section>
+  <section class="mb-3">
+    <div class="section-heading">
+      <h2>Your Classes</h2>
+    </div>
+    <div class="link-group mb-2">
+      <a href="{% url 'classes:create' %}" class="btn btn-primary btn-sm">+ New class</a>
+      <a href="{% url 'classes:list' %}" class="btn btn-outline btn-sm">View all</a>
+    </div>
+    {% if classes %}
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Status</th>
+                <th>Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for cls in classes %}
+                <tr>
+                  <td><a href="{% url 'classes:detail' cls.room_id %}">{{ cls.name }}</a></td>
+                  <td><span class="badge badge-{{ cls.status|lower }}">{{ cls.get_status_display }}</span></td>
+                  <td class="text-sm text-muted">{{ cls.created_at|date:"Y-m-d H:i" }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {% else %}
+      <div class="card">
+        <div class="empty-state">
+          <p>No classes yet.</p>
+          <p class="hint">Create your first class to start broadcasting.</p>
+        </div>
+      </div>
+    {% endif %}
+  </section>
+  <section class="mb-3">
+    <div class="section-heading">
+      <h2>Enrollment</h2>
+    </div>
+    {% if pending_request_count %}
+      <p><a href="{% url 'pending-requests' %}" class="btn btn-outline btn-sm">{{ pending_request_count }} pending request{{ pending_request_count|pluralize }}</a></p>
+    {% else %}
+      <p class="text-sm text-muted">No pending requests.</p>
+    {% endif %}
+  </section>
+  <section>
+    <div class="section-heading">
+      <h2>Security</h2>
+    </div>
+    <div class="link-group">
+      <a href="{% url 'blocked-devices' %}" class="btn btn-outline btn-sm">Blocked devices</a>
+      <a href="{% url 'security-events' %}" class="btn btn-outline btn-sm">Security events</a>
+    </div>
+  </section>
 {% endblock %}

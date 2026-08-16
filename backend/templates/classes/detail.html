@@ -1,76 +1,100 @@
 {% extends "base.html" %}
 {% block title %}{{ lab_class.name }} — LabCast{% endblock %}
 {% block content %}
-<h1>{{ lab_class.name }}</h1>
-<p class="text-sm text-muted mb-2">Status: <span class="badge badge-{{ lab_class.status|lower }}">{{ lab_class.get_status_display }}</span></p>
-
-{% if lab_class.status == "PENDING" %}
-  <form method="post" action="{% url 'classes:start' lab_class.room_id %}" class="inline-form">
-    {% csrf_token %}<button type="submit" class="btn btn-primary">Start class</button>
-  </form>
-{% elif lab_class.status == "ACTIVE" %}
-  <div class="flex flex-wrap gap-1 mb-2">
-    <form method="post" action="{% url 'classes:stop' lab_class.room_id %}" class="inline-form">
-      {% csrf_token %}<button type="submit" class="btn btn-danger">Stop class</button>
+  <h1>{{ lab_class.name }}</h1>
+  <p class="text-sm text-muted mb-2">Status: <span class="badge badge-{{ lab_class.status|lower }}">{{ lab_class.get_status_display }}</span></p>
+  {% if lab_class.status == "PENDING" %}
+    <form method="post"
+          action="{% url 'classes:start' lab_class.room_id %}"
+          class="inline-form">
+      {% csrf_token %}<button type="submit" class="btn btn-primary">Start class</button>
     </form>
-    <a href="{% url 'broadcast:teach' lab_class.room_id %}" class="btn btn-primary"><i class="fa-solid fa-tv"></i>Start Broadcasting</a>
-    <a href="{% url 'classes:attendance' lab_class.room_id %}" class="btn btn-outline"><i class="fa-solid fa-clipboard-list"></i>Attendance</a>
-  </div>
-{% endif %}
-
-{% if lab_class.status != "ACTIVE" %}
-  <form method="post" action="{% url 'classes:delete' lab_class.room_id %}" class="inline-form" onsubmit="return confirm('Delete this class?')">
-    {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Delete</button>
-  </form>
-{% endif %}
-
-<section class="mt-3 mb-3">
-  <div class="section-heading"><h2>Class URL</h2></div>
-  <div class="card">
-    <div class="card-body">
-      <p class="text-sm text-muted">Share this link with students:</p>
-      <input type="text" readonly value="{{ join_url }}" class="join-url" onclick="this.select()">
-    </div>
-  </div>
-</section>
-
-<section>
-  <div class="section-heading"><h2>Joined <span class="text-sm text-muted">({{ joined_count }})</span></h2></div>
-  {% if roster %}
-    <div class="card">
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Name</th><th>Roll</th><th>Machine</th><th>IP</th><th>Actions</th></tr></thead>
-          <tbody>
-          {% for row in roster %}
-            <tr>
-              <td>{{ row.name }}</td>
-              <td>{{ row.roll_number }}</td>
-              <td>{{ row.machine_number }}</td>
-              <td class="mono">{{ row.device.last_seen_ip }}</td>
-              <td>
-                <form method="post" action="{% url 'classes:kick' lab_class.room_id row.pk %}" class="inline-form">
-                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Kick</button>
-                </form>
-                <form method="post" action="{% url 'classes:block' lab_class.room_id row.pk %}" class="inline-form">
-                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Block</button>
-                </form>
-              </td>
-            </tr>
-          {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  {% else %}
-    <div class="card">
-      <div class="empty-state">
-        <p>No one has joined yet.</p>
-        <p class="hint">Students will appear here when they join the class.</p>
-      </div>
+  {% elif lab_class.status == "ACTIVE" %}
+    <div class="flex flex-wrap gap-1 mb-2">
+      <form method="post"
+            action="{% url 'classes:stop' lab_class.room_id %}"
+            class="inline-form">
+        {% csrf_token %}<button type="submit" class="btn btn-danger">Stop class</button>
+      </form>
+      <a href="{% url 'broadcast:teach' lab_class.room_id %}"
+         class="btn btn-primary"><i class="fa-solid fa-tv"></i>Start Broadcasting</a>
+      <a href="{% url 'classes:attendance' lab_class.room_id %}"
+         class="btn btn-outline"><i class="fa-solid fa-clipboard-list"></i>Attendance</a>
     </div>
   {% endif %}
-</section>
-
-<a href="{% url 'classes:list' %}" class="back-link mt-2">← Back to classes</a>
+  {% if lab_class.status != "ACTIVE" %}
+    <form method="post"
+          action="{% url 'classes:delete' lab_class.room_id %}"
+          class="inline-form"
+          onsubmit="return confirm('Delete this class?')">
+      {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Delete</button>
+    </form>
+  {% endif %}
+  <section class="mt-3 mb-3">
+    <div class="section-heading">
+      <h2>Class URL</h2>
+    </div>
+    <div class="card">
+      <div class="card-body">
+        <p class="text-sm text-muted">Share this link with students:</p>
+        <input type="text"
+               readonly
+               value="{{ join_url }}"
+               class="join-url"
+               onclick="this.select()">
+      </div>
+    </div>
+  </section>
+  <section>
+    <div class="section-heading">
+      <h2>Joined <span class="text-sm text-muted">({{ joined_count }})</span></h2>
+    </div>
+    {% if roster %}
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Roll</th>
+                <th>Machine</th>
+                <th>IP</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in roster %}
+                <tr>
+                  <td>{{ row.name }}</td>
+                  <td>{{ row.roll_number }}</td>
+                  <td>{{ row.machine_number }}</td>
+                  <td class="mono">{{ row.device.last_seen_ip }}</td>
+                  <td>
+                    <form method="post"
+                          action="{% url 'classes:kick' lab_class.room_id row.pk %}"
+                          class="inline-form">
+                      {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Kick</button>
+                    </form>
+                    <form method="post"
+                          action="{% url 'classes:block' lab_class.room_id row.pk %}"
+                          class="inline-form">
+                      {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Block</button>
+                    </form>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {% else %}
+      <div class="card">
+        <div class="empty-state">
+          <p>No one has joined yet.</p>
+          <p class="hint">Students will appear here when they join the class.</p>
+        </div>
+      </div>
+    {% endif %}
+  </section>
+  <a href="{% url 'classes:list' %}" class="back-link mt-2">← Back to classes</a>
 {% endblock %}

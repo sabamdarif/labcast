@@ -18,5 +18,9 @@
   -webkit-font-smoothing: antialiased;
 }
 
-.fa-tv::before              { content: "\f26c"; }
-.fa-clipboard-list::before  { content: "\ed7b"; }
+.fa-tv::before {
+  content: "\f26c";
+}
+.fa-clipboard-list::before {
+  content: "\ed7b";
+}

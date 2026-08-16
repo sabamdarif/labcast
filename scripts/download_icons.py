@@ -10,6 +10,7 @@ The result is backend/static/fonts/icons.woff2, served offline by Django's
 static files. Add new glyphs to UNICODES (look them up in the Symbols Nerd Font
 cmap) and add the matching class to backend/static/css/icons.css.
 """
+
 import subprocess
 import tempfile
 import urllib.request
@@ -24,7 +25,13 @@ FONT_URL = (
     "NerdFontsSymbolsOnly.zip"
 )
 SOURCE_TTF = "SymbolsNerdFont-Regular.ttf"
-DEST = Path(__file__).resolve().parent.parent / "backend" / "static" / "fonts" / "icons.woff2"
+DEST = (
+    Path(__file__).resolve().parent.parent
+    / "backend"
+    / "static"
+    / "fonts"
+    / "icons.woff2"
+)
 
 
 def main() -> None:
@@ -39,7 +46,12 @@ def main() -> None:
         print(f"Subsetting {SOURCE_TTF} to {UNICODES}")
         subprocess.run(
             [
-                "uvx", "--from", "fonttools", "--with", "brotli", "pyftsubset",
+                "uvx",
+                "--from",
+                "fonttools",
+                "--with",
+                "brotli",
+                "pyftsubset",
                 str(ttf),
                 f"--unicodes={UNICODES}",
                 f"--output-file={DEST}",

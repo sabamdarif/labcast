@@ -2,66 +2,64 @@
 {% load static %}
 {% block title %}{{ lab_class.name }} — LabCast{% endblock %}
 {% block content %}
-<h1>{{ lab_class.name }}</h1>
-
-{% if state == "pending" %}
-  <div class="card">
-    <div class="card-body">
-      <p>This class has not started yet. Please wait.</p>
+  <h1>{{ lab_class.name }}</h1>
+  {% if state == "pending" %}
+    <div class="card">
+      <div class="card-body">
+        <p>This class has not started yet. Please wait.</p>
+      </div>
     </div>
-  </div>
-{% elif state == "ended" %}
-  <div class="card">
-    <div class="card-body">
-      <p>This class has ended.</p>
+  {% elif state == "ended" %}
+    <div class="card">
+      <div class="card-body">
+        <p>This class has ended.</p>
+      </div>
     </div>
-  </div>
-{% elif state == "enroll" %}
-  <div class="card">
-    <div class="card-body">
-      <p>Your device is not approved for LabCast yet.</p>
-      <a href="{% url 'devices:enroll' %}" class="btn btn-primary mt-2">Enroll your device</a>
+  {% elif state == "enroll" %}
+    <div class="card">
+      <div class="card-body">
+        <p>Your device is not approved for LabCast yet.</p>
+        <a href="{% url 'devices:enroll' %}" class="btn btn-primary mt-2">Enroll your device</a>
+      </div>
     </div>
-  </div>
-{% elif state == "blocked" %}
-  <div class="card">
-    <div class="card-body">
-      <p>This device is blocked from LabCast.</p>
+  {% elif state == "blocked" %}
+    <div class="card">
+      <div class="card-body">
+        <p>This device is blocked from LabCast.</p>
+      </div>
     </div>
-  </div>
-{% elif state == "joined" %}
-  <div class="card mb-2">
-    <div class="card-body">
-      <p>You are in this class.</p>
-      <p id="status" class="text-sm text-muted">Connecting…</p>
+  {% elif state == "joined" %}
+    <div class="card mb-2">
+      <div class="card-body">
+        <p>You are in this class.</p>
+        <p id="status" class="text-sm text-muted">Connecting…</p>
+      </div>
     </div>
-  </div>
-  <div id="video-container" class="video-container mb-2">
-    <p>Waiting for the teacher to start broadcasting…</p>
-  </div>
-  <form method="post" action="{% url 'classes:leave' lab_class.room_id %}">
-    {% csrf_token %}<button type="submit" class="btn btn-outline">Leave class</button>
-  </form>
-{% elif state == "form" %}
-  <div class="card" style="max-width:480px">
-    <div class="card-body">
-      <form method="post">
-        {% csrf_token %}
-        {{ form.as_p }}
-        <button type="submit" class="btn btn-primary mt-2">Join class</button>
-      </form>
+    <div id="video-container" class="video-container mb-2">
+      <p>Waiting for the teacher to start broadcasting…</p>
     </div>
-  </div>
-{% endif %}
+    <form method="post" action="{% url 'classes:leave' lab_class.room_id %}">
+      {% csrf_token %}<button type="submit" class="btn btn-outline">Leave class</button>
+    </form>
+  {% elif state == "form" %}
+    <div class="card" style="max-width:480px">
+      <div class="card-body">
+        <form method="post">
+          {% csrf_token %}
+          {{ form.as_p }}
+          <button type="submit" class="btn btn-primary mt-2">Join class</button>
+        </form>
+      </div>
+    </div>
+  {% endif %}
 {% endblock %}
-
 {% block scripts %}
-{% if state == "joined" %}
-<script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
-<script>
+  {% if state == "joined" %}
+    <script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
+    <script>
 const LIVEKIT_URL = "{{ livekit_url }}";
 const LIVEKIT_TOKEN = "{{ livekit_token }}";
-</script>
-<script src="{% static 'js/student.js' %}"></script>
-{% endif %}
+    </script>
+    <script src="{% static 'js/student.js' %}"></script>
+  {% endif %}
 {% endblock %}

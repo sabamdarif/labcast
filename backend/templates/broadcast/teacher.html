@@ -1,39 +1,42 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}Broadcasting — {{ lab_class.name }} — LabCast{% endblock %}
-
 {% block content %}
-<h1>{{ lab_class.name }} — Broadcast</h1>
-
-<div class="card mb-2">
-  <div class="card-body">
-    <div class="broadcast-bar">
-      <div class="broadcast-status">
-        <span class="dot" id="status-dot"></span>
-        Status: <strong id="status">Ready</strong>
-      </div>
-      <div class="broadcast-status">
-        Viewers: <strong id="viewer-count">0</strong>
-      </div>
-      <div class="broadcast-actions">
-        <button id="start-btn" class="btn btn-primary" onclick="startBroadcast()">Share Screen</button>
-        <button id="stop-btn" class="btn btn-danger" disabled>Stop</button>
+  <h1>{{ lab_class.name }} — Broadcast</h1>
+  <div class="card mb-2">
+    <div class="card-body">
+      <div class="broadcast-bar">
+        <div class="broadcast-status">
+          <span class="dot" id="status-dot"></span>
+          Status: <strong id="status">Ready</strong>
+        </div>
+        <div class="broadcast-status">
+          Viewers: <strong id="viewer-count">0</strong>
+        </div>
+        <div class="broadcast-actions">
+          <button id="start-btn" class="btn btn-primary" onclick="startBroadcast()">Share Screen</button>
+          <button id="stop-btn" class="btn btn-danger" disabled>Stop</button>
+        </div>
       </div>
     </div>
   </div>
-</div>
-
-<video id="preview" muted playsinline
-       style="display:none;max-width:800px;width:100%;border-radius:var(--radius-lg);border:1px solid var(--border)"></video>
-
-<a href="{% url 'classes:detail' lab_class.room_id %}" class="back-link mt-2">← Back to class</a>
+  <video id="preview"
+         muted
+         playsinline
+         style="display:none;
+                max-width:800px;
+                width:100%;
+                border-radius:var(--radius-lg);
+                border:1px solid var(--border)">
+  </video>
+  <a href="{% url 'classes:detail' lab_class.room_id %}"
+     class="back-link mt-2">← Back to class</a>
 {% endblock %}
-
 {% block scripts %}
-<script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
-<script>
+  <script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
+  <script>
 const LIVEKIT_URL = "{{ livekit_url }}";
 const LIVEKIT_TOKEN = "{{ livekit_token }}";
-</script>
-<script src="{% static 'js/teacher.js' %}"></script>
+  </script>
+  <script src="{% static 'js/teacher.js' %}"></script>
 {% endblock %}

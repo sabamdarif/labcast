@@ -1,23 +1,23 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 version: 2
 updates:
-    # Python (pip/uv) dependencies
-    - package-ecosystem: "pip"
-      directory: "/backend"
-      schedule:
-          interval: "weekly"
-      open-pull-requests-limit: 10
+  # Python (pip/uv) dependencies
+  - package-ecosystem: "pip"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
 
-    # GitHub Actions
-    - package-ecosystem: "github-actions"
-      directory: "/"
-      schedule:
-          interval: "weekly"
-      open-pull-requests-limit: 5
+  # GitHub Actions
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
 
-    # Docker
-    - package-ecosystem: "docker"
-      directory: "/backend"
-      schedule:
-          interval: "weekly"
-      open-pull-requests-limit: 5
+  # Docker
+  - package-ecosystem: "docker"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5

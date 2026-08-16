@@ -43,9 +43,7 @@ class EnrollView(View):
         # (the dedupe below only allows one live request, so the growth here is
         # reject → re-apply cycling, which is exactly what the block is for).
         window_start = timezone.now() - timedelta(minutes=settings.ENROLL_RATE_WINDOW_MINUTES)
-        recent = AccessRequest.objects.filter(
-            device=device, created_at__gte=window_start
-        ).count()
+        recent = AccessRequest.objects.filter(device=device, created_at__gte=window_start).count()
         if recent >= settings.ENROLL_RATE_LIMIT:
             BlockRecord.block(
                 device,
@@ -91,9 +89,9 @@ class PendingRequestsView(TeacherRequiredMixin, ListView):
     context_object_name = "requests"
 
     def get_queryset(self):
-        return AccessRequest.objects.filter(
-            status=AccessRequestStatus.PENDING
-        ).select_related("device")
+        return AccessRequest.objects.filter(status=AccessRequestStatus.PENDING).select_related(
+            "device"
+        )
 
 
 class ApproveRequestView(TeacherRequiredMixin, View):
@@ -124,9 +122,7 @@ class BlockedDevicesView(TeacherRequiredMixin, ListView):
     context_object_name = "devices"
 
     def get_queryset(self):
-        return Device.objects.filter(status=DeviceStatus.BLOCKED).prefetch_related(
-            "blocks"
-        )
+        return Device.objects.filter(status=DeviceStatus.BLOCKED).prefetch_related("blocks")
 
 
 class UnblockDeviceView(TeacherRequiredMixin, View):
