@@ -248,24 +248,24 @@ def test_reject_request_view(client):
 
 
 # ---------------------------------------------------------------------------
-# Admin panel views
+# Host panel views
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
-def test_admin_panel_requires_superuser(client):
+def test_host_panel_requires_superuser(client):
     teacher = User.objects.create_user("panel_teacher", password="pass", is_teacher=True)
     client.login(username="panel_teacher", password="pass")
-    response = client.get("/admin-panel/")
+    response = client.get("/host/")
     assert response.status_code == 403
     teacher.delete()
 
 
 @pytest.mark.django_db
-def test_admin_panel_accessible_to_superuser(client):
+def test_host_panel_accessible_to_superuser(client):
     su = User.objects.create_superuser("panel_su", password="pass")
     client.login(username="panel_su", password="pass")
-    response = client.get("/admin-panel/")
+    response = client.get("/host/")
     assert response.status_code == 200
     su.delete()
 
@@ -275,13 +275,22 @@ def test_register_teacher_device(client):
     su = User.objects.create_superuser("reg_su", password="pass")
     client.login(username="reg_su", password="pass")
     response = client.post(
-        "/admin-panel/teacher-devices/register/",
-        {"ip_address": "10.0.6.1", "label": "Teacher PC"},
+        "/host/teacher-devices/register/",
+        {
+            "ip_address": "10.0.6.1",
+            "username": "t_teacher",
+            "password": "secret123",
+            "label": "Teacher PC",
+        },
     )
     assert response.status_code == 302
     d = Device.objects.get(last_seen_ip="10.0.6.1")
     assert d.role == DeviceRole.TEACHER
     assert d.status == DeviceStatus.APPROVED
+    # Teacher account must be created and linked.
+    assert d.user is not None
+    assert d.user.username == "t_teacher"
+    assert d.user.is_teacher is True
     su.delete()
 
 
@@ -289,9 +298,9 @@ def test_register_teacher_device(client):
 def test_add_and_remove_lab_ip(client):
     su = User.objects.create_superuser("labip_su", password="pass")
     client.login(username="labip_su", password="pass")
-    client.post("/admin-panel/lab-ips/add/", {"ip_address": "192.168.2.10", "label": ""})
+    client.post("/host/lab-ips/add/", {"ip_address": "192.168.2.10", "label": ""})
     assert RegisteredIP.objects.filter(ip_address="192.168.2.10").exists()
     ip_obj = RegisteredIP.objects.get(ip_address="192.168.2.10")
-    client.post(f"/admin-panel/lab-ips/{ip_obj.pk}/remove/")
+    client.post(f"/host/lab-ips/{ip_obj.pk}/remove/")
     assert not RegisteredIP.objects.filter(ip_address="192.168.2.10").exists()
     su.delete()

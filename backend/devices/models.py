@@ -53,6 +53,14 @@ class Device(models.Model):
         db_index=True,
         help_text="Most recent IP seen by Django. Updated on every request.",
     )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="teacher_devices",
+        help_text="Teacher account linked to this device at registration.",
+    )
     role = models.CharField(
         max_length=10,
         choices=DeviceRole.choices,

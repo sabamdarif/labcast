@@ -289,7 +289,7 @@ def test_removing_a_teacher_device_revokes_its_pat(client):
     raw = DeviceToken.issue(device, "10.7.4.1")
 
     client.force_login(superuser)
-    client.post(f"/admin-panel/teacher-devices/{device.pk}/remove/")
+    client.post(f"/host/teacher-devices/{device.pk}/remove/")
 
     assert DeviceToken.validate(raw, "10.7.4.1") is None
 

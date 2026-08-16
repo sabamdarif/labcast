@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Registered Lab IPs — LabCast Admin{% endblock %}
+{% block title %}Registered Lab IPs — LabCast Host{% endblock %}
 {% block content %}
 <h1>Registered Lab IPs</h1>
-<a href="{% url 'admin_panel:home' %}" class="back-link">← Admin Panel</a>
+<a href="{% url 'host:home' %}" class="back-link">← Host Panel</a>
 
 <div class="card mb-2" style="max-width:480px">
   <div class="card-body">
-    <h2>Add a Lab IP</h2>
-    <form method="post" action="{% url 'admin_panel:add-lab-ip' %}">
+    <div class="section-heading"><h2>Add a Lab IP</h2></div>
+    <form method="post" action="{% url 'host:add-lab-ip' %}">
       {% csrf_token %}
       <div class="form-group">
         <label for="ip_address">IP Address</label>
@@ -22,7 +22,7 @@
   </div>
 </div>
 
-<h2>Registered IPs</h2>
+<div class="section-heading"><h2>Registered IPs</h2></div>
 {% if ips %}
   <div class="card">
     <div class="table-wrap">
@@ -35,7 +35,7 @@
             <td>{{ ip.label }}</td>
             <td class="text-sm text-muted">{{ ip.created_at|date:"Y-m-d" }}</td>
             <td>
-              <form method="post" action="{% url 'admin_panel:remove-lab-ip' ip.pk %}">
+              <form method="post" action="{% url 'host:remove-lab-ip' ip.pk %}">
                 {% csrf_token %}<button type="submit" class="btn btn-sm btn-danger">Remove</button>
               </form>
             </td>

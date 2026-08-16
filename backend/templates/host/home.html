@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Admin Panel — LabCast{% endblock %}
+{% block title %}Host Panel — LabCast{% endblock %}
 {% block content %}
-<h1>Admin Panel</h1>
+<h1>Host Panel</h1>
 <section class="stats-grid">
   <div class="stat-card">
     <span class="stat-value">{{ teacher_device_count }}</span>
@@ -17,7 +17,7 @@
   </div>
 </section>
 <div class="link-group">
-  <a href="{% url 'admin_panel:teacher-devices' %}" class="btn btn-outline">Manage teacher devices</a>
-  <a href="{% url 'admin_panel:lab-ips' %}" class="btn btn-outline">Manage registered lab IPs</a>
+  <a href="{% url 'host:teacher-devices' %}" class="btn btn-outline">Manage teacher devices</a>
+  <a href="{% url 'host:lab-ips' %}" class="btn btn-outline">Manage registered lab IPs</a>
 </div>
 {% endblock %}

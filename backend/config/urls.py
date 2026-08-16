@@ -19,7 +19,7 @@ urlpatterns = [
     path("accounts/", include("accounts.urls", namespace="accounts")),
     path("dashboard/", include("accounts.dashboard_urls")),
     path("", include("devices.urls", namespace="devices")),
-    path("admin-panel/", include("devices.admin_urls", namespace="admin_panel")),
+    path("host/", include("devices.admin_urls", namespace="host")),
     path("", include("classes.urls")),
     path("", include("broadcast.urls", namespace="broadcast")),
 ]
