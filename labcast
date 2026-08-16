@@ -1,0 +1,362 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+# LabCast management script — system check, cert generation, start, URLs, logs
+
+set -euo pipefail
+
+DOMAIN="${DOMAIN:-labcast.bcrec.com}"
+CERT_DIR="${CERT_DIR:-./certs}"
+CERT_CRT="${CERT_DIR}/labcast.crt"
+CERT_KEY="${CERT_DIR}/labcast.key"
+COMPOSE="${COMPOSE:-docker compose}"
+NO_DOCKER="${NO_DOCKER:-}"
+
+SCRIPT_NAME="$(basename "$0")"
+
+# ---------------------------------------------------------------------------
+# Help
+# ---------------------------------------------------------------------------
+
+cmd_help() {
+    cat <<EOF
+Usage:  ${SCRIPT_NAME} [OPTIONS] COMMAND
+
+LabCast management script for development and deployment
+
+Commands:
+  up          Check, cert, hosts, start services, print URLs, follow logs
+  down        Stop all services and clean volumes, images, and certs
+  clean       Full cleanup including all cached build layers
+  restart     Stop then start (down followed by up)
+  logs        Follow live service logs
+  check       Run pre-flight system checks only
+  cert        Generate self-signed TLS cert (skip if cert already exists)
+  cert-force  Regenerate cert unconditionally
+  hosts       Ensure /etc/hosts has the domain entry
+  urls        Print all accessible URLs
+
+Options:
+  DOMAIN=<host>       Override domain (default: labcast.bcrec.com)
+  COMPOSE=<cmd>       Override compose command (default: docker compose)
+  NO_DOCKER=1         Run Django directly on host, skip Docker
+
+Examples:
+  ${SCRIPT_NAME} up
+  NO_DOCKER=1 ${SCRIPT_NAME} up
+  DOMAIN=myclass.local ${SCRIPT_NAME} up
+  COMPOSE=docker-compose ${SCRIPT_NAME} up
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Check
+# ---------------------------------------------------------------------------
+
+cmd_check() {
+    echo "========== LabCast Pre-flight Checks =========="
+    errors=0
+
+    # Docker
+    if command -v docker >/dev/null 2>&1; then
+        echo "  + Docker found"
+        if docker info >/dev/null 2>&1; then
+            echo "  + Docker daemon running"
+        else
+            echo "  ! Docker daemon NOT running -- start it with: systemctl start docker"
+            errors=$((errors + 1))
+        fi
+    else
+        echo "  ! Docker NOT installed"
+        errors=$((errors + 1))
+    fi
+
+    # Docker Compose
+    if $COMPOSE version >/dev/null 2>&1; then
+        echo "  + Docker Compose available"
+    else
+        echo "  ! Docker Compose NOT found"
+        errors=$((errors + 1))
+    fi
+
+    # OpenSSL
+    if command -v openssl >/dev/null 2>&1; then
+        echo "  + OpenSSL available"
+    else
+        echo "  ~ OpenSSL missing -- cert generation skipped"
+    fi
+
+    # .env
+    if [ -f .env ]; then
+        echo "  + .env file exists"
+        if grep -q "CHANGEME" .env 2>/dev/null; then
+            echo "  ! SECRET_KEY still has default value -- generate one with: openssl rand -base64 48"
+            errors=$((errors + 1))
+        else
+            echo "  + SECRET_KEY looks set"
+        fi
+    else
+        echo "  ! .env file missing -- copy .env.example to .env and configure it"
+        errors=$((errors + 1))
+    fi
+
+    # LiveKit JS bundle
+    if [ -f backend/static/js/livekit-client.umd.min.js ]; then
+        echo "  + livekit-client JS bundle present"
+    else
+        echo "  ~ livekit-client JS bundle missing -- run: cd backend && uv run python ../scripts/download_livekit_client.py"
+    fi
+
+    # Ports
+    for port in 80 443 8443 7880 7881 7882 7883; do
+        if ss -tlnp 2>/dev/null | grep -q ":${port} "; then
+            echo "  ~ Port ${port} already in use (may be previous LabCast instance)"
+        fi
+    done
+
+    # Config files
+    for f in docker-compose.yml caddy/Caddyfile livekit/config/livekit.yaml; do
+        if [ -f "$f" ]; then
+            echo "  + ${f} exists"
+        else
+            echo "  ! ${f} missing"
+            errors=$((errors + 1))
+        fi
+    done
+
+    echo ""
+    if [ "$errors" -gt 0 ]; then
+        echo "! ${errors} issue(s) found. Fix them before running '${SCRIPT_NAME} up'."
+        return 1
+    else
+        echo "+ All checks passed."
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Certificate
+# ---------------------------------------------------------------------------
+
+cmd_cert() {
+    if [ -f "$CERT_CRT" ]; then
+        echo "+ Certificate already exists: ${CERT_CRT} (use cert-force to regenerate)"
+        return 0
+    fi
+    _generate_cert
+}
+
+cmd_cert_force() {
+    rm -f "$CERT_CRT" "$CERT_KEY"
+    _generate_cert
+}
+
+_generate_cert() {
+    echo "Generating self-signed TLS certificate for ${DOMAIN}..."
+    mkdir -p "$CERT_DIR"
+    openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
+        -keyout "$CERT_KEY" \
+        -out "$CERT_CRT" \
+        -subj "/CN=${DOMAIN}/O=LabCast" \
+        -addext "subjectAltName=DNS:${DOMAIN},DNS:localhost,IP:127.0.0.1" \
+        2>/dev/null
+    echo "+ Certificate generated:"
+    echo "    Cert: ${CERT_CRT}"
+    echo "    Key:  ${CERT_KEY}"
+}
+
+# ---------------------------------------------------------------------------
+# /etc/hosts
+# ---------------------------------------------------------------------------
+
+cmd_hosts() {
+    echo "Checking /etc/hosts for ${DOMAIN}..."
+    if grep -q "127.0.0.1.*${DOMAIN}" /etc/hosts 2>/dev/null; then
+        echo "+ ${DOMAIN} already in /etc/hosts"
+    else
+        if command -v sudo >/dev/null 2>&1; then
+            echo "Adding ${DOMAIN} -> 127.0.0.1 to /etc/hosts..."
+            if sudo sh -c "echo '127.0.0.1 ${DOMAIN}' >> /etc/hosts" 2>/dev/null; then
+                echo "+ Added."
+            else
+                echo "~ Could not modify /etc/hosts (sudo may have failed)."
+                echo "  Add this line manually:    127.0.0.1 ${DOMAIN}"
+                echo "  Or run: echo '127.0.0.1 ${DOMAIN}' | sudo tee -a /etc/hosts"
+            fi
+        else
+            echo "~ sudo not available -- add this line manually:"
+            echo "    127.0.0.1 ${DOMAIN}"
+        fi
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Docker Compose helpers
+# ---------------------------------------------------------------------------
+
+_compose_up() {
+    $COMPOSE up -d --build
+}
+
+_wait_healthy() {
+    echo "Waiting for services to become healthy..."
+    for svc in django livekit; do
+        printf "  %s " "$svc"
+        status=""
+        i=0
+        while [ "$i" -lt 60 ]; do
+            status=$($COMPOSE ps --format '{{.Status}}' "$svc" 2>/dev/null || true)
+            case "$status" in
+                *unhealthy*) printf "!\n"; break ;;
+                *healthy*)   printf "+\n"; break ;;
+                *)           printf "." ;;
+            esac
+            sleep 2
+            i=$((i + 1))
+        done
+        case "$status" in
+            *healthy*) : ;;
+            *) echo "  ~ ${svc} not healthy (status: ${status})" ;;
+        esac
+    done
+}
+
+# ---------------------------------------------------------------------------
+# URLs
+# ---------------------------------------------------------------------------
+
+cmd_urls() {
+    IP=$(ip route get 1 2>/dev/null | awk '{print $7; exit}') || true
+    [ -z "$IP" ] && IP="<your-ip>"
+
+    cat <<EOF
+
+===============================================================
+  LabCast -- Accessible URLs
+===============================================================
+
+Teachers & Students (over LAN)
+-------------------------------
+
+  Main app -- HTTP
+  http://localhost
+  http://${IP}
+  http://${DOMAIN}
+    Teacher dashboard, classes, student join pages
+
+  Main app -- HTTPS (self-signed cert)
+  https://localhost
+  https://${DOMAIN}
+
+  Teacher pages
+  /dashboard/              -- Teacher dashboard (stats, classes, enrollments)
+  /classes/                -- Class list & management
+  /classes/<id>/           -- Class detail (roster, broadcast, attendance)
+  /broadcast/<id>/teach/   -- Share screen (LiveKit)
+  /pending-requests/       -- Approve/reject student device requests
+  /blocked-devices/        -- View & unblock devices
+  /security-events/        -- Security event log
+
+  Student pages
+  /classes/join/<code>/    -- Join a class (identity form -> watch broadcast)
+  /devices/enroll/         -- Enroll device (request teacher approval)
+  /devices/status/         -- Check enrollment status
+
+Host System Admin (local machine only)
+---------------------------------------
+
+  Custom admin panel
+  https://localhost:8443/admin-panel/
+    Register teacher devices, manage lab IPs
+
+  Direct Django admin (break-glass)
+  https://localhost:8443/admin/
+    Raw DB access -- users, devices, tokens
+
+Infrastructure
+--------------
+
+  http://localhost:7880    -- LiveKit dashboard (media server)
+
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Logs
+# ---------------------------------------------------------------------------
+
+cmd_logs() {
+    $COMPOSE logs -f
+}
+
+# ---------------------------------------------------------------------------
+# Down / Clean
+# ---------------------------------------------------------------------------
+
+cmd_down() {
+    echo "Stopping LabCast..."
+    $COMPOSE down -v --rmi local --remove-orphans 2>/dev/null || true
+    rm -f certs/labcast.crt certs/labcast.key
+    echo "+ Stopped -- containers, volumes, images, and certs cleaned."
+}
+
+cmd_clean() {
+    echo "Full cleanup..."
+    $COMPOSE down -v --rmi all --remove-orphans 2>/dev/null || true
+    rm -f certs/labcast.crt certs/labcast.key
+    echo "+ All cleaned. Next '${SCRIPT_NAME} up' will be a fresh build."
+}
+
+# ---------------------------------------------------------------------------
+# Up
+# ---------------------------------------------------------------------------
+
+cmd_up() {
+    if [ -n "$NO_DOCKER" ]; then
+        echo "Starting LabCast directly (NO_DOCKER)..."
+        if ! (cd backend && uv sync --frozen 2>/dev/null); then
+            (cd backend && uv sync)
+        fi
+        (cd backend && uv run manage.py migrate)
+        (cd backend && uv run manage.py collectstatic --noinput)
+        echo ""
+        echo "LabCast running at http://localhost:8000"
+        echo "Ctrl+C to stop"
+        echo ""
+        (cd backend && uv run manage.py runserver 0.0.0.0:8000)
+    else
+        cmd_check
+        cmd_cert
+        cmd_hosts
+        _compose_up
+        _wait_healthy
+        cmd_urls
+        echo ""
+        echo "+ LabCast is running. Showing live logs (Ctrl+C to stop viewing -- services keep running)."
+        cmd_logs
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Dispatch
+# ---------------------------------------------------------------------------
+
+COMMAND="${1:-}"
+
+case "$COMMAND" in
+    up)          cmd_up ;;
+    down)        cmd_down ;;
+    clean)       cmd_clean ;;
+    restart)     cmd_down; cmd_up ;;
+    logs)        cmd_logs ;;
+    check)       cmd_check ;;
+    cert)        cmd_cert ;;
+    cert-force)  cmd_cert_force ;;
+    hosts)       cmd_hosts ;;
+    urls)        cmd_urls ;;
+    help|--help|-h) cmd_help ;;
+    "")          cmd_help ;;
+    *)
+        echo "${SCRIPT_NAME}: unknown command: ${COMMAND}"
+        echo "Run '${SCRIPT_NAME} help' for usage."
+        exit 1
+        ;;
+esac
