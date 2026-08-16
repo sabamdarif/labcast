@@ -22,11 +22,4 @@ urlpatterns = [
         admin_views.RemoveTeacherDeviceView.as_view(),
         name="remove-teacher-device",
     ),
-    path("lab-ips/", admin_views.LabIPListView.as_view(), name="lab-ips"),
-    path("lab-ips/add/", admin_views.AddLabIPView.as_view(), name="add-lab-ip"),
-    path(
-        "lab-ips/<int:pk>/remove/",
-        admin_views.RemoveLabIPView.as_view(),
-        name="remove-lab-ip",
-    ),
 ]

@@ -7,17 +7,8 @@
       <span class="stat-value">{{ teacher_device_count }}</span>
       <span class="stat-label">Teacher devices</span>
     </div>
-    <div class="stat-card">
-      <span class="stat-value">{{ registered_ip_count }}</span>
-      <span class="stat-label">Registered lab IPs</span>
-    </div>
-    <div class="stat-card">
-      <span class="stat-value">{{ pending_request_count }}</span>
-      <span class="stat-label">Pending requests</span>
-    </div>
   </section>
   <div class="link-group">
     <a href="{% url 'host:teacher-devices' %}" class="btn btn-outline">Manage teacher devices</a>
-    <a href="{% url 'host:lab-ips' %}" class="btn btn-outline">Manage registered lab IPs</a>
   </div>
 {% endblock %}

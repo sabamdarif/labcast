@@ -11,7 +11,6 @@ from devices.models import (
     DeviceRole,
     DeviceStatus,
     DeviceToken,
-    RegisteredIP,
 )
 
 
@@ -28,8 +27,6 @@ class AdminPanelHomeView(AdminRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):  # type: ignore[override]
         ctx = super().get_context_data(**kwargs)
         ctx["teacher_device_count"] = Device.objects.filter(role=DeviceRole.TEACHER).count()
-        ctx["registered_ip_count"] = RegisteredIP.objects.count()
-        ctx["pending_request_count"] = AccessRequest.objects.filter(status="PENDING").count()
         return ctx
 
 
@@ -98,31 +95,3 @@ class RemoveTeacherDeviceView(AdminRequiredMixin, View):
         return redirect("host:teacher-devices")
 
 
-class LabIPListView(AdminRequiredMixin, ListView):
-    template_name = "host/lab_ips.html"
-    context_object_name = "ips"
-
-    def get_queryset(self):
-        return RegisteredIP.objects.all()
-
-
-class AddLabIPView(AdminRequiredMixin, View):
-    """POST — add an IP to the registered lab list."""
-
-    def post(self, request):
-        ip = request.POST.get("ip_address", "").strip()
-        label = request.POST.get("label", "").strip()
-        if ip:
-            RegisteredIP.objects.get_or_create(
-                ip_address=ip,
-                defaults={"label": label, "created_by": request.user},
-            )
-        return redirect("host:lab-ips")
-
-
-class RemoveLabIPView(AdminRequiredMixin, View):
-    """POST — remove an IP from the registered lab list."""
-
-    def post(self, request, pk: int):
-        get_object_or_404(RegisteredIP, pk=pk).delete()
-        return redirect("host:lab-ips")

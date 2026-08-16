@@ -297,13 +297,3 @@ def test_register_teacher_device(client):
     su.delete()
 
 
-@pytest.mark.django_db
-def test_add_and_remove_lab_ip(client):
-    su = User.objects.create_superuser("labip_su", password="pass")
-    client.login(username="labip_su", password="pass")
-    client.post("/host/lab-ips/add/", {"ip_address": "192.168.2.10", "label": ""})
-    assert RegisteredIP.objects.filter(ip_address="192.168.2.10").exists()
-    ip_obj = RegisteredIP.objects.get(ip_address="192.168.2.10")
-    client.post(f"/host/lab-ips/{ip_obj.pk}/remove/")
-    assert not RegisteredIP.objects.filter(ip_address="192.168.2.10").exists()
-    su.delete()
