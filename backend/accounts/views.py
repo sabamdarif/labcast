@@ -44,7 +44,6 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):  # type: ignore[override]
         ctx = super().get_context_data(**kwargs)
         ctx["student_count"] = Student.objects.count()
-        ctx["pending_device_count"] = Device.objects.filter(status=DeviceStatus.PENDING).count()
         ctx["active_class_count"] = LabClass.objects.filter(status=ClassStatus.ACTIVE).count()
         ctx["classes"] = LabClass.objects.filter(teacher=self.request.user).order_by("-created_at")[
             :10
