@@ -61,13 +61,13 @@ def browser_livekit_url(request: object) -> str:
     """
     Derive the WebSocket URL browsers use to reach LiveKit.
 
-    LIVEKIT_PUBLIC_URL from env takes precedence (set it in production to
-    ws://<server-ip>:7880). Falls back to the HTTP Host header so it works
-    out of the box in dev without extra config.
+    LIVEKIT_PUBLIC_URL from env takes precedence. Falls back to request's
+    Host header, using wss:// when the page is served over HTTPS (prevents
+    mixed-content blocks).
     """
     if settings.LIVEKIT_PUBLIC_URL:
         return settings.LIVEKIT_PUBLIC_URL
     host = getattr(request, "META", {}).get("HTTP_HOST", "localhost")  # type: ignore[attr-defined]
-    # Strip any port from the Host header; LiveKit is always on 7880.
     hostname = host.split(":")[0]
-    return f"ws://{hostname}:7880"
+    scheme = "wss" if getattr(request, "META", {}).get("wsgi.url_scheme") == "https" else "ws"  # type: ignore[attr-defined]
+    return f"{scheme}://{hostname}:7880"
