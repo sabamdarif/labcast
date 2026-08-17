@@ -1,43 +1,88 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Broadcasting — {{ lab_class.name }} — LabCast{% endblock %}
+{% block title %}Broadcast — LabCast{% endblock %}
 {% block content %}
-  <h1>{{ lab_class.name }} — Broadcast</h1>
-  <div class="card mb-2">
-    <div class="card-body">
-      <div class="broadcast-bar">
-        <div class="broadcast-status">
-          <span class="dot" id="status-dot"></span>
-          Status: <strong id="status">Ready</strong>
-        </div>
-        <div class="broadcast-status">
-          Viewers: <strong id="viewer-count">0</strong>
-        </div>
-        <div class="broadcast-actions">
-          <button id="start-btn" class="btn btn-primary" onclick="startBroadcast()">Share Screen</button>
-          <button id="stop-btn" class="btn btn-danger" disabled>Stop</button>
-        </div>
-        <button id="back-to-class" class="btn btn-outline" onclick="location.href='{% url 'classes:detail' lab_class.room_id %}'">Back to class</button>
+<h1>{{ lab_class.name }}</h1>
+
+<div class="card mb-2">
+  <div class="card-body">
+    <div class="broadcast-bar">
+      <div class="broadcast-status">
+        <span class="dot" id="status-dot"></span>
+        Status: <strong id="status">Ready</strong>
+      </div>
+      <div class="broadcast-status">
+        Viewers: <strong id="viewer-count">0</strong>
+      </div>
+      <div class="broadcast-actions">
+        <button id="start-btn" class="btn btn-primary" onclick="startBroadcast()">Share Screen</button>
+        <button id="stop-btn" class="btn btn-danger" disabled>Stop</button>
       </div>
     </div>
   </div>
-  <video id="preview"
-         muted
-         playsinline
-         style="display:none;
-                max-width:800px;
-                width:100%;
-                border-radius:var(--radius-lg);
-                border:1px solid var(--border)">
-  </video>
-  <a href="{% url 'classes:detail' lab_class.room_id %}"
-     class="back-link mt-2">← Back to class</a>
+</div>
+<video id="preview" muted playsinline style="display:none;max-width:800px;width:100%;border-radius:var(--radius-lg);border:1px solid var(--border)"></video>
+
+<div id="manage-modal" class="modal-overlay" style="display:none">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <h3>Manage class</h3>
+      <button class="modal-close" onclick="closeManage()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="manage-tabs">
+        <button class="tab-btn active" data-tab="systems" onclick="switchTab('systems')">Systems</button>
+        <button class="tab-btn" data-tab="requests" onclick="switchTab('requests')">Requests</button>
+        <button class="tab-btn" data-tab="blocked" onclick="switchTab('blocked')">Blocked</button>
+      </div>
+
+      <div id="tab-systems" class="tab-panel active">
+        <div class="flex flex-wrap gap-1 mb-1">
+          <span class="text-sm text-muted">Joined systems</span>
+          <button class="btn btn-sm btn-ghost" onclick="fetchRoster()">&#x21bb; Fetch latest</button>
+        </div>
+        <div class="table-wrap" id="roster-table">
+          <table><thead><tr><th>Name</th><th>Roll</th><th>Machine</th><th>OS</th><th></th></tr></thead><tbody id="roster-body"></tbody></table>
+        </div>
+      </div>
+
+      <div id="tab-requests" class="tab-panel">
+        <div class="flex flex-wrap gap-1 mb-1">
+          <span class="text-sm text-muted">Pending enrollment requests</span>
+          <button class="btn btn-sm btn-ghost" onclick="fetchRequests()">&#x21bb; Fetch latest</button>
+        </div>
+        <div class="table-wrap" id="requests-table">
+          <table><thead><tr><th>IP</th><th>Device</th><th></th></tr></thead><tbody id="requests-body"></tbody></table>
+        </div>
+      </div>
+
+      <div id="tab-blocked" class="tab-panel">
+        <div class="flex flex-wrap gap-1 mb-1">
+          <span class="text-sm text-muted">Blocked devices</span>
+          <button class="btn btn-sm btn-ghost" onclick="fetchBlocked()">&#x21bb; Fetch latest</button>
+        </div>
+        <div class="table-wrap" id="blocked-table">
+          <table><thead><tr><th>IP</th><th>Reason</th><th></th></tr></thead><tbody id="blocked-body"></tbody></table>
+        </div>
+      </div>
+
+      <div class="mt-2">
+        <form method="post" action="{% url 'classes:stop' lab_class.room_id %}" class="inline-form" onsubmit="return confirm('End this class?')">
+          {% csrf_token %}<button type="submit" class="btn btn-danger">Stop class</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}
-  <script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
-  <script>
+<script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
+<script>
 const LIVEKIT_URL = "{{ livekit_url }}";
 const LIVEKIT_TOKEN = "{{ livekit_token }}";
-  </script>
-  <script src="{% static 'js/teacher.js' %}"></script>
+const ROOM_ID = "{{ lab_class.room_id }}";
+const CSRF = "{{ csrf_token }}";
+let _notifInterval = null;
+</script>
+<script src="{% static 'js/teacher.js' %}"></script>
 {% endblock %}

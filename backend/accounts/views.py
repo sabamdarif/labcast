@@ -18,14 +18,6 @@ class TeacherRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
 class TeacherDeviceRequiredMixin(TeacherRequiredMixin):
     """
     Require a Django login **and** a valid teacher PAT (R15, master_plan.md §9).
-
-    A PAT is a bearer token: copy the cookie, copy the device identity. So it proves
-    only "this is a registered teacher machine", and the password proves "a teacher is
-    at it". Neither factor is load-bearing alone — a student who copies a teacher PAT
-    still cannot publish, and a leaked password gets nowhere from an unregistered
-    device.
-
-    Phase 8 must put this on the publish view. There is nothing to publish before it.
     """
 
     def test_func(self) -> bool:
@@ -46,7 +38,7 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
         ctx["student_count"] = Student.objects.count()
         ctx["active_class_count"] = LabClass.objects.filter(status=ClassStatus.ACTIVE).count()
         ctx["classes"] = LabClass.objects.filter(teacher=self.request.user).order_by("-created_at")[
-            :10
+            :50
         ]
         ctx["pending_request_count"] = AccessRequest.objects.filter(
             status=AccessRequestStatus.PENDING

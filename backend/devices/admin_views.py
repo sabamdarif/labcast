@@ -6,7 +6,6 @@ from django.views.generic import ListView, TemplateView, View
 
 from accounts.models import User
 from devices.models import (
-    AccessRequest,
     Device,
     DeviceRole,
     DeviceStatus,

@@ -1,65 +1,109 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}{{ lab_class.name }} — LabCast{% endblock %}
+{% block title %}Join class — LabCast{% endblock %}
 {% block content %}
-  <h1>{{ lab_class.name }}</h1>
-  {% if state == "pending" %}
-    <div class="card">
-      <div class="card-body">
-        <p>This class has not started yet. Please wait.</p>
-      </div>
+<h1>{{ lab_class.name }}</h1>
+{% if state == "pending" %}
+  <div class="card">
+    <div class="card-body">
+      <p>Class not started yet. Please wait.</p>
+      <p class="text-sm text-muted" id="status-msg">Waiting for teacher to start the class…</p>
     </div>
-  {% elif state == "ended" %}
-    <div class="card">
-      <div class="card-body">
-        <p>This class has ended.</p>
-      </div>
+  </div>
+{% elif state == "ended" %}
+  <div class="card">
+    <div class="card-body">
+      <p>This class has ended.</p>
     </div>
-  {% elif state == "enroll" %}
-    <div class="card">
-      <div class="card-body">
-        <p>Your device is not approved for LabCast yet.</p>
-        <a href="{% url 'devices:enroll' %}" class="btn btn-primary mt-2">Enroll your device</a>
-      </div>
+  </div>
+{% elif state == "enroll" %}
+  <div class="card">
+    <div class="card-body">
+      <p>Your device is not approved for LabCast yet.</p>
+      <a href="{% url 'devices:enroll' %}" class="btn btn-primary mt-2">Enroll your device</a>
     </div>
-  {% elif state == "blocked" %}
-    <div class="card">
-      <div class="card-body">
-        <p>This device is blocked from LabCast.</p>
-      </div>
+  </div>
+{% elif state == "blocked" %}
+  <div class="card">
+    <div class="card-body">
+      <p>This device is blocked from LabCast.</p>
     </div>
-  {% elif state == "joined" %}
-    <div class="card mb-2">
-      <div class="card-body">
-        <p>You are in this class.</p>
-        <p id="status" class="text-sm text-muted">Connecting…</p>
-      </div>
+  </div>
+{% elif state == "joined" %}
+  <div class="card mb-2">
+    <div class="card-body">
+      <p>You are in this class.</p>
+      <p id="status" class="text-sm text-muted">Connecting…</p>
     </div>
-    <div id="video-container" class="video-container mb-2">
-      <p>Waiting for the teacher to start broadcasting…</p>
+  </div>
+  <div id="video-container" class="video-container mb-2">
+    <p>Waiting for the teacher to start broadcasting…</p>
+  </div>
+  <form method="post" action="{% url 'classes:leave' lab_class.room_id %}">
+    {% csrf_token %}<button type="submit" class="btn btn-outline">Leave class</button>
+  </form>
+{% elif state == "form" %}
+  <div class="card" style="max-width:480px">
+    <div class="card-body">
+      <form method="post" id="join-form">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="btn btn-primary mt-2">Join class</button>
+      </form>
     </div>
-    <form method="post" action="{% url 'classes:leave' lab_class.room_id %}">
-      {% csrf_token %}<button type="submit" class="btn btn-outline">Leave class</button>
-    </form>
-  {% elif state == "form" %}
-    <div class="card" style="max-width:480px">
-      <div class="card-body">
-        <form method="post">
-          {% csrf_token %}
-          {{ form.as_p }}
-          <button type="submit" class="btn btn-primary mt-2">Join class</button>
-        </form>
-      </div>
-    </div>
-  {% endif %}
+  </div>
+{% endif %}
 {% endblock %}
 {% block scripts %}
-  {% if state == "joined" %}
-    <script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
-    <script>
+{% if state == "pending" %}
+<script>
+const ROOM_ID = "{{ lab_class.room_id }}";
+const STATUS_URL = "{% url 'classes:status-api' lab_class.room_id %}";
+const STATUS_POLL = setInterval(async () => {
+  const r = await fetch(STATUS_URL);
+  const d = await r.json();
+  if (d.status === "ACTIVE") location.reload();
+  if (d.status === "ENDED") location.reload();
+}, 3000);
+</script>
+{% endif %}
+{% if state == "joined" %}
+<script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
+<script>
 const LIVEKIT_URL = "{{ livekit_url }}";
 const LIVEKIT_TOKEN = "{{ livekit_token }}";
-    </script>
-    <script src="{% static 'js/student.js' %}"></script>
-  {% endif %}
+const ROOM_ID = "{{ lab_class.room_id }}";
+const STATUS_URL = "{% url 'classes:status-api' lab_class.room_id %}";
+</script>
+<script src="{% static 'js/student.js' %}"></script>
+{% endif %}
+{% if state == "form" %}
+<script>
+function detectOS() {
+  const ua = navigator.userAgentData;
+  if (ua) {
+    for (const h of ua.brands) {
+      if (h.brand === 'Windows NT' || h.brand.includes('Windows')) return 'Windows';
+    }
+    const p = ua.platform || '';
+    if (p.includes('Win')) return 'Windows';
+    if (p.includes('Linux')) return 'Linux';
+    if (p.includes('Mac')) return 'macOS';
+  }
+  const p = navigator.platform || '';
+  if (p.includes('Win')) return 'Windows';
+  if (p.includes('Linux')) return 'Linux';
+  if (p.includes('Mac')) return 'macOS';
+  const a = navigator.userAgent;
+  if (a.includes('Windows')) return 'Windows';
+  if (a.includes('Linux')) return 'Linux';
+  if (a.includes('Mac')) return 'macOS';
+  return 'Other';
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const osField = document.querySelector('input[name="os"]');
+  if (osField) osField.value = detectOS();
+});
+</script>
+{% endif %}
 {% endblock %}

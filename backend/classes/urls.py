@@ -28,6 +28,20 @@ urlpatterns = [
         views.ClassAttendanceView.as_view(),
         name="attendance",
     ),
+    # JSON API endpoints
+    path("classes/<uuid:room_id>/status/", views.ClassStatusAPI.as_view(), name="status-api"),
+    path("classes/<uuid:room_id>/roster/", views.ClassRosterAPI.as_view(), name="roster-api"),
+    path("classes/<uuid:room_id>/blocked/", views.ClassBlockedAPI.as_view(), name="blocked-api"),
+    path("classes/<uuid:room_id>/api/block/<int:device_id>/",
+         views.BlockDeviceAPI.as_view(), name="block-device-api"),
+    path("classes/<uuid:room_id>/api/unblock/<int:device_id>/",
+         views.UnblockDeviceAPI.as_view(), name="unblock-device-api"),
+    path("classes/<uuid:room_id>/api/approve/<int:request_id>/",
+         views.ApproveRequestAPI.as_view(), name="approve-request-api"),
+    path("classes/<uuid:room_id>/api/reject/<int:request_id>/",
+         views.RejectRequestAPI.as_view(), name="reject-request-api"),
+    # Overview
+    path("classes/<uuid:room_id>/overview/", views.ClassOverviewView.as_view(), name="overview"),
     # Student join page
     path("class/<uuid:room_id>/", views.ClassJoinView.as_view(), name="join"),
     path("class/<uuid:room_id>/leave/", views.ClassLeaveView.as_view(), name="leave"),

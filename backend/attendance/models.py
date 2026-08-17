@@ -28,6 +28,7 @@ class Attendance(models.Model):
     name = models.CharField(max_length=200)
     roll_number = models.CharField(max_length=50)
     machine_number = models.CharField(max_length=50)
+    os = models.CharField(max_length=32, blank=True, default="")
     joined_at = models.DateTimeField(auto_now_add=True)
     left_at = models.DateTimeField(null=True, blank=True)
 

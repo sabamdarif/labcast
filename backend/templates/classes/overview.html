@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Class ended — LabCast{% endblock %}
+{% block content %}
+<h1>Class ended</h1>
+<p class="text-sm text-muted mb-2">{{ lab_class.created_at|date:"M d, H:i" }} &middot; {{ lab_class.started_at|timesince:lab_class.ended_at|default:"—" }}</p>
+
+<section class="stats-grid mb-3">
+  <div class="stat-card">
+    <span class="stat-value">{{ total_students }}</span>
+    <span class="stat-label">Students</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-value">{{ blocked_count }}</span>
+    <span class="stat-label">Blocked devices</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-value">{{ pending_request_count }}</span>
+    <span class="stat-label">Pending requests</span>
+  </div>
+</section>
+
+<div class="manage-tabs mb-2">
+  <button class="tab-btn active" data-tab="systems" onclick="switchTab('systems')">Systems</button>
+  <button class="tab-btn" data-tab="requests" onclick="switchTab('requests')">Requests</button>
+  <button class="tab-btn" data-tab="blocked" onclick="switchTab('blocked')">Blocked</button>
+</div>
+
+<div id="tab-systems" class="tab-panel active">
+  <div class="flex flex-wrap gap-1 mb-1">
+    <span class="text-sm text-muted">Joined systems</span>
+    <button class="btn btn-sm btn-ghost" onclick="fetchRoster()">&#x21bb; Fetch latest</button>
+  </div>
+  <div class="table-wrap">
+    <table><thead><tr><th>Name</th><th>Roll</th><th>Machine</th><th>OS</th><th></th></tr></thead><tbody id="roster-body"></tbody></table>
+  </div>
+</div>
+
+<div id="tab-requests" class="tab-panel">
+  <div class="flex flex-wrap gap-1 mb-1">
+    <span class="text-sm text-muted">Pending enrollment requests</span>
+    <button class="btn btn-sm btn-ghost" onclick="fetchRequests()">&#x21bb; Fetch latest</button>
+  </div>
+  <div class="table-wrap">
+    <table><thead><tr><th>IP</th><th>Device</th><th></th></tr></thead><tbody id="requests-body"></tbody></table>
+  </div>
+</div>
+
+<div id="tab-blocked" class="tab-panel">
+  <div class="flex flex-wrap gap-1 mb-1">
+    <span class="text-sm text-muted">Blocked devices</span>
+    <button class="btn btn-sm btn-ghost" onclick="fetchBlocked()">&#x21bb; Fetch latest</button>
+  </div>
+  <div class="table-wrap">
+    <table><thead><tr><th>IP</th><th>Reason</th><th></th></tr></thead><tbody id="blocked-body"></tbody></table>
+  </div>
+</div>
+
+<a href="{% url 'dashboard' %}" class="btn btn-outline mt-2">Back to dashboard</a>
+{% endblock %}
+{% block scripts %}
+<script>
+const ROOM_ID = "{{ lab_class.room_id }}";
+const CSRF = "{{ csrf_token }}";
+</script>
+<script src="{% static 'js/teacher.js' %}"></script>
+{% endblock %}

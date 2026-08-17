@@ -1,12 +1,14 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 from django.urls import path
 
+from classes.views import PendingRequestsAPI
 from devices import views as device_views
 
 from . import views
 
 urlpatterns = [
     path("", views.DashboardView.as_view(), name="dashboard"),
+    path("notifications/", PendingRequestsAPI.as_view(), name="notifications-api"),
     path("requests/", device_views.PendingRequestsView.as_view(), name="pending-requests"),
     path(
         "requests/<int:pk>/approve/",

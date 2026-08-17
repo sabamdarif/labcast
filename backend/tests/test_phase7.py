@@ -60,7 +60,7 @@ def test_class_list_shows_only_own_classes(client):
 
 @pytest.mark.django_db
 def test_create_class_requires_teacher(client):
-    response = client.get("/classes/new/")
+    response = client.post("/classes/new/")
     assert response.status_code == 302
 
 
@@ -69,11 +69,13 @@ def test_create_class_creates_pending_class(client):
     teacher = _teacher()
     client.login(username="class_teacher", password="pass")
 
-    response = client.post("/classes/new/", {"name": "Test Class"})
+    response = client.post("/classes/new/")
 
-    assert response.status_code == 302
+    assert response.status_code == 200
+    data = response.json()
+    assert "room_id" in data
+    assert "join_url" in data
     cls = LabClass.objects.get()
-    assert cls.name == "Test Class"
     assert cls.teacher == teacher
     assert cls.status == ClassStatus.PENDING
 
