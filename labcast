@@ -31,6 +31,7 @@ Commands:
   logs        Follow live service logs
   check       Run pre-flight system checks only
   cert        Generate self-signed TLS cert (skip if cert already exists)
+  trust-cert  Inject self-signed cert into all detected browsers (system/snap/flatpak)
   cert-force  Regenerate cert unconditionally
   hosts       Ensure /etc/hosts has the domain entry
   urls        Print all accessible URLs
@@ -167,6 +168,211 @@ _generate_cert() {
     echo "+ Certificate generated:"
     echo "    Cert: ${CERT_CRT}"
     echo "    Key:  ${CERT_KEY}"
+}
+
+# ---------------------------------------------------------------------------
+# Browser Detection
+# ---------------------------------------------------------------------------
+
+_scan_browsers() {
+    echo "Scanning for installed browsers..."
+    _found_count=0
+
+    # ---- System packages ----
+    local sys_map=(
+        "google-chrome:Google Chrome"
+        "google-chrome-stable:Google Chrome"
+        "chromium:Chromium"
+        "chromium-browser:Chromium"
+        "firefox:Firefox"
+        "brave-browser:Brave"
+        "microsoft-edge:Microsoft Edge"
+        "microsoft-edge-stable:Microsoft Edge"
+        "opera:Opera"
+        "vivaldi-stable:Vivaldi"
+        "vivaldi:Vivaldi"
+        "librewolf:LibreWolf"
+        "waterfox:Waterfox"
+    )
+    local _seen=""
+    for entry in "${sys_map[@]}"; do
+        local bin="${entry%%:*}" name="${entry#*:}"
+        if command -v "$bin" >/dev/null 2>&1; then
+            if [[ "$_seen" != *"|${name}|"* ]]; then
+                echo "  + [system]  ${name}"
+                _found_count=$((_found_count + 1))
+                _seen="${_seen}|${name}|"
+            fi
+        fi
+    done
+
+    # ---- Snaps ----
+    if command -v snap >/dev/null 2>&1; then
+        local snap_list
+        snap_list=$(snap list 2>/dev/null || true)
+        local snap_map=(
+            "chromium:Chromium (snap)"
+            "firefox:Firefox (snap)"
+            "brave:Brave (snap)"
+            "opera:Opera (snap)"
+            "microsoft-edge:Microsoft Edge (snap)"
+        )
+        for entry in "${snap_map[@]}"; do
+            local snap_pkg="${entry%%:*}" snap_name="${entry#*:}"
+            if echo "$snap_list" | grep -q "^${snap_pkg} "; then
+                echo "  + [snap]    ${snap_name}"
+                _found_count=$((_found_count + 1))
+            fi
+        done
+    fi
+
+    # ---- Flatpak ----
+    if command -v flatpak >/dev/null 2>&1; then
+        local fp_list
+        fp_list=$(flatpak list --app 2>/dev/null || true)
+        local fp_map=(
+            "com.google.Chrome:Google Chrome (flatpak)"
+            "org.chromium.Chromium:Chromium (flatpak)"
+            "org.mozilla.firefox:Firefox (flatpak)"
+            "com.brave.Browser:Brave (flatpak)"
+            "com.microsoft.Edge:Microsoft Edge (flatpak)"
+            "com.opera.Opera:Opera (flatpak)"
+            "com.vivaldi.Vivaldi:Vivaldi (flatpak)"
+            "io.gitlab.librewolf-community.LibreWolf:LibreWolf (flatpak)"
+        )
+        for entry in "${fp_map[@]}"; do
+            local app_id="${entry%%:*}" fp_name="${entry#*:}"
+            if echo "$fp_list" | grep -q "$app_id"; then
+                echo "  + [flatpak] ${fp_name}"
+                _found_count=$((_found_count + 1))
+            fi
+        done
+    fi
+
+    if [ "$_found_count" -eq 0 ]; then
+        echo "  ~ No browsers detected"
+    else
+        echo "  --> ${_found_count} browser installation(s) found"
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Certificate Trust Injection
+# ---------------------------------------------------------------------------
+
+# Inject cert into every Firefox-family NSS profile dir under profiles_root.
+# Increments the caller's _injected counter (bash global scope).
+_inject_firefox_profiles() {
+    local profiles_root="$1"
+    local label="$2"
+    [ -d "$profiles_root" ] || return 0
+
+    while IFS= read -r profile_dir; do
+        [ -d "$profile_dir" ] || continue
+        certutil -d "sql:${profile_dir}" -D -n "LabCast" 2>/dev/null || true
+        if certutil -d "sql:${profile_dir}" -A -t "CT,," -n "LabCast" \
+               -i "$CERT_CRT" 2>/dev/null; then
+            echo "  + Injected into ${label}: $(basename "$profile_dir")"
+            _injected=$((_injected + 1))
+        else
+            echo "  ~ Could not inject into ${label}: $(basename "$profile_dir")"
+        fi
+    done < <(find "$profiles_root" -maxdepth 1 -type d \
+        \( -name "*.default" -o -name "*.default-release" -o -name "*.default-esr" \) \
+        2>/dev/null)
+}
+# Try to add the cert to the system-wide CA bundle (requires sudo).
+# Increments the caller's _injected counter on success.
+_inject_system_ca() {
+    # Debian / Ubuntu / Mint
+    if command -v update-ca-certificates >/dev/null 2>&1 \
+       && [ -d /usr/local/share/ca-certificates ]; then
+        if sudo cp "$CERT_CRT" /usr/local/share/ca-certificates/labcast.crt 2>/dev/null \
+           && sudo update-ca-certificates 2>/dev/null; then
+            echo "  + Added to system CA store (Debian/Ubuntu/Mint)"
+            _injected=$((_injected + 1))
+            return 0
+        fi
+    fi
+    # Fedora / RHEL / CentOS / Arch (trust-utils)
+    if command -v update-ca-trust >/dev/null 2>&1 \
+       && [ -d /etc/pki/ca-trust/source/anchors ]; then
+        if sudo cp "$CERT_CRT" /etc/pki/ca-trust/source/anchors/labcast.crt 2>/dev/null \
+           && sudo update-ca-trust extract 2>/dev/null; then
+            echo "  + Added to system CA store (Fedora/RHEL/Arch)"
+            _injected=$((_injected + 1))
+            return 0
+        fi
+    fi
+    echo "  ~ System CA store not updated (needs sudo; import ./labcast.crt manually)"
+}
+
+cmd_trust_cert() {
+    echo "========== Browser Certificate Trust Injection =========="
+
+    if [ ! -f "$CERT_CRT" ]; then
+        echo "! Certificate not found at ${CERT_CRT} -- run '${SCRIPT_NAME} cert' first"
+        return 1
+    fi
+
+    # Drop a copy of the cert in the working directory for easy manual import
+    cp "$CERT_CRT" "./labcast.crt"
+    echo "+ Certificate copied to: $(pwd)/labcast.crt"
+    echo "  (Import this file manually if automatic injection doesn't cover your browser)"
+    echo ""
+
+    _scan_browsers
+    echo ""
+
+    _injected=0
+
+    if ! command -v certutil >/dev/null 2>&1; then
+        echo "~ certutil not found -- install libnss3-tools to enable automatic NSS injection:"
+        echo "    sudo apt install libnss3-tools    # Debian/Ubuntu"
+        echo "    sudo dnf install nss-tools        # Fedora/RHEL"
+        echo "    sudo pacman -S nss               # Arch"
+        echo ""
+        echo "  Attempting system CA store only..."
+        _inject_system_ca
+        return 0
+    fi
+
+    # ---- Chromium-family: shared NSS database ----
+    echo "  Injecting into Chromium/Chrome/Brave/Edge NSS database..."
+    local _nssdb="${HOME}/.pki/nssdb"
+    if [ ! -d "$_nssdb" ]; then
+        mkdir -p "$_nssdb"
+        certutil -d "sql:${_nssdb}" -N --empty-password 2>/dev/null || true
+    fi
+    certutil -d "sql:${_nssdb}" -D -n "LabCast" 2>/dev/null || true
+    if certutil -d "sql:${_nssdb}" -A -t "CT,," -n "LabCast" -i "$CERT_CRT" 2>/dev/null; then
+        echo "  + Injected into ${_nssdb}"
+        _injected=$((_injected + 1))
+    else
+        echo "  ~ Could not inject into ${_nssdb}"
+    fi
+
+    # ---- Firefox-family profiles (system, snap, flatpak) ----
+    _inject_firefox_profiles "${HOME}/.mozilla/firefox"                                                "Firefox"
+    _inject_firefox_profiles "${HOME}/.librewolf"                                                      "LibreWolf"
+    _inject_firefox_profiles "${HOME}/.waterfox"                                                       "Waterfox"
+    _inject_firefox_profiles "${HOME}/snap/firefox/common/.mozilla/firefox"                            "Firefox (snap)"
+    _inject_firefox_profiles "${HOME}/.var/app/org.mozilla.firefox/.mozilla/firefox"                   "Firefox (flatpak)"
+    _inject_firefox_profiles "${HOME}/.var/app/io.gitlab.librewolf-community.LibreWolf/.librewolf"     "LibreWolf (flatpak)"
+
+    # ---- System CA store ----
+    echo ""
+    echo "  Attempting system CA trust store..."
+    _inject_system_ca
+
+    echo ""
+    if [ "$_injected" -gt 0 ]; then
+        echo "+ Trust injection complete -- ${_injected} store(s) updated."
+        echo "  Restart any open browsers to apply the new certificate."
+    else
+        echo "~ No stores were updated automatically."
+        echo "  Import ./labcast.crt manually via your browser's certificate settings."
+    fi
 }
 
 # ---------------------------------------------------------------------------
@@ -427,6 +633,7 @@ cmd_up() {
     else
         cmd_check
         cmd_cert
+        cmd_trust_cert
         cmd_hosts
         _compose_up
         _wait_healthy
@@ -451,6 +658,7 @@ case "$COMMAND" in
     logs)        cmd_logs ;;
     check)       cmd_check ;;
     cert)        cmd_cert ;;
+    trust-cert) cmd_trust_cert ;;
     cert-force)  cmd_cert_force ;;
     hosts)       cmd_hosts ;;
     urls)        cmd_urls ;;
