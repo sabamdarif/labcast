@@ -8,7 +8,7 @@ dependencies = [
 	"gunicorn==26.0.0",
 	"python-dotenv==1.2.2",
 	"livekit==1.1.14",
-	"livekit-protocol==1.1.22",
+	"livekit-protocol==1.1.25",
 	"requests==2.34.2",
 	"livekit-api>=1.2.0",
 	"whitenoise==6.12.0",
