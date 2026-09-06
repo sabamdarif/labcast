@@ -15,10 +15,13 @@
         <nav>
           {% if user.is_teacher %}
           <div class="notif-bell" id="notif-bell" onclick="toggleNotifPanel()">
-            <span class="bell-icon">&#x1F514;</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
             <span class="notif-badge" id="notif-badge" style="display:none">0</span>
           </div>
-          <button class="btn btn-sm btn-ghost" onclick="openManage()">Manage</button>
+          <button class="btn btn-sm btn-danger-outlined" onclick="openManage()">Manage</button>
           {% endif %}
           <div class="user-info">
             <div class="user-avatar">{{ user.username|slice:":1"|upper }}</div>

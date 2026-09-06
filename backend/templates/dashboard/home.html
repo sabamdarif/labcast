@@ -44,7 +44,7 @@
                   {% elif cls.status == "ACTIVE" %}
                     <a href="{% url 'broadcast:teach' cls.room_id %}" class="btn btn-sm btn-primary">Broadcast</a>
                   {% elif cls.status == "ENDED" %}
-                    <a href="{% url 'classes:overview' cls.room_id %}" class="btn btn-sm btn-outline">View</a>
+                    <a href="{% url 'classes:overview' cls.room_id %}" class="btn btn-sm btn-outline">Recent Classes</a>
                   {% endif %}
                 </td>
               </tr>

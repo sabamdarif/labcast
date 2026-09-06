@@ -21,24 +21,11 @@
 </section>
 
 <div class="manage-tabs mb-2">
-  <button class="tab-btn active" data-tab="systems" onclick="switchTab('systems')">Systems</button>
-  <button class="tab-btn" data-tab="requests" onclick="switchTab('requests')">Requests</button>
+  <button class="tab-btn active" data-tab="requests" onclick="switchTab('requests')">Requests</button>
   <button class="tab-btn" data-tab="blocked" onclick="switchTab('blocked')">Blocked</button>
 </div>
 
-<div id="tab-systems" class="tab-panel active">
-  <div class="flex flex-wrap gap-1 mb-1">
-    <span class="text-sm text-muted">Joined systems</span>
-    <button class="btn btn-sm btn-ghost" onclick="fetchRoster()">&#x21bb; Fetch latest</button>
-  </div>
-  <div class="card">
-    <div class="table-wrap">
-      <table><thead><tr><th>NAME</th><th>ROLL</th><th>MACHINE</th><th>OS</th><th></th></tr></thead><tbody id="roster-body"></tbody></table>
-    </div>
-  </div>
-</div>
-
-<div id="tab-requests" class="tab-panel">
+<div id="tab-requests" class="tab-panel active">
   <div class="flex flex-wrap gap-1 mb-1">
     <span class="text-sm text-muted">Pending enrollment requests</span>
     <button class="btn btn-sm btn-ghost" onclick="fetchRequests()">&#x21bb; Fetch latest</button>
@@ -68,6 +55,26 @@
 <script>
 const ROOM_ID = "{{ lab_class.room_id }}";
 const CSRF = "{{ csrf_token }}";
+
+function switchTab(tabName) {
+  // Hide all panels
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+
+  // Show selected panel
+  document.getElementById('tab-' + tabName).classList.add('active');
+  document.querySelector('[data-tab="' + tabName + '"]').classList.add('active');
+}
+
+function fetchRequests() {
+  // Add your fetch logic here
+  console.log('Fetching requests...');
+}
+
+function fetchBlocked() {
+  // Add your fetch logic here
+  console.log('Fetching blocked...');
+}
 </script>
 <script src="{% static 'js/teacher.js' %}"></script>
 {% endblock %}
