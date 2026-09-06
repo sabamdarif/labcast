@@ -25,7 +25,11 @@ class AdminPanelHomeView(AdminRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):  # type: ignore[override]
         ctx = super().get_context_data(**kwargs)
-        ctx["teacher_device_count"] = Device.objects.filter(role=DeviceRole.TEACHER).count()
+        teacher_devices = Device.objects.filter(role=DeviceRole.TEACHER)
+        ctx["teacher_device_count"] = teacher_devices.count()
+        ctx["connected_devices"] = teacher_devices.select_related("user").order_by("-last_seen_at")[:10]
+        # You can add active sessions count if you have a Class/Session model
+        # ctx["active_sessions_count"] = LabClass.objects.filter(status="ACTIVE").count()
         return ctx
 
 
