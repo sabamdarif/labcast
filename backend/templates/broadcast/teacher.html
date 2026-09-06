@@ -9,10 +9,12 @@
     <div class="broadcast-bar">
       <div class="broadcast-status">
         <span class="dot" id="status-dot"></span>
-        Status: <strong id="status">Ready</strong>
+        <span style="color: var(--muted-foreground); font-size: 0.875rem;">Status:</span>
+        <strong id="status">Ready</strong>
       </div>
       <div class="broadcast-status">
-        Viewers: <strong id="viewer-count">0</strong>
+        <span style="color: var(--muted-foreground); font-size: 0.875rem;">Viewers:</span>
+        <strong id="viewer-count">0</strong>
       </div>
       <div class="broadcast-actions">
         <button id="start-btn" class="btn btn-primary" onclick="startBroadcast()">Share Screen</button>
@@ -41,8 +43,10 @@
           <span class="text-sm text-muted">Joined systems</span>
           <button class="btn btn-sm btn-ghost" onclick="fetchRoster()">&#x21bb; Fetch latest</button>
         </div>
-        <div class="table-wrap" id="roster-table">
-          <table><thead><tr><th>Name</th><th>Roll</th><th>Machine</th><th>OS</th><th></th></tr></thead><tbody id="roster-body"></tbody></table>
+        <div class="card">
+          <div class="table-wrap" id="roster-table">
+            <table><thead><tr><th>NAME</th><th>ROLL</th><th>MACHINE</th><th>OS</th><th></th></tr></thead><tbody id="roster-body"></tbody></table>
+          </div>
         </div>
       </div>
 
@@ -51,8 +55,10 @@
           <span class="text-sm text-muted">Pending enrollment requests</span>
           <button class="btn btn-sm btn-ghost" onclick="fetchRequests()">&#x21bb; Fetch latest</button>
         </div>
-        <div class="table-wrap" id="requests-table">
-          <table><thead><tr><th>IP</th><th>Device</th><th></th></tr></thead><tbody id="requests-body"></tbody></table>
+        <div class="card">
+          <div class="table-wrap" id="requests-table">
+            <table><thead><tr><th>IP</th><th>DEVICE</th><th></th></tr></thead><tbody id="requests-body"></tbody></table>
+          </div>
         </div>
       </div>
 
@@ -61,8 +67,10 @@
           <span class="text-sm text-muted">Blocked devices</span>
           <button class="btn btn-sm btn-ghost" onclick="fetchBlocked()">&#x21bb; Fetch latest</button>
         </div>
-        <div class="table-wrap" id="blocked-table">
-          <table><thead><tr><th>IP</th><th>Reason</th><th></th></tr></thead><tbody id="blocked-body"></tbody></table>
+        <div class="card">
+          <div class="table-wrap" id="blocked-table">
+            <table><thead><tr><th>IP</th><th>REASON</th><th></th></tr></thead><tbody id="blocked-body"></tbody></table>
+          </div>
         </div>
       </div>
 

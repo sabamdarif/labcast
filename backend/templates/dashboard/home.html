@@ -13,9 +13,9 @@
         <table>
           <thead>
             <tr>
-              <th>Time</th>
-              <th>Status</th>
-              <th>Duration</th>
+              <th>TIME</th>
+              <th>STATUS</th>
+              <th>DURATION</th>
               <th></th>
             </tr>
           </thead>
@@ -44,7 +44,7 @@
                   {% elif cls.status == "ACTIVE" %}
                     <a href="{% url 'broadcast:teach' cls.room_id %}" class="btn btn-sm btn-primary">Broadcast</a>
                   {% elif cls.status == "ENDED" %}
-                    <a href="{% url 'classes:overview' cls.room_id %}" class="btn btn-sm btn-ghost">View</a>
+                    <a href="{% url 'classes:overview' cls.room_id %}" class="btn btn-sm btn-outline">View</a>
                   {% endif %}
                 </td>
               </tr>
@@ -76,7 +76,7 @@
       <input type="text" id="join-url" readonly class="join-url" onclick="this.select()">
       <div class="mt-2 flex gap-1">
         <button id="start-class-btn" class="btn btn-primary" onclick="startClass()">Start class</button>
-        <button class="btn btn-ghost" onclick="closeClassModal()">Close</button>
+        <button class="btn btn-outline" onclick="closeClassModal()">Close</button>
       </div>
     </div>
   </div>

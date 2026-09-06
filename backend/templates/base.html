@@ -20,7 +20,10 @@
           </div>
           <button class="btn btn-sm btn-ghost" onclick="openManage()">Manage</button>
           {% endif %}
-          <span>{{ user.username }}</span>
+          <div class="user-info">
+            <div class="user-avatar">{{ user.username|slice:":1"|upper }}</div>
+            <span>{{ user.username }}</span>
+          </div>
           <a href="{% url 'accounts:logout' %}">Log out</a>
         </nav>
       {% endif %}

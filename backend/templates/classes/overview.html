@@ -2,21 +2,21 @@
 {% load static %}
 {% block title %}Class ended — LabCast{% endblock %}
 {% block content %}
-<h1>Class ended</h1>
-<p class="text-sm text-muted mb-2">{{ lab_class.created_at|date:"M d, H:i" }} &middot; {{ lab_class.started_at|timesince:lab_class.ended_at|default:"—" }}</p>
+<h1>Class Overview</h1>
+<p class="page-subtitle">{{ lab_class.created_at|date:"M d, H:i" }} &middot; {{ lab_class.started_at|timesince:lab_class.ended_at|default:"—" }}</p>
 
 <section class="stats-grid mb-3">
   <div class="stat-card">
+    <h3>Total Students</h3>
     <span class="stat-value">{{ total_students }}</span>
-    <span class="stat-label">Students</span>
   </div>
   <div class="stat-card">
+    <h3>Blocked Devices</h3>
     <span class="stat-value">{{ blocked_count }}</span>
-    <span class="stat-label">Blocked devices</span>
   </div>
   <div class="stat-card">
+    <h3>Pending Requests</h3>
     <span class="stat-value">{{ pending_request_count }}</span>
-    <span class="stat-label">Pending requests</span>
   </div>
 </section>
 
@@ -31,8 +31,10 @@
     <span class="text-sm text-muted">Joined systems</span>
     <button class="btn btn-sm btn-ghost" onclick="fetchRoster()">&#x21bb; Fetch latest</button>
   </div>
-  <div class="table-wrap">
-    <table><thead><tr><th>Name</th><th>Roll</th><th>Machine</th><th>OS</th><th></th></tr></thead><tbody id="roster-body"></tbody></table>
+  <div class="card">
+    <div class="table-wrap">
+      <table><thead><tr><th>NAME</th><th>ROLL</th><th>MACHINE</th><th>OS</th><th></th></tr></thead><tbody id="roster-body"></tbody></table>
+    </div>
   </div>
 </div>
 
@@ -41,8 +43,10 @@
     <span class="text-sm text-muted">Pending enrollment requests</span>
     <button class="btn btn-sm btn-ghost" onclick="fetchRequests()">&#x21bb; Fetch latest</button>
   </div>
-  <div class="table-wrap">
-    <table><thead><tr><th>IP</th><th>Device</th><th></th></tr></thead><tbody id="requests-body"></tbody></table>
+  <div class="card">
+    <div class="table-wrap">
+      <table><thead><tr><th>IP</th><th>DEVICE</th><th></th></tr></thead><tbody id="requests-body"></tbody></table>
+    </div>
   </div>
 </div>
 
@@ -51,8 +55,10 @@
     <span class="text-sm text-muted">Blocked devices</span>
     <button class="btn btn-sm btn-ghost" onclick="fetchBlocked()">&#x21bb; Fetch latest</button>
   </div>
-  <div class="table-wrap">
-    <table><thead><tr><th>IP</th><th>Reason</th><th></th></tr></thead><tbody id="blocked-body"></tbody></table>
+  <div class="card">
+    <div class="table-wrap">
+      <table><thead><tr><th>IP</th><th>REASON</th><th></th></tr></thead><tbody id="blocked-body"></tbody></table>
+    </div>
   </div>
 </div>
 
