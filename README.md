@@ -55,6 +55,20 @@ Edit `.env` with your secrets and server IP. At minimum:
 | `LIVEKIT_URL` | `ws://livekit:7880` (container-to-container, leave as-is) |
 | `CADDY_EMAIL` | Your email for Let's Encrypt (only matters if you enable HTTPS later) |
 
+**LiveKit node IP — set it in TWO places.** LiveKit does **not** expand
+environment variables inside `livekit/config/livekit.yaml`, so
+`node_ip: ${LIVEKIT_NODE_IP}` would be rejected as an invalid IP and the
+container crash-loops. Set the literal IP in both:
+
+```yaml
+# livekit/config/livekit.yaml
+rtc:
+  node_ip: 192.168.1.100   # literal — no ${VAR}
+```
+
+and keep `.env`'s `LIVEKIT_NODE_IP` in sync with it. Change both whenever the
+server's address changes.
+
 ### 2. Download the LiveKit browser client
 
 The LAN has no internet during class, so the JS SDK is vendored.

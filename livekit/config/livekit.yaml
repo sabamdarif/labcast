@@ -8,9 +8,10 @@ port: 7880
 
 rtc:
   # Node IP advertised to clients for WebRTC media. This must be the server's
-  # reachable address (LAN now, public IP on a public host later). Set via
-  # LIVEKIT_NODE_IP in .env.
-  node_ip: ${LIVEKIT_NODE_IP}
+  # reachable address (LAN now, public IP on a public host later).
+  # NOTE: LiveKit does NOT expand env vars in this file, so edit the literal IP
+  # here when the server's address changes — and keep .env LIVEKIT_NODE_IP in sync.
+  node_ip: 10.53.54.88
   # WebRTC TCP fallback (mirrors docker-compose port 7881)
   tcp_port: 7881
   # Single UDP port for WebRTC media (mirrors docker-compose port 7882)
