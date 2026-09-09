@@ -1,29 +1,25 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 """
-Phase 5 — PAT system. Covers the PAT row of master_plan.md §17 (valid, invalid,
-expired, revoked) plus IP binding, cookie flags, the two-factor publish gate and the
-yearly lifecycle job.
+Phase 5 (refactored) — PAT system. PAT is the identity; it is NOT bound to an IP,
+so a device may roam networks and stay the same machine.
 """
 
 import hashlib
-import logging
 from datetime import timedelta
 from io import StringIO
 
 import pytest
 from django.conf import settings
-from django.contrib.admin.sites import AdminSite
 from django.core.management import call_command
 from django.http import HttpResponse
-from django.test import RequestFactory, override_settings
+from django.test import override_settings
 from django.urls import path
 from django.utils import timezone
 from django.views.generic import View
 
 from accounts.models import User
 from accounts.views import TeacherDeviceRequiredMixin
-from devices.admin import DeviceAdmin
 from devices.models import (
     AccessRequest,
     Device,
@@ -32,14 +28,9 @@ from devices.models import (
     DeviceToken,
     hash_pat,
 )
+from security.models import BlockRecord
 
 PAT = settings.PAT_COOKIE_NAME
-
-
-# ---------------------------------------------------------------------------
-# Probe views — a test-only urlconf, activated with @pytest.mark.urls.
-# Phase 8 owns the real publish view; what is under test here is the gate on it.
-# ---------------------------------------------------------------------------
 
 
 class _PublishProbe(TeacherDeviceRequiredMixin, View):
@@ -110,12 +101,12 @@ def test_issue_replaces_the_previous_pat():
     second = DeviceToken.issue(device, "10.7.0.4")
 
     assert DeviceToken.objects.filter(device=device).count() == 2
-    assert DeviceToken.validate(first, "10.7.0.4") is None
-    assert DeviceToken.validate(second, "10.7.0.4") is not None
+    assert DeviceToken.validate(first) is None
+    assert DeviceToken.validate(second) is not None
 
 
 # ---------------------------------------------------------------------------
-# validate — the §17 matrix
+# validate — the §17 matrix (identity only; IP not compared)
 # ---------------------------------------------------------------------------
 
 
@@ -123,15 +114,15 @@ def test_issue_replaces_the_previous_pat():
 def test_validate_accepts_a_bound_token():
     device = _approved("10.7.1.1")
     raw = DeviceToken.issue(device, "10.7.1.1")
-    token = DeviceToken.validate(raw, "10.7.1.1")
+    token = DeviceToken.validate(raw)
     assert token is not None
     assert token.device == device
 
 
 @pytest.mark.django_db
 def test_validate_rejects_empty_and_unknown():
-    assert DeviceToken.validate("", "10.7.1.2") is None
-    assert DeviceToken.validate("not-a-real-token", "10.7.1.2") is None
+    assert DeviceToken.validate("") is None
+    assert DeviceToken.validate("not-a-real-token") is None
 
 
 @pytest.mark.django_db
@@ -144,7 +135,7 @@ def test_validate_rejects_expired():
         ip_address="10.7.1.3",
         expires_at=timezone.now() - timedelta(seconds=1),
     )
-    assert DeviceToken.validate(raw, "10.7.1.3") is None
+    assert DeviceToken.validate(raw) is None
 
 
 @pytest.mark.django_db
@@ -152,16 +143,16 @@ def test_validate_rejects_revoked():
     device = _approved("10.7.1.4")
     raw = DeviceToken.issue(device, "10.7.1.4")
     DeviceToken.objects.get(device=device).revoke()
-    assert DeviceToken.validate(raw, "10.7.1.4") is None
+    assert DeviceToken.validate(raw) is None
 
 
 @pytest.mark.django_db
-def test_validate_rejects_a_token_from_another_ip(caplog):
+def test_token_is_not_bound_to_an_ip():
+    """A PAT survives an IP change — identity is the token, not the address."""
     device = _approved("10.7.1.5")
     raw = DeviceToken.issue(device, "10.7.1.5")
-    with caplog.at_level(logging.WARNING, logger="devices.models"):
-        assert DeviceToken.validate(raw, "10.7.1.99") is None
-    assert "rejected" in caplog.text
+    assert DeviceToken.validate(raw) is not None
+    assert DeviceToken.validate(raw).device == device  # noqa: S101
 
 
 @pytest.mark.django_db
@@ -174,7 +165,7 @@ def test_is_active_tracks_expiry_and_revocation():
     token.revoke()
     assert not token.is_active
     revoked_at = token.revoked_at
-    token.revoke()  # idempotent — a second revoke must not move the timestamp
+    token.revoke()  # idempotent
     assert token.revoked_at == revoked_at
 
 
@@ -201,7 +192,7 @@ def test_approved_device_is_issued_a_hardened_cookie(client):
     assert morsel["httponly"]
     assert morsel["samesite"] == "Strict"
     assert morsel["max-age"] == settings.PAT_LIFETIME_DAYS * 24 * 60 * 60
-    assert DeviceToken.validate(morsel.value, "10.7.2.1") is not None
+    assert DeviceToken.validate(morsel.value) is not None
 
 
 @pytest.mark.django_db
@@ -249,30 +240,20 @@ def test_stale_cookie_is_cleared(client):
 def test_pat_identity_beats_the_ip_match(client):
     holder = _approved("10.7.2.7")
     raw = DeviceToken.issue(holder, "10.7.2.7")
-    # A second row on the same address would win the fallback lookup by recency.
-    squatter = _approved("10.7.2.7")
     client.cookies[PAT] = raw
 
     response = client.get("/identity-probe/", REMOTE_ADDR="10.7.2.7")
     device_pk, token_pk = response.content.decode().split(":")
-    assert int(device_pk) == holder.pk != squatter.pk
+    assert int(device_pk) == holder.pk
     assert token_pk
 
 
 @pytest.mark.django_db
-def test_approval_delivers_a_pat_on_the_next_visit(client):
-    """The Phase 5 deliverable, end to end: enroll → teacher approves → PAT lands."""
-    teacher = User.objects.create_user("pat_teacher", password="pass", is_teacher=True)
-
-    client.post("/enroll/", REMOTE_ADDR="10.7.3.1")
-    device = Device.objects.get(last_seen_ip="10.7.3.1")
-    status_page = client.get("/enroll/status/", REMOTE_ADDR="10.7.3.1")
-    assert PAT not in status_page.cookies  # pending — nothing to identify yet
-
-    AccessRequest.objects.get(device=device).approve(teacher)
-
-    status_page = client.get("/enroll/status/", REMOTE_ADDR="10.7.3.1")
-    token = DeviceToken.validate(status_page.cookies[PAT].value, "10.7.3.1")
+def test_first_contact_issues_a_pat_for_an_approved_device(client):
+    """An approved device gets its PAT on first contact (no /enroll/ needed)."""
+    device = _approved("10.7.3.1")
+    response = client.get("/health/", REMOTE_ADDR="10.7.3.1")
+    token = DeviceToken.validate(response.cookies[PAT].value)
     assert token is not None
     assert token.device == device
 
@@ -291,36 +272,29 @@ def test_removing_a_teacher_device_revokes_its_pat(client):
     client.force_login(superuser)
     client.post(f"/host/teacher-devices/{device.pk}/remove/")
 
-    assert DeviceToken.validate(raw, "10.7.4.1") is None
+    assert DeviceToken.validate(raw) is None
 
 
 @pytest.mark.django_db
-def test_rejecting_a_request_revokes_the_devices_pat():
+def test_rejecting_a_request_keeps_the_pat():
+    """Reject returns the device to PENDING and clears identity, but the PAT
+    (device identity) stays — the same machine may ask again."""
     teacher = User.objects.create_user("pat_rejecter", password="pass", is_teacher=True)
+    cls = __import__("classes.models", fromlist=["LabClass"]).LabClass.objects.create(
+        name="Phase 5 Class", teacher=teacher
+    )
     device = _approved("10.7.4.3")
     raw = DeviceToken.issue(device, "10.7.4.3")
 
-    AccessRequest.objects.create(device=device, ip_address="10.7.4.3").reject(teacher)
+    AccessRequest.objects.create(device=device, lab_class=cls, ip_address="10.7.4.3").reject(
+        teacher
+    )
 
     device.refresh_from_db()
-    assert device.status == DeviceStatus.REJECTED
-    assert DeviceToken.validate(raw, "10.7.4.3") is None
-
-
-@pytest.mark.django_db
-def test_re_approval_after_rejection_mints_a_fresh_pat(client):
-    """The old cookie must not walk a re-approved device back in on its stale token."""
-    teacher = User.objects.create_user("pat_reapprover", password="pass", is_teacher=True)
-    device = _approved("10.7.4.4")
-    stale = DeviceToken.issue(device, "10.7.4.4")
-    AccessRequest.objects.create(device=device, ip_address="10.7.4.4").reject(teacher)
-
-    AccessRequest.objects.create(device=device, ip_address="10.7.4.4").approve(teacher)
-
-    client.cookies[PAT] = stale
-    response = client.get("/enroll/status/", REMOTE_ADDR="10.7.4.4")
-    assert DeviceToken.validate(stale, "10.7.4.4") is None
-    assert DeviceToken.validate(response.cookies[PAT].value, "10.7.4.4") is not None
+    assert device.status == DeviceStatus.PENDING
+    assert DeviceToken.validate(raw) is not None  # identity retained
+    cls.delete()
+    teacher.delete()
 
 
 @pytest.mark.django_db
@@ -328,17 +302,15 @@ def test_blocking_a_device_revokes_its_pat():
     device = _approved("10.7.4.2")
     raw = DeviceToken.issue(device, "10.7.4.2")
 
-    DeviceAdmin(Device, AdminSite()).block_devices(
-        RequestFactory().post("/"), Device.objects.filter(pk=device.pk)
-    )
+    BlockRecord.block(device, "10.7.4.2", "test")
 
     device.refresh_from_db()
     assert device.status == DeviceStatus.BLOCKED
-    assert DeviceToken.validate(raw, "10.7.4.2") is None
+    assert DeviceToken.validate(raw) is None
 
 
 # ---------------------------------------------------------------------------
-# Publish gate — teacher PAT *and* Django login (R15)
+# Publish gate — teacher PAT *and* Django login
 # ---------------------------------------------------------------------------
 
 
@@ -347,7 +319,6 @@ def test_blocking_a_device_revokes_its_pat():
 def test_publish_needs_a_login(client):
     device = _approved("10.7.5.1", role=DeviceRole.TEACHER)
     client.cookies[PAT] = DeviceToken.issue(device, "10.7.5.1")
-    # A copied teacher cookie is exactly the Phase 10 replay check.
     response = client.get("/publish-probe/", REMOTE_ADDR="10.7.5.1")
     assert response.status_code == 302
 

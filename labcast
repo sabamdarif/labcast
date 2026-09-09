@@ -459,29 +459,22 @@ Teachers & Students (over LAN)
   https://${DOMAIN}
 
   Teacher pages
-  /dashboard/              -- Teacher dashboard (stats, classes, enrollments)
-  /classes/                -- Class list & management
-  /classes/<id>/           -- Class detail (roster, broadcast, attendance)
-  /broadcast/<id>/teach/   -- Share screen (LiveKit)
-  /pending-requests/       -- Approve/reject student device requests
-  /blocked-devices/        -- View & unblock devices
-  /security-events/        -- Security event log
+  /dashboard/              -- Class Overview (stats, live class, history)
+  /dashboard/requests/     -- Approve/reject 'Ask To Join' requests
+  /dashboard/blocked/      -- View & unblock devices
+  /dashboard/enroll/       -- Enroll lab devices by IP
+  /classes/<code>/         -- Class control surface (roster, requests, actions)
+  /broadcast/<code>/teach/ -- Share screen (LiveKit)
 
   Student pages
-  /classes/join/<code>/    -- Join a class (identity form -> watch broadcast)
-  /devices/enroll/         -- Enroll device (request teacher approval)
-  /devices/status/         -- Check enrollment status
+  /join/                   -- Enter a 6-digit class code to join
+  /class/<code>/           -- Join a class (Ask To Join / identity / watch)
 
-Host System Admin (local machine only)
----------------------------------------
+Host System Admin
+-----------------
 
-  Custom admin panel
-  https://localhost:8443/host/
-    Register teacher devices, manage lab IPs
-
-  Direct Django admin (break-glass)
-  https://localhost:8443/admin/
-    Raw DB access -- users, devices, tokens
+  /host/                   -- Register teacher devices, security-event log
+    (served on the main host, auth-gated to superusers; no :8443, no Django admin)
 
 Infrastructure
 --------------

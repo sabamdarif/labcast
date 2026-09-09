@@ -5,12 +5,8 @@ from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import ListView, TemplateView, View
 
 from accounts.models import User
-from devices.models import (
-    Device,
-    DeviceRole,
-    DeviceStatus,
-    DeviceToken,
-)
+from devices.models import Device, DeviceRole, DeviceStatus, DeviceToken
+from security.models import SecurityEvent
 
 
 class AdminRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
@@ -27,9 +23,9 @@ class AdminPanelHomeView(AdminRequiredMixin, TemplateView):
         ctx = super().get_context_data(**kwargs)
         teacher_devices = Device.objects.filter(role=DeviceRole.TEACHER)
         ctx["teacher_device_count"] = teacher_devices.count()
-        ctx["connected_devices"] = teacher_devices.select_related("user").order_by("-last_seen_at")[:10]
-        # You can add active sessions count if you have a Class/Session model
-        # ctx["active_sessions_count"] = LabClass.objects.filter(status="ACTIVE").count()
+        ctx["connected_devices"] = teacher_devices.select_related("user").order_by(
+            "-updated_at"
+        )[:10]
         return ctx
 
 
@@ -48,13 +44,12 @@ class TeacherDeviceListView(AdminRequiredMixin, ListView):
 class RegisterTeacherDeviceView(AdminRequiredMixin, View):
     """POST — register an IP as a teacher device and create the teacher account."""
 
-    def post(self, request):
+    def post(self, request):  # type: ignore[override]
         ip = request.POST.get("ip_address", "").strip()
         username = request.POST.get("username", "").strip()
         password = request.POST.get("password", "").strip()
         label = request.POST.get("label", "").strip()
 
-        # All three required fields must be present.
         if ip and username and password:
             user, _ = User.objects.get_or_create(username=username)
             user.is_teacher = True
@@ -67,10 +62,11 @@ class RegisterTeacherDeviceView(AdminRequiredMixin, View):
             )
             device.role = DeviceRole.TEACHER
             device.status = DeviceStatus.APPROVED
+            device.is_known_lab = False
             device.user = user
             if label:
                 device.hostname = label
-            device.save(update_fields=["role", "status", "hostname", "user"])
+            device.save(update_fields=["role", "status", "is_known_lab", "hostname", "user"])
 
         return redirect("host:teacher-devices")
 
@@ -78,11 +74,9 @@ class RegisterTeacherDeviceView(AdminRequiredMixin, View):
 class RemoveTeacherDeviceView(AdminRequiredMixin, View):
     """POST — demote a teacher device back to student role and revoke it."""
 
-    def post(self, request, pk: int):
+    def post(self, request, pk: int):  # type: ignore[override]
         device = get_object_or_404(Device, pk=pk, role=DeviceRole.TEACHER)
 
-        # Revoke the teacher flag on the linked account so they can no longer
-        # log in as a teacher; the account itself is preserved.
         linked_user = device.user
         if linked_user is not None:
             linked_user.is_teacher = False
@@ -92,9 +86,15 @@ class RemoveTeacherDeviceView(AdminRequiredMixin, View):
         device.status = DeviceStatus.REVOKED
         device.user = None
         device.save(update_fields=["role", "status", "user"])
-        # §4: removing a teacher device invalidates its PAT immediately — otherwise
-        # the cookie on that machine would still assert teacher-device identity.
         DeviceToken.revoke_for(device)
         return redirect("host:teacher-devices")
 
 
+class SecurityEventsView(AdminRequiredMixin, ListView):
+    """Admin-only audit log (the /host/ page, not the teacher dashboard)."""
+
+    template_name = "host/security_events.html"
+    context_object_name = "events"
+
+    def get_queryset(self):
+        return SecurityEvent.objects.select_related("device")[:200]

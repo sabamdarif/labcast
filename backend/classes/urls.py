@@ -6,43 +6,53 @@ from . import views
 app_name = "classes"
 
 urlpatterns = [
-    # Teacher management
-    path("classes/", views.ClassListView.as_view(), name="list"),
+    # Public by-code entry page
+    path("join/", views.JoinByCodeView.as_view(), name="join-by-code"),
+    # Teacher control surface — one page per class (single surface).
     path("classes/new/", views.ClassCreateView.as_view(), name="create"),
-    path("classes/<uuid:room_id>/", views.ClassDetailView.as_view(), name="detail"),
-    path("classes/<uuid:room_id>/start/", views.ClassStartView.as_view(), name="start"),
-    path("classes/<uuid:room_id>/stop/", views.ClassStopView.as_view(), name="stop"),
-    path("classes/<uuid:room_id>/delete/", views.ClassDeleteView.as_view(), name="delete"),
+    path("classes/<code>/", views.ClassDetailView.as_view(), name="detail"),
+    path("classes/<code>/start/", views.ClassStartView.as_view(), name="start"),
+    path("classes/<code>/stop/", views.ClassStopView.as_view(), name="stop"),
+    path("classes/<code>/delete/", views.ClassDeleteView.as_view(), name="delete"),
     path(
-        "classes/<uuid:room_id>/joined/<int:attendance_id>/kick/",
+        "classes/<code>/joined/<int:attendance_id>/kick/",
         views.KickStudentView.as_view(),
         name="kick",
     ),
     path(
-        "classes/<uuid:room_id>/joined/<int:attendance_id>/block/",
+        "classes/<code>/joined/<int:attendance_id>/block/",
         views.BlockStudentView.as_view(),
         name="block",
     ),
+    # JSON API endpoints (polled by the frontend)
+    path("classes/<code>/status/", views.ClassStatusAPI.as_view(), name="status-api"),
+    path("classes/<code>/roster/", views.ClassRosterAPI.as_view(), name="roster-api"),
     path(
-        "classes/<uuid:room_id>/attendance/",
-        views.ClassAttendanceView.as_view(),
-        name="attendance",
+        "classes/<code>/requests/", views.ClassRequestsAPI.as_view(), name="requests-api"
     ),
-    # JSON API endpoints
-    path("classes/<uuid:room_id>/status/", views.ClassStatusAPI.as_view(), name="status-api"),
-    path("classes/<uuid:room_id>/roster/", views.ClassRosterAPI.as_view(), name="roster-api"),
-    path("classes/<uuid:room_id>/blocked/", views.ClassBlockedAPI.as_view(), name="blocked-api"),
-    path("classes/<uuid:room_id>/api/block/<int:device_id>/",
-         views.BlockDeviceAPI.as_view(), name="block-device-api"),
-    path("classes/<uuid:room_id>/api/unblock/<int:device_id>/",
-         views.UnblockDeviceAPI.as_view(), name="unblock-device-api"),
-    path("classes/<uuid:room_id>/api/approve/<int:request_id>/",
-         views.ApproveRequestAPI.as_view(), name="approve-request-api"),
-    path("classes/<uuid:room_id>/api/reject/<int:request_id>/",
-         views.RejectRequestAPI.as_view(), name="reject-request-api"),
-    # Overview
-    path("classes/<uuid:room_id>/overview/", views.ClassOverviewView.as_view(), name="overview"),
-    # Student join page
-    path("class/<uuid:room_id>/", views.ClassJoinView.as_view(), name="join"),
-    path("class/<uuid:room_id>/leave/", views.ClassLeaveView.as_view(), name="leave"),
+    path("classes/<code>/blocked/", views.ClassBlockedAPI.as_view(), name="blocked-api"),
+    path(
+        "classes/<code>/api/block/<int:device_id>/",
+        views.BlockDeviceAPI.as_view(),
+        name="block-device-api",
+    ),
+    path(
+        "classes/<code>/api/unblock/<int:device_id>/",
+        views.UnblockDeviceAPI.as_view(),
+        name="unblock-device-api",
+    ),
+    path(
+        "classes/<code>/api/approve/<int:request_id>/",
+        views.ApproveRequestAPI.as_view(),
+        name="approve-request-api",
+    ),
+    path(
+        "classes/<code>/api/reject/<int:request_id>/",
+        views.RejectRequestAPI.as_view(),
+        name="reject-request-api",
+    ),
+    # Student join page + Ask To Join
+    path("class/<code>/", views.ClassJoinView.as_view(), name="join"),
+    path("class/<code>/leave/", views.ClassLeaveView.as_view(), name="leave"),
+    path("class/<code>/ask/", views.AskToJoinView.as_view(), name="ask-to-join"),
 ]

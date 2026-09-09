@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
-// Teacher screen-share publisher + manage modal + notification polling.
-// LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID, CSRF injected by Django template.
+// Teacher screen-share publisher + manage modal.
+// LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID (the class code), CSRF injected by Django.
 
 /* global LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID, CSRF, LivekitClient */
 
@@ -101,61 +101,6 @@ async function stopBroadcast() {
 }
 
 // ---------------------------------------------------------------------------
-// Notification bell
-// ---------------------------------------------------------------------------
-let _notifFetched = false;
-let _notifInterval = null;
-
-async function fetchNotifications() {
-  if (!ROOM_ID) return;
-  try {
-    const r = await fetch("/dashboard/notifications/");
-    const data = await r.json();
-    const tbody = document.getElementById("notif-body");
-    const badge = document.getElementById("notif-badge");
-    if (tbody) {
-      if (data.count === 0) {
-        tbody.innerHTML = '<tr><td colspan="2" class="text-sm text-muted">No pending requests.</td></tr>';
-      } else {
-        tbody.innerHTML = data.requests.map(req =>
-          `<tr>
-            <td class="mono text-sm">${req.ip}</td>
-            <td>
-              <button class="btn btn-sm btn-primary" onclick="approveRequest(${req.id})">Approve</button>
-              <button class="btn btn-sm btn-ghost" onclick="rejectRequest(${req.id})">Reject</button>
-            </td>
-          </tr>`
-        ).join("");
-      }
-    }
-    if (badge) {
-      badge.textContent = data.count;
-      badge.style.display = data.count > 0 ? "inline" : "none";
-    }
-    _notifFetched = true;
-  } catch (_) {}
-}
-
-function toggleNotifPanel() {
-  const panel = document.getElementById("notif-panel");
-  if (!panel) return;
-  const show = panel.style.display !== "flex";
-  panel.style.display = show ? "flex" : "none";
-  if (show && !_notifFetched) fetchNotifications();
-}
-
-function closeNotifPanel() {
-  const panel = document.getElementById("notif-panel");
-  if (panel) panel.style.display = "none";
-}
-
-// Start notification polling every 4s
-function startNotifPolling() {
-  fetchNotifications();
-  _notifInterval = setInterval(fetchNotifications, 4000);
-}
-
-// ---------------------------------------------------------------------------
 // Manage modal
 // ---------------------------------------------------------------------------
 function openManage() {
@@ -205,21 +150,18 @@ async function fetchRoster() {
 async function fetchRequests() {
   if (!ROOM_ID) return;
   try {
-    const r = await fetch("/dashboard/requests/");
-    const html = await r.text();
-    // Parse the table from the HTML response; for API we use the JSON endpoint
-    // but the dashboard/requests/ returns HTML. Let's use the JSON endpoint instead.
-    const r2 = await fetch("/dashboard/notifications/");
-    const data = await r2.json();
+    const r = await fetch("/classes/" + ROOM_ID + "/requests/");
+    const data = await r.json();
     const tbody = document.getElementById("requests-body");
     if (!tbody) return;
     if (data.count === 0) {
-      tbody.innerHTML = '<tr><td colspan="3" class="text-sm text-muted">No pending requests.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="4" class="text-sm text-muted">No pending requests.</td></tr>';
     } else {
       tbody.innerHTML = data.requests.map(req =>
         `<tr>
-          <td class="mono text-sm">${req.ip}</td>
-          <td class="text-sm">${req.device_hostname || "—"}</td>
+          <td class="mono text-sm">${req.ip || "—"}</td>
+          <td class="text-sm">${req.name || "—"}</td>
+          <td class="text-sm">${req.roll_number || "—"}</td>
           <td>
             <button class="btn btn-sm btn-primary" onclick="approveRequest(${req.id})">Approve</button>
             <button class="btn btn-sm btn-ghost" onclick="rejectRequest(${req.id})">Reject</button>
@@ -243,7 +185,7 @@ async function fetchBlocked() {
     } else {
       tbody.innerHTML = data.devices.map(d =>
         `<tr>
-          <td class="mono text-sm">${d.ip}</td>
+          <td class="mono text-sm">${d.ip || "—"}</td>
           <td class="text-sm">${d.reason || "—"}</td>
           <td><button class="btn btn-sm btn-primary" onclick="unblockDevice(${d.id})">Unblock</button></td>
         </tr>`
@@ -258,7 +200,6 @@ async function approveRequest(id) {
   try {
     await fetch("/classes/" + ROOM_ID + "/api/approve/" + id + "/", {method: "POST", headers: {"X-CSRFToken": CSRF}});
     fetchRequests();
-    fetchNotifications();
   } catch (_) {}
 }
 
@@ -267,12 +208,13 @@ async function rejectRequest(id) {
   try {
     await fetch("/classes/" + ROOM_ID + "/api/reject/" + id + "/", {method: "POST", headers: {"X-CSRFToken": CSRF}});
     fetchRequests();
-    fetchNotifications();
   } catch (_) {}
 }
 
 async function blockDevice(deviceId) {
   if (!ROOM_ID) return;
+  const reason = prompt("Block reason:", "");
+  if (reason === null) return;
   try {
     await fetch("/classes/" + ROOM_ID + "/api/block/" + deviceId + "/", {method: "POST", headers: {"X-CSRFToken": CSRF}});
     fetchRoster();
@@ -294,8 +236,6 @@ async function unblockDevice(deviceId) {
 document.addEventListener("DOMContentLoaded", () => {
   const sb = stopBtn();
   if (sb) sb.onclick = stopBroadcast;
-  // Only auto-start broadcast if on the broadcast page (has start-btn)
+  // Auto-start the share when landing on the broadcast page (has start-btn).
   if (startBtn()) startBroadcast();
-  // Start notification polling on any teacher page with ROOM_ID
-  if (ROOM_ID) startNotifPolling();
 });

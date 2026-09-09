@@ -22,4 +22,9 @@ urlpatterns = [
         admin_views.RemoveTeacherDeviceView.as_view(),
         name="remove-teacher-device",
     ),
+    path(
+        "security-events/",
+        admin_views.SecurityEventsView.as_view(),
+        name="security-events",
+    ),
 ]

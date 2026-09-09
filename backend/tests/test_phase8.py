@@ -1,16 +1,14 @@
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 """
-Phase 8 — LiveKit integration tests.
-
-Covers: token generation (format + grants), TeacherBroadcastView access control,
-and the "joined" state LiveKit context injection in ClassJoinView.
+Phase 8 (refactored) — LiveKit integration. The signaling WebSocket rides the
+site's own host at /livekit (single public URL); the broadcast page is reached
+by the 6-digit class code and requires a teacher device PAT.
 """
 
 import base64
 import json
 
 import pytest
-from django.conf import settings
 
 from accounts.models import User
 from attendance.models import Attendance
@@ -18,18 +16,12 @@ from broadcast.token import browser_livekit_url, student_token, teacher_token
 from classes.models import LabClass
 from devices.models import Device, DeviceRole, DeviceStatus, DeviceToken
 
-PAT = settings.PAT_COOKIE_NAME
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+PAT = "labcast_pat"
 
 
 def _decode_jwt_payload(token: str) -> dict:
-    """Decode the JWT payload without signature verification (tests only)."""
     payload = token.split(".")[1]
-    payload += "=" * (-len(payload) % 4)  # restore base64 padding
+    payload += "=" * (-len(payload) % 4)
     return json.loads(base64.urlsafe_b64decode(payload))
 
 
@@ -38,7 +30,6 @@ def _teacher(name: str = "p8_teacher") -> User:
 
 
 def _teacher_device(ip: str) -> tuple[Device, str]:
-    """Create an approved teacher device and return (device, raw_pat)."""
     device = Device.objects.create(
         last_seen_ip=ip, role=DeviceRole.TEACHER, status=DeviceStatus.APPROVED
     )
@@ -66,7 +57,7 @@ def _active_class(teacher: User) -> LabClass:
 def test_teacher_token_is_jwt():
     token = teacher_token("room-abc", "teacher-1")
     assert isinstance(token, str)
-    assert token.count(".") == 2, "Expected a three-part JWT"
+    assert token.count(".") == 2
 
 
 def test_student_token_is_jwt():
@@ -78,7 +69,6 @@ def test_student_token_is_jwt():
 def test_teacher_token_can_publish():
     token = teacher_token("room-xyz", "teacher-1")
     payload = _decode_jwt_payload(token)
-    # LiveKit embeds grants under the "video" claim
     assert payload["video"]["canPublish"] is True
     assert payload["video"]["canSubscribe"] is True
     assert payload["video"]["room"] == "room-xyz"
@@ -115,26 +105,26 @@ def test_browser_livekit_url_uses_public_url_setting(settings):
     assert browser_livekit_url(FakeRequest()) == "ws://192.168.1.100:7880"
 
 
-def test_browser_livekit_url_derives_from_host(settings):
+def test_browser_livekit_url_derives_livekit_path_from_host(settings):
     settings.LIVEKIT_PUBLIC_URL = ""
 
     class FakeRequest:
         META = {"HTTP_HOST": "192.168.1.50"}
 
-    assert browser_livekit_url(FakeRequest()) == "ws://192.168.1.50:7880"
+    assert browser_livekit_url(FakeRequest()) == "ws://192.168.1.50/livekit"
 
 
-def test_browser_livekit_url_strips_port_from_host(settings):
+def test_browser_livekit_url_uses_wss_for_https(settings):
     settings.LIVEKIT_PUBLIC_URL = ""
 
     class FakeRequest:
-        META = {"HTTP_HOST": "192.168.1.50:80"}
+        META = {"HTTP_HOST": "192.168.1.50", "wsgi.url_scheme": "https"}
 
-    assert browser_livekit_url(FakeRequest()) == "ws://192.168.1.50:7880"
+    assert browser_livekit_url(FakeRequest()) == "wss://192.168.1.50/livekit"
 
 
 # ---------------------------------------------------------------------------
-# TeacherBroadcastView — access control
+# TeacherBroadcastView — access control (by class code)
 # ---------------------------------------------------------------------------
 
 
@@ -142,18 +132,16 @@ def test_browser_livekit_url_strips_port_from_host(settings):
 def test_broadcast_view_requires_login(client):
     teacher = _teacher()
     cls = _active_class(teacher)
-    response = client.get(f"/broadcast/{cls.room_id}/teach/")
+    response = client.get(f"/broadcast/{cls.code}/teach/")
     assert response.status_code == 302
 
 
 @pytest.mark.django_db
 def test_broadcast_view_requires_teacher_pat(client):
-    """Login alone is not enough — R15 requires teacher PAT too."""
     teacher = _teacher()
     cls = _active_class(teacher)
     client.login(username="p8_teacher", password="pass")
-    # No PAT cookie set
-    response = client.get(f"/broadcast/{cls.room_id}/teach/", REMOTE_ADDR="10.9.0.1")
+    response = client.get(f"/broadcast/{cls.code}/teach/", REMOTE_ADDR="10.9.0.1")
     assert response.status_code in (302, 403)
 
 
@@ -164,7 +152,7 @@ def test_broadcast_view_rejects_student_pat(client):
     _device, raw = _student_device("10.9.0.2")
     client.login(username="p8_teacher", password="pass")
     client.cookies[PAT] = raw
-    response = client.get(f"/broadcast/{cls.room_id}/teach/", REMOTE_ADDR="10.9.0.2")
+    response = client.get(f"/broadcast/{cls.code}/teach/", REMOTE_ADDR="10.9.0.2")
     assert response.status_code in (302, 403)
 
 
@@ -175,37 +163,38 @@ def test_broadcast_view_ok_for_teacher_with_pat(client):
     _device, raw = _teacher_device("10.9.0.3")
     client.login(username="p8_teacher", password="pass")
     client.cookies[PAT] = raw
-    response = client.get(f"/broadcast/{cls.room_id}/teach/", REMOTE_ADDR="10.9.0.3")
+    response = client.get(f"/broadcast/{cls.code}/teach/", REMOTE_ADDR="10.9.0.3")
     assert response.status_code == 200
     assert b"livekit-client" in response.content
     assert b"LIVEKIT_TOKEN" in response.content
+    assert f"/class/{cls.code}/".encode() in response.content  # join link shown
 
 
 @pytest.mark.django_db
 def test_broadcast_view_404_for_pending_class(client):
     teacher = _teacher()
-    cls = LabClass.objects.create(name="Pending", teacher=teacher)  # PENDING, not started
+    cls = LabClass.objects.create(name="Pending", teacher=teacher)  # PENDING
     _device, raw = _teacher_device("10.9.0.4")
     client.login(username="p8_teacher", password="pass")
     client.cookies[PAT] = raw
-    response = client.get(f"/broadcast/{cls.room_id}/teach/", REMOTE_ADDR="10.9.0.4")
+    response = client.get(f"/broadcast/{cls.code}/teach/", REMOTE_ADDR="10.9.0.4")
     assert response.status_code == 404
 
 
 @pytest.mark.django_db
 def test_broadcast_view_404_for_other_teachers_class(client):
-    _teacher()  # create a teacher but use a different one for the class
+    _teacher()
     other = _teacher("p8_other_teacher")
     cls = _active_class(other)
     _device, raw = _teacher_device("10.9.0.5")
     client.login(username="p8_teacher", password="pass")
     client.cookies[PAT] = raw
-    response = client.get(f"/broadcast/{cls.room_id}/teach/", REMOTE_ADDR="10.9.0.5")
+    response = client.get(f"/broadcast/{cls.code}/teach/", REMOTE_ADDR="10.9.0.5")
     assert response.status_code == 404
 
 
 # ---------------------------------------------------------------------------
-# ClassJoinView — "joined" state receives LiveKit context
+# ClassJoinView — joined/form states
 # ---------------------------------------------------------------------------
 
 
@@ -219,7 +208,7 @@ def test_joined_state_has_livekit_token(client):
     )
     client.cookies[PAT] = raw
 
-    response = client.get(f"/class/{cls.room_id}/", REMOTE_ADDR="10.9.1.1")
+    response = client.get(f"/class/{cls.code}/", REMOTE_ADDR="10.9.1.1")
 
     assert response.status_code == 200
     assert b"LIVEKIT_TOKEN" in response.content
@@ -237,13 +226,11 @@ def test_joined_state_token_uses_display_name(client):
     )
     client.cookies[PAT] = raw
 
-    response = client.get(f"/class/{cls.room_id}/", REMOTE_ADDR="10.9.1.2")
+    response = client.get(f"/class/{cls.code}/", REMOTE_ADDR="10.9.1.2")
 
-    assert response.status_code == 200
-    content = response.content.decode()
-    # The token is embedded in the page — decode and verify the name
     import re
 
+    content = response.content.decode()
     match = re.search(r'LIVEKIT_TOKEN = "([^"]+)"', content)
     assert match, "LIVEKIT_TOKEN not found in page"
     payload = _decode_jwt_payload(match.group(1))
@@ -253,13 +240,11 @@ def test_joined_state_token_uses_display_name(client):
 
 @pytest.mark.django_db
 def test_form_state_has_no_livekit_token(client):
-    """Unenrolled device in form state should not receive a LiveKit token."""
     teacher = _teacher()
     cls = _active_class(teacher)
-    device, raw = _student_device("10.9.1.3")
-    # No Attendance — device is APPROVED but not yet joined
+    device, raw = _student_device("10.9.1.3")  # APPROVED but not yet joined
     client.cookies[PAT] = raw
 
-    response = client.get(f"/class/{cls.room_id}/", REMOTE_ADDR="10.9.1.3")
+    response = client.get(f"/class/{cls.code}/", REMOTE_ADDR="10.9.1.3")
 
     assert b"LIVEKIT_TOKEN" not in response.content

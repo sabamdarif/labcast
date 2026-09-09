@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
-# LiveKit server configuration — LAN classroom deployment.
+# LiveKit server configuration — LAN classroom deployment, single site URL.
 # Keys here must match LIVEKIT_API_KEY / LIVEKIT_API_SECRET in .env.
 # In production: replace devkey/devsecret with real values in BOTH this file
 # and .env, then restart the livekit container.
@@ -7,13 +7,17 @@
 port: 7880
 
 rtc:
+  # Node IP advertised to clients for WebRTC media. This must be the server's
+  # reachable address (LAN now, public IP on a public host later). Set via
+  # LIVEKIT_NODE_IP in .env.
+  node_ip: ${LIVEKIT_NODE_IP}
   # WebRTC TCP fallback (mirrors docker-compose port 7881)
   tcp_port: 7881
   # Single UDP port for WebRTC media (mirrors docker-compose port 7882)
   udp_port: 7882
 
 # LAN deployment — no public STUN/TURN needed.
-# Students and the server are on the same switch.
+# (If you later host publicly and clients can't reach the node directly, enable a TURN relay.)
 turn:
   enabled: false
 

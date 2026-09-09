@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Join class — LabCast{% endblock %}
 {% block content %}
-<h1>{{ lab_class.name }}</h1>
+<h1>{{ lab_class.name }} <span class="mono text-sm text-muted">#{{ lab_class.code }}</span></h1>
 {% if state == "pending" %}
   <div class="card">
     <div class="card-body">
@@ -16,20 +16,47 @@
       <p>This class has ended.</p>
     </div>
   </div>
-{% elif state == "enroll" %}
-  <div class="card">
-    <div class="card-body">
-      <p>Your device is not approved for LabCast yet.</p>
-      <a href="{% url 'devices:enroll' %}" class="btn btn-primary mt-2">Enroll your device</a>
-    </div>
-  </div>
 {% elif state == "blocked" %}
   <div class="card">
     <div class="card-body">
-      <p>This device is blocked from LabCast.</p>
+      <p>This device is <strong>blocked</strong>{% if block.expires_at %} until {{ block.expires_at|date:"Y-m-d H:i" }}{% else %} indefinitely{% endif %}. Contact your teacher to unblock it.</p>
     </div>
   </div>
-{% elif state == "joined" %}
+{% elif state == "ask" %}
+  <div class="card" style="max-width:480px">
+    <div class="card-body">
+      <p>Your device isn't enrolled in this class yet. Ask your teacher to let you in.</p>
+      <form method="post" action="{% url 'classes:ask-to-join' lab_class.code %}" id="ask-form" class="mt-2">
+        {% csrf_token %}
+        <label>Name</label>
+        <input type="text" name="name" maxlength="200" required>
+        <label>Roll number</label>
+        <input type="text" name="roll_number" maxlength="50" required>
+        <label>Machine number</label>
+        <input type="text" name="machine_number" maxlength="50" required>
+        <input type="hidden" name="os" value="">
+        <button type="submit" class="btn btn-primary mt-2">Ask To Join</button>
+      </form>
+    </div>
+  </div>
+{% elif state == "waiting" %}
+  <div class="card">
+    <div class="card-body">
+      <p>Your request is waiting for the teacher.</p>
+      <p class="text-sm text-muted" id="wait-msg">Waiting for approval…</p>
+    </div>
+  </div>
+{% elif state == "form" %}
+  <div class="card" style="max-width:480px">
+    <div class="card-body">
+      <form method="post" id="join-form" class="mt-2">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="btn btn-primary mt-2">Join class</button>
+      </form>
+    </div>
+  </div>
+{% elif state == "joined" or state == "auto-enter" %}
   <div class="card mb-2">
     <div class="card-body">
       <p>You are in this class.</p>
@@ -39,65 +66,45 @@
   <div id="video-container" class="video-container mb-2">
     <p>Waiting for the teacher to start broadcasting…</p>
   </div>
-  <form method="post" action="{% url 'classes:leave' lab_class.room_id %}">
+  <form method="post" action="{% url 'classes:leave' lab_class.code %}">
     {% csrf_token %}<button type="submit" class="btn btn-outline">Leave class</button>
   </form>
-{% elif state == "form" %}
-  <div class="card" style="max-width:480px">
-    <div class="card-body">
-      <form method="post" id="join-form">
-        {% csrf_token %}
-        {{ form.as_p }}
-        <button type="submit" class="btn btn-primary mt-2">Join class</button>
-      </form>
-    </div>
-  </div>
 {% endif %}
 {% endblock %}
 {% block scripts %}
 {% if state == "pending" %}
 <script>
-const ROOM_ID = "{{ lab_class.room_id }}";
-const STATUS_URL = "{% url 'classes:status-api' lab_class.room_id %}";
-const STATUS_POLL = setInterval(async () => {
+const STATUS_URL = "{% url 'classes:status-api' lab_class.code %}";
+setInterval(async () => {
   const r = await fetch(STATUS_URL);
   const d = await r.json();
-  if (d.status === "ACTIVE") location.reload();
-  if (d.status === "ENDED") location.reload();
+  if (d.status === "ACTIVE" || d.status === "ENDED") location.reload();
 }, 3000);
 </script>
 {% endif %}
-{% if state == "joined" %}
+{% if state == "waiting" %}
+<script>
+// Poll until the teacher decides; reload reflects the new state.
+setInterval(() => location.reload(), 3000);
+</script>
+{% endif %}
+{% if state == "joined" or state == "auto-enter" %}
 <script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
 <script>
 const LIVEKIT_URL = "{{ livekit_url }}";
 const LIVEKIT_TOKEN = "{{ livekit_token }}";
-const ROOM_ID = "{{ lab_class.room_id }}";
-const STATUS_URL = "{% url 'classes:status-api' lab_class.room_id %}";
+const ROOM_ID = "{{ lab_class.code }}";
+const STATUS_URL = "{% url 'classes:status-api' lab_class.code %}";
 </script>
 <script src="{% static 'js/student.js' %}"></script>
 {% endif %}
-{% if state == "form" %}
+{% if state == "form" or state == "ask" %}
 <script>
 function detectOS() {
-  const ua = navigator.userAgentData;
-  if (ua) {
-    for (const h of ua.brands) {
-      if (h.brand === 'Windows NT' || h.brand.includes('Windows')) return 'Windows';
-    }
-    const p = ua.platform || '';
-    if (p.includes('Win')) return 'Windows';
-    if (p.includes('Linux')) return 'Linux';
-    if (p.includes('Mac')) return 'macOS';
-  }
-  const p = navigator.platform || '';
+  const p = navigator.userAgentData?.platform || navigator.platform || '';
   if (p.includes('Win')) return 'Windows';
   if (p.includes('Linux')) return 'Linux';
   if (p.includes('Mac')) return 'macOS';
-  const a = navigator.userAgent;
-  if (a.includes('Windows')) return 'Windows';
-  if (a.includes('Linux')) return 'Linux';
-  if (a.includes('Mac')) return 'macOS';
   return 'Other';
 }
 document.addEventListener('DOMContentLoaded', () => {

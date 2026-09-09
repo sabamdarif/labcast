@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+import random
 import uuid
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 
@@ -12,10 +13,37 @@ class ClassStatus(models.TextChoices):
     ENDED = "ENDED", "Ended"
 
 
+def generate_class_code() -> str:
+    """
+    A random 6-digit code, 000000-999999, returned as a zero-padded string.
+
+    Leading zeros are allowed, so `f"{random.randrange(0, 1000000):06d}"`.
+    Uniqueness is enforced by the caller inside a transaction.
+    """
+    return f"{random.randrange(0, 1000000):06d}"
+
+
+def unique_class_code() -> str:
+    """Generate a 6-digit code that is not currently taken."""
+    with transaction.atomic():
+        for _ in range(50):
+            code = generate_class_code()
+            if not LabClass.objects.filter(code=code).exists():
+                return code
+    # Extremely unlikely fallback: keep generating until the DB accepts it.
+    while True:
+        code = generate_class_code()
+        if not LabClass.objects.filter(code=code).exists():
+            return code
+
+
 class LabClass(models.Model):
     """
     A teaching session. Teacher starts/stops it; students join while ACTIVE.
-    room_id becomes the LiveKit room name (Phase 8).
+
+    `code` is the short public identifier shown in URLs (/class/<code>/).
+    `room_id` is the internal LiveKit room name — kept separate so the room is
+    stable while the code is the human-facing id.
     """
 
     name = models.CharField(max_length=200)
@@ -25,11 +53,17 @@ class LabClass(models.Model):
         related_name="classes",
         limit_choices_to={"is_teacher": True},
     )
+    code = models.CharField(
+        max_length=6,
+        unique=True,
+        editable=False,
+        help_text="6-digit public class code (may start with 0).",
+    )
     room_id = models.UUIDField(
         default=uuid.uuid4,
         unique=True,
         editable=False,
-        help_text="Stable identifier used as the LiveKit room name.",
+        help_text="Internal LiveKit room name.",
     )
     status = models.CharField(
         max_length=10,
@@ -48,6 +82,11 @@ class LabClass(models.Model):
     def __str__(self) -> str:
         return f"{self.name} [{self.status}]"
 
+    def save(self, *args, **kwargs):  # type: ignore[override]
+        if not self.code:
+            self.code = unique_class_code()
+        super().save(*args, **kwargs)
+
     def start(self) -> None:
         """Mark class as active. Idempotent if already ACTIVE."""
         if self.status == ClassStatus.PENDING:
@@ -61,3 +100,10 @@ class LabClass(models.Model):
             self.status = ClassStatus.ENDED
             self.ended_at = timezone.now()
             self.save(update_fields=["status", "ended_at"])
+
+    def is_overdue_pending(self) -> bool:
+        """A PENDING class not started within 24h is considered stale."""
+        return (
+            self.status == ClassStatus.PENDING
+            and (timezone.now() - self.created_at).total_seconds() > 24 * 60 * 60
+        )

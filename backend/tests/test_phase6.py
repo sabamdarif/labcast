@@ -1,34 +1,41 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 """
-Phase 6 — anti-spam security. Covers the blocking row of master_plan.md §17
-(temp block, tiered expiry, manual unblock), the rate-limit path in enrollment,
-and security-event logging (§4).
+Phase 6 (refactored) — blocking & anti-spam. Tiering is driven by
+Device.is_known_lab; anti-spam lives in Ask-To-Join; the audit log is admin-only.
 """
 
 from datetime import timedelta
 
 import pytest
 from django.conf import settings
-from django.contrib.admin.sites import AdminSite
-from django.test import RequestFactory
 from django.utils import timezone
 
 from accounts.models import User
-from devices.admin import DeviceAdmin
+from classes.models import LabClass
 from devices.models import (
     AccessRequest,
     AccessRequestStatus,
     Device,
+    DeviceRole,
     DeviceStatus,
     DeviceToken,
-    RegisteredIP,
 )
 from security.models import BlockRecord, SecurityEvent
 
 
-def _device(ip: str, status: str = DeviceStatus.APPROVED) -> Device:
-    return Device.objects.create(last_seen_ip=ip, status=status)
+def _device(ip: str, status: str = DeviceStatus.APPROVED, known: bool = False) -> Device:
+    return Device.objects.create(
+        last_seen_ip=ip, status=status, is_known_lab=known, role=DeviceRole.STUDENT
+    )
+
+
+def _teacher(name: str = "p6_teacher") -> User:
+    return User.objects.create_user(name, password="pass", is_teacher=True)
+
+
+def _cls(teacher: User, name: str = "Phase 6 Class") -> LabClass:
+    return LabClass.objects.create(name=name, teacher=teacher)
 
 
 # ---------------------------------------------------------------------------
@@ -37,16 +44,15 @@ def _device(ip: str, status: str = DeviceStatus.APPROVED) -> Device:
 
 
 @pytest.mark.django_db
-def test_spam_block_on_unregistered_ip_is_indefinite():
+def test_spam_block_on_unknown_device_is_indefinite():
     device = _device("10.8.0.1")
     record = BlockRecord.block(device, "10.8.0.1", "rate limit")
     assert record.expires_at is None
 
 
 @pytest.mark.django_db
-def test_spam_block_on_registered_ip_expires_at_next_midnight():
-    RegisteredIP.objects.create(ip_address="10.8.0.2")
-    device = _device("10.8.0.2")
+def test_spam_block_on_known_lab_device_expires_at_next_midnight():
+    device = _device("10.8.0.2", known=True)
     record = BlockRecord.block(device, "10.8.0.2", "rate limit")
     assert record.expires_at is not None
     assert record.expires_at.hour == 0
@@ -55,26 +61,29 @@ def test_spam_block_on_registered_ip_expires_at_next_midnight():
 
 
 @pytest.mark.django_db
-def test_admin_block_is_indefinite_even_on_registered_ip():
-    RegisteredIP.objects.create(ip_address="10.8.0.3")
-    device = _device("10.8.0.3")
+def test_manual_block_is_indefinite_even_on_known_lab():
+    device = _device("10.8.0.3", known=True)
     record = BlockRecord.block(device, "10.8.0.3", "admin", tiered=False)
     assert record.expires_at is None
 
 
 @pytest.mark.django_db
 def test_block_marks_device_blocked_revokes_pat_and_blocks_requests():
+    teacher = _teacher()
+    cls = _cls(teacher)
     device = _device("10.8.0.4")
     raw = DeviceToken.issue(device, "10.8.0.4")
-    AccessRequest.objects.create(device=device, ip_address="10.8.0.4")
+    AccessRequest.objects.create(device=device, lab_class=cls, ip_address="10.8.0.4")
 
     BlockRecord.block(device, "10.8.0.4", "test")
 
     device.refresh_from_db()
     assert device.status == DeviceStatus.BLOCKED
-    assert DeviceToken.validate(raw, "10.8.0.4") is None
+    assert DeviceToken.validate(raw) is None
     assert AccessRequest.objects.get(device=device).status == AccessRequestStatus.BLOCKED
     assert SecurityEvent.objects.filter(event_type="device_blocked").exists()
+    cls.delete()
+    teacher.delete()
 
 
 # ---------------------------------------------------------------------------
@@ -127,18 +136,18 @@ def test_lift_for_handles_a_device_without_a_record():
 
 @pytest.mark.django_db
 def test_unblock_device_view_requires_teacher(client):
-    response = client.post("/dashboard/blocks/1/unblock/")
+    response = client.post("/dashboard/blocked/1/unblock/")
     assert response.status_code == 302
 
 
 @pytest.mark.django_db
 def test_unblock_device_view_lifts_the_block(client):
-    teacher = User.objects.create_user("unblock_teacher", password="pass", is_teacher=True)
+    teacher = _teacher("unblock_teacher")
     device = _device("10.8.2.2", status=DeviceStatus.BLOCKED)
     BlockRecord.block(device, "10.8.2.2", "test")
 
     client.login(username="unblock_teacher", password="pass")
-    response = client.post(f"/dashboard/blocks/{device.pk}/unblock/")
+    response = client.post(f"/dashboard/blocked/{device.pk}/unblock/")
 
     assert response.status_code == 302
     device.refresh_from_db()
@@ -149,135 +158,122 @@ def test_unblock_device_view_lifts_the_block(client):
 
 @pytest.mark.django_db
 def test_blocked_devices_view_lists_and_requires_teacher(client):
-    teacher = User.objects.create_user("blocks_teacher", password="pass", is_teacher=True)
+    teacher = _teacher("blocks_teacher")
     device = _device("10.8.2.3", status=DeviceStatus.BLOCKED)
     BlockRecord.block(device, "10.8.2.3", "test")
 
-    response = client.get("/dashboard/blocks/")
+    response = client.get("/dashboard/blocked/")
     assert response.status_code == 302
 
     client.login(username="blocks_teacher", password="pass")
-    response = client.get("/dashboard/blocks/")
+    response = client.get("/dashboard/blocked/")
     assert response.status_code == 200
     assert b"10.8.2.3" in response.content
     teacher.delete()
 
 
 # ---------------------------------------------------------------------------
-# Enrollment rate limiting
+# Anti-spam on Ask-To-Join
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.django_db
-def test_enroll_post_is_redirected_when_device_is_blocked(client):
-    device = _device("10.8.3.1", status=DeviceStatus.BLOCKED)
-    BlockRecord.block(device, "10.8.3.1", "test")
-    before = AccessRequest.objects.count()
-
-    response = client.post("/enroll/", REMOTE_ADDR="10.8.3.1")
-
-    assert response.status_code == 302
-    assert AccessRequest.objects.count() == before
+def _ask_url(cls: LabClass) -> str:
+    return f"/class/{cls.code}/ask/"
 
 
 @pytest.mark.django_db
-def test_enroll_blocks_after_rate_limit_is_exceeded(client):
-    device = _device("10.8.3.2")
+def test_ask_blocks_after_rate_limit_is_exceeded(client):
+    teacher = _teacher()
+    cls = _cls(teacher)
+    cls.start()  # Ask To Join only while ACTIVE
+    device = _device("10.8.3.2", known=True)
     for i in range(settings.ENROLL_RATE_LIMIT):
         ar = AccessRequest.objects.create(
             device=device,
+            lab_class=cls,
             ip_address="10.8.3.2",
             status=AccessRequestStatus.REJECTED,
         )
-        # auto_now_add ignores values passed to create(); update() bypasses it.
-        # Times sit clearly inside the window, not on its edge: the view computes its
-        # own now() a moment later, and a request created exactly at the boundary
-        # would fall just outside it.
         AccessRequest.objects.filter(pk=ar.pk).update(
             created_at=timezone.now() - timedelta(minutes=i, seconds=5)
         )
     before = AccessRequest.objects.count()
 
-    response = client.post("/enroll/", REMOTE_ADDR="10.8.3.2")
+    response = client.post(
+        _ask_url(cls),
+        {"name": "A", "roll_number": "1", "machine_number": "M1", "os": "Linux"},
+        REMOTE_ADDR="10.8.3.2",
+    )
 
     assert response.status_code == 302
     device.refresh_from_db()
     assert device.status == DeviceStatus.BLOCKED
     assert AccessRequest.objects.count() == before  # no new request was created
     assert BlockRecord.active_for(device) is not None
+    cls.delete()
+    teacher.delete()
 
 
 @pytest.mark.django_db
-def test_enroll_requests_older_than_the_window_do_not_count(client):
+def test_ask_requests_older_than_the_window_do_not_count(client):
+    teacher = _teacher()
+    cls = _cls(teacher)
+    cls.start()
     device = _device("10.8.3.3")
     for i in range(settings.ENROLL_RATE_LIMIT):
         ar = AccessRequest.objects.create(
             device=device,
+            lab_class=cls,
             ip_address="10.8.3.3",
             status=AccessRequestStatus.REJECTED,
         )
         AccessRequest.objects.filter(pk=ar.pk).update(
             created_at=timezone.now() - timedelta(days=1, minutes=i)
-        )  # way outside the window — must not count
+        )
 
-    response = client.post("/enroll/", REMOTE_ADDR="10.8.3.3")
+    response = client.post(
+        _ask_url(cls),
+        {"name": "B", "roll_number": "2", "machine_number": "M2", "os": "Windows"},
+        REMOTE_ADDR="10.8.3.3",
+    )
 
     device.refresh_from_db()
     assert device.status == DeviceStatus.APPROVED
     assert response.status_code == 302
     assert AccessRequest.objects.filter(device=device, status=AccessRequestStatus.PENDING).exists()
-
-
-# ---------------------------------------------------------------------------
-# Security events
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.django_db
-def test_pat_ip_mismatch_is_logged_as_a_security_event():
-    device = _device("10.8.4.1")
-    raw = DeviceToken.issue(device, "10.8.4.1")
-
-    assert DeviceToken.validate(raw, "10.8.4.99") is None
-    event = SecurityEvent.objects.get(event_type="pat_ip_mismatch")
-    assert event.device == device
-    assert event.ip_address == "10.8.4.99"
-    assert "bound to 10.8.4.1" in event.detail
-
-
-@pytest.mark.django_db
-def test_security_events_view_requires_teacher(client):
-    response = client.get("/dashboard/security-events/")
-    assert response.status_code == 302
-
-
-@pytest.mark.django_db
-def test_security_events_view_lists_events(client):
-    teacher = User.objects.create_user("events_teacher", password="pass", is_teacher=True)
-    device = _device("10.8.4.2")
-    BlockRecord.block(device, "10.8.4.2", "test")
-
-    client.login(username="events_teacher", password="pass")
-    response = client.get("/dashboard/security-events/")
-
-    assert response.status_code == 200
-    assert b"device_blocked" in response.content
+    cls.delete()
     teacher.delete()
 
 
 # ---------------------------------------------------------------------------
-# Django admin break-glass action
+# Security events — admin /host/ only
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
-def test_admin_block_action_creates_an_indefinite_record():
-    device = _device("10.8.5.1")
-    DeviceAdmin(Device, AdminSite()).block_devices(
-        RequestFactory().post("/"), Device.objects.filter(pk=device.pk)
-    )
-    device.refresh_from_db()
-    assert device.status == DeviceStatus.BLOCKED
-    record = BlockRecord.objects.get(device=device)
-    assert record.expires_at is None
-    assert record.reason == "Admin block"
+def test_security_events_view_requires_superuser(client):
+    response = client.get("/host/security-events/")
+    assert response.status_code == 302
+
+
+@pytest.mark.django_db
+def test_security_events_view_rejects_teacher(client):
+    teacher = _teacher("events_teacher")
+    client.login(username="events_teacher", password="pass")
+    response = client.get("/host/security-events/")
+    assert response.status_code == 403
+    teacher.delete()
+
+
+@pytest.mark.django_db
+def test_security_events_view_lists_events_for_admin(client):
+    su = User.objects.create_superuser("events_su", password="pass")
+    device = _device("10.8.4.2")
+    BlockRecord.block(device, "10.8.4.2", "test")
+
+    client.login(username="events_su", password="pass")
+    response = client.get("/host/security-events/")
+
+    assert response.status_code == 200
+    assert b"device_blocked" in response.content
+    su.delete()

@@ -1,67 +1,43 @@
 {% extends "base.html" %}
-{% block title %}Dashboard — LabCast{% endblock %}
+{% block title %}Class Overview — LabCast{% endblock %}
 {% block content %}
-<h1>Dashboard</h1>
+<h1>Class Overview</h1>
 
-<section class="mb-3">
-  <div class="section-heading">
-    <h2>Previous Sessions</h2>
-  </div>
-  {% if classes %}
-    <div class="card">
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>TIME</th>
-              <th>STATUS</th>
-              <th>DURATION</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for cls in classes %}
-              <tr>
-                <td class="text-sm">{{ cls.created_at|date:"M d, H:i" }}</td>
-                <td><span class="badge badge-{{ cls.status|lower }}">{{ cls.get_status_display }}</span></td>
-                <td class="text-sm text-muted">
-                  {% if cls.started_at and cls.ended_at %}
-                    {{ cls.started_at|timesince:cls.ended_at }}
-                  {% elif cls.started_at %}
-                    {{ cls.started_at|timesince }}
-                  {% else %}
-                    —
-                  {% endif %}
-                </td>
-                <td>
-                  {% if cls.status == "PENDING" %}
-                    <form method="post" action="{% url 'classes:start' cls.room_id %}" class="inline-form">
-                      {% csrf_token %}<button type="submit" class="btn btn-sm btn-primary">Start</button>
-                    </form>
-                    <form method="post" action="{% url 'classes:delete' cls.room_id %}" class="inline-form" onsubmit="return confirm('Delete this session?')">
-                      {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Delete</button>
-                    </form>
-                  {% elif cls.status == "ACTIVE" %}
-                    <a href="{% url 'broadcast:teach' cls.room_id %}" class="btn btn-sm btn-primary">Broadcast</a>
-                  {% elif cls.status == "ENDED" %}
-                    <a href="{% url 'classes:overview' cls.room_id %}" class="btn btn-sm btn-outline">Recent Classes</a>
-                  {% endif %}
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  {% else %}
-    <div class="card">
-      <div class="empty-state">
-        <p>No sessions yet.</p>
-        <p class="hint">Create a new class to start broadcasting.</p>
-      </div>
-    </div>
-  {% endif %}
+<section class="stats-grid mb-3">
+  <a href="{% url 'enroll-devices' %}" class="stat-card stat-link">
+    <h3>Total Students</h3>
+    <span class="stat-value">{{ student_count }}</span>
+    <span class="stat-label">APPROVED DEVICES</span>
+  </a>
+  <a href="{% url 'blocked-devices' %}" class="stat-card stat-link">
+    <h3>Blocked Devices</h3>
+    <span class="stat-value">{{ blocked_device_count }}</span>
+    <span class="stat-label">BLOCKED</span>
+  </a>
+  <a href="{% url 'pending-requests' %}" class="stat-card stat-link">
+    <h3>Pending Requests</h3>
+    <span class="stat-value">{{ pending_request_count }}</span>
+    <span class="stat-label">PENDING</span>
+  </a>
 </section>
+
+{% if active_class %}
+<section class="mb-3">
+  <div class="card live-banner">
+    <div class="card-body flex flex-wrap gap-1" style="align-items:center;justify-content:space-between;">
+      <div>
+        <span class="badge badge-active">Live now</span>
+        <strong>{{ active_class.name }}</strong>
+        <span class="text-sm text-muted">#{{ active_class.code }}</span>
+      </div>
+      <div class="flex gap-1">
+        <a href="{% url 'classes:detail' active_class.code %}" class="btn btn-sm btn-outline">Manage</a>
+        <a href="{% url 'broadcast:teach' active_class.code %}" class="btn btn-sm btn-primary">Go to broadcast</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endif %}
 
 <button id="create-class-btn" class="btn btn-primary btn-lg">+ Create class</button>
 
@@ -81,30 +57,81 @@
     </div>
   </div>
 </div>
+
+<section class="mt-3 mb-3">
+  <div class="section-heading">
+    <h2>Past Classes</h2>
+  </div>
+  {% if classes %}
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>NAME</th>
+              <th>CODE</th>
+              <th>STATUS</th>
+              <th>JOINED</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for cls in classes %}
+              <tr>
+                <td><a href="{% url 'classes:detail' cls.code %}">{{ cls.name }}</a></td>
+                <td class="mono">{{ cls.code }}</td>
+                <td><span class="badge badge-{{ cls.status|lower }}">{{ cls.get_status_display }}</span></td>
+                <td class="text-sm text-muted">{{ cls.joined_count }}</td>
+                <td>
+                  {% if cls.status == "PENDING" %}
+                    <form method="post" action="{% url 'classes:start' cls.code %}" class="inline-form">
+                      {% csrf_token %}<button type="submit" class="btn btn-sm btn-primary">Start</button>
+                    </form>
+                  {% elif cls.status == "ACTIVE" %}
+                    <a href="{% url 'broadcast:teach' cls.code %}" class="btn btn-sm btn-primary">Broadcast</a>
+                  {% else %}
+                    <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-outline">View</a>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% else %}
+    <div class="card">
+      <div class="empty-state">
+        <p>No classes yet.</p>
+        <p class="hint">Create a class to start broadcasting.</p>
+      </div>
+    </div>
+  {% endif %}
+</section>
 {% endblock %}
 {% block scripts %}
 <script>
 const csrf = '{{ csrf_token }}';
-let _roomId = null;
+let _code = null;
 
 document.getElementById('create-class-btn').addEventListener('click', async () => {
   const r = await fetch('{% url "classes:create" %}', {method: 'POST', headers: {'X-CSRFToken': csrf}});
   const data = await r.json();
-  _roomId = data.room_id;
+  _code = data.code;
   document.getElementById('join-url').value = data.join_url;
   document.getElementById('class-modal').style.display = 'flex';
 });
 
 function closeClassModal() {
   document.getElementById('class-modal').style.display = 'none';
-  _roomId = null;
+  _code = null;
 }
 
 function startClass() {
-  if (!_roomId) return;
+  if (!_code) return;
   const f = document.createElement('form');
   f.method = 'POST';
-  f.action = '{% url "classes:list" %}' + _roomId + '/start/';
+  f.action = '{% url "classes:start" "__code__" %}'.replace('__code__', _code);
   const i = document.createElement('input');
   i.type = 'hidden'; i.name = 'csrfmiddlewaretoken'; i.value = csrf;
   f.appendChild(i);

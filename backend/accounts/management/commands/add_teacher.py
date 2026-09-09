@@ -29,7 +29,6 @@ class Command(BaseCommand):
         ip = options["ip"].strip()
         label = options["label"].strip()
 
-        # An empty username or password would create an account nobody can use.
         if not username:
             raise CommandError("--username must not be empty.")
         if not password:
@@ -52,10 +51,11 @@ class Command(BaseCommand):
             )
             device.role = DeviceRole.TEACHER
             device.status = DeviceStatus.APPROVED
+            device.is_known_lab = False
             device.user = user
             if label:
                 device.hostname = label
-            device.save(update_fields=["role", "status", "hostname", "user"])
+            device.save(update_fields=["role", "status", "is_known_lab", "hostname", "user"])
 
             dev_verb = "Registered" if dev_created else "Updated"
             self.stdout.write(self.style.SUCCESS(f"{dev_verb} teacher device: {ip}"))

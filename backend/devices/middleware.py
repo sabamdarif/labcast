@@ -4,37 +4,32 @@ from devices.models import Device, DeviceToken
 from devices.pat import clear_pat_cookie, read_pat_cookie, set_pat_cookie
 
 
-def get_client_ip(request: object) -> str:
+def get_client_ip(request):  # noqa: ANN001
     # ponytail: REMOTE_ADDR is Caddy's container IP in production;
-    # real-IP forwarding deferred to Phase 10
-    return getattr(request, "META", {}).get("REMOTE_ADDR", "")  # type: ignore[attr-defined]
+    # real-IP forwarding deferred to a later phase.
+    return getattr(request, "META", {}).get("REMOTE_ADDR", "")
 
 
 class DeviceDetectionMiddleware:
     """
     Attaches request.client_ip, request.device_token and request.device.
 
-    Identity comes from the PAT when a valid one is presented; otherwise it falls back
-    to matching the IP, which is enough to run enrollment but never enough to
-    authorize anything.
-
-    An approved device that presents no usable PAT is issued one here, on the way out.
-    That has to happen on the device's own request: approval is performed in the
-    *teacher's* browser and device registration from the host-only admin plane, so
-    neither can set a cookie on the machine being approved. Re-minting also covers a
-    cleared or lost cookie — common on re-imaged lab machines — at the cost of
-    trusting the bound IP, which is the trust boundary here regardless
-    (master_plan.md §9, "Honest limits").
+    Identity is the PAT. If a valid PAT is presented, it identifies the device.
+    Otherwise we fall back to matching the IP purely to recognize a
+    teacher-enrolled (or approved) device on first contact and issue a PAT, so
+    the device keeps its identity even if its IP later changes (DHCP). An
+    approved device that presents no usable PAT is re-issued one here, on the
+    way out — this also recovers a cleared/lost cookie.
     """
 
-    def __init__(self, get_response):  # type: ignore[misc]
+    def __init__(self, get_response):  # noqa: ANN001
         self.get_response = get_response
 
-    def __call__(self, request):  # type: ignore[misc]
+    def __call__(self, request):  # noqa: ANN001, ANN204
         ip = get_client_ip(request)
         presented = read_pat_cookie(request)
         request.client_ip = ip
-        request.device_token = DeviceToken.validate(presented, ip)
+        request.device_token = DeviceToken.validate(presented)
         request.device = (
             request.device_token.device
             if request.device_token
@@ -46,7 +41,6 @@ class DeviceDetectionMiddleware:
         if request.device_token is not None:
             return response
         if ip and request.device is not None and request.device.is_authorized:
-            # `ip` is guarded: a PAT bound to "" would match every address-less request.
             set_pat_cookie(response, DeviceToken.issue(request.device, ip))
         elif presented:
             clear_pat_cookie(response)

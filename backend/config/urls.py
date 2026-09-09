@@ -1,11 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-from django.contrib import admin
 from django.http import JsonResponse
 from django.urls import include, path
 
-admin.site.site_header = "LabCast Administration"
-admin.site.site_title = "LabCast Admin"
-admin.site.index_title = "Site Management"
+from accounts.views import RootRedirectView
 
 
 def health_check(request):
@@ -15,11 +12,11 @@ def health_check(request):
 
 urlpatterns = [
     path("health/", health_check, name="health"),
-    path("admin/", admin.site.urls),
+    # No Django admin in the refactor — it is disabled.
     path("accounts/", include("accounts.urls", namespace="accounts")),
     path("dashboard/", include("accounts.dashboard_urls")),
-    path("", include("devices.urls", namespace="devices")),
     path("host/", include("devices.admin_urls", namespace="host")),
     path("", include("classes.urls")),
     path("", include("broadcast.urls", namespace="broadcast")),
+    path("", RootRedirectView.as_view(), name="root"),
 ]

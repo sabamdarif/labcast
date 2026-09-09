@@ -11,26 +11,27 @@ from devices.models import (
     Device,
     DeviceStatus,
     DeviceToken,
-    RegisteredIP,
 )
 from security.events import log_event
 
 
 def _next_local_midnight() -> datetime:
-    """Next 00:00 server-local — the daily auto-unblock moment for registered IPs (§4)."""
+    """Next 00:00 server-local — the daily auto-unblock moment for known-lab devices."""
     return timezone.make_aware(datetime.combine(timezone.localdate() + timedelta(days=1), time.min))
 
 
 class BlockRecord(models.Model):
     """
-    A temporary block on a device (§4). Expiry is tiered: a spam block on a registered
-    lab IP lifts at the next server-local midnight; any other block stays until a
-    teacher lifts it. There is no status column — a block is active while
-    `expires_at` is NULL or in the future, and lifting stamps `expires_at`.
+    A temporary block on a device. Expiry is tiered: an anti-spam block on a
+    teacher-enrolled lab device lifts at the next server-local midnight; any other
+    block stays until a teacher lifts it. A block is active while `expires_at` is
+    NULL or in the future.
     """
 
     device = models.ForeignKey(Device, on_delete=models.CASCADE, related_name="blocks")
-    ip_address = models.GenericIPAddressField(protocol="both")
+    ip_address = models.GenericIPAddressField(
+        protocol="both", null=True, blank=True, help_text="Address at time of block (audit)."
+    )
     reason = models.CharField(max_length=200, blank=True, default="")
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -40,9 +41,7 @@ class BlockRecord(models.Model):
         related_name="issued_blocks",
     )
     created_at = models.DateTimeField(auto_now_add=True)
-    # NULL = indefinite (manual block, or spam on an unregistered IP). Lifting sets
-    # this to the moment of lifting; an expired block is indistinguishable from a
-    # lifted one, which is the point — both are inactive.
+    # NULL = indefinite (manual block, or anti-spam on an unknown device).
     expires_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
@@ -50,20 +49,14 @@ class BlockRecord(models.Model):
 
     def __str__(self) -> str:
         expiry = self.expires_at if self.expires_at else "indefinite"
-        return f"Block {self.ip_address} [{expiry}]"
+        return f"Block {self.device_id} [{expiry}]"
 
     @classmethod
-    def block(
-        cls,
-        device: Device,
-        ip_address: str,
-        reason: str,
-        created_by=None,
-        tiered: bool = True,
-    ) -> "BlockRecord":
+    def block(cls, device, ip_address, reason, created_by=None, tiered=True):
         """
-        Block a device: status BLOCKED, PAT revoked, live requests marked BLOCKED,
-        expiry tiered by registration when this is a spam-detected block.
+        Block a device: status BLOCKED, PAT revoked, live requests marked BLOCKED.
+        `tiered` marks this as an anti-spam block; known-lab devices auto-unblock
+        at midnight, unknown ones persist until a teacher lifts them.
         """
         device.status = DeviceStatus.BLOCKED
         device.save(update_fields=["status"])
@@ -72,8 +65,7 @@ class BlockRecord(models.Model):
             device=device,
             status__in=[AccessRequestStatus.PENDING, AccessRequestStatus.APPROVED],
         ).update(status=AccessRequestStatus.BLOCKED)
-        registered = RegisteredIP.objects.filter(ip_address=ip_address).exists()
-        expires_at = _next_local_midnight() if (tiered and registered) else None
+        expires_at = _next_local_midnight() if (tiered and device.is_known_lab) else None
         record = cls.objects.create(
             device=device,
             ip_address=ip_address,
@@ -85,11 +77,9 @@ class BlockRecord(models.Model):
         return record
 
     @classmethod
-    def active_for(cls, device: Device) -> "BlockRecord | None":
-        """
-        The device's current block, or None. Expiry is lazy: the first read after
-        `expires_at` passes lifts the block — no scheduled job (master_plan.md §4).
-        """
+    def active_for(cls, device):
+        """The device's current block, or None. Expiry is lazy — the first read
+        after `expires_at` passes lifts the block (no scheduled job)."""
         record = cls.objects.filter(device=device).first()
         if record is None:
             return None
@@ -99,21 +89,19 @@ class BlockRecord(models.Model):
         return record
 
     @classmethod
-    def lift_for(cls, device: Device, detail: str = "") -> None:
-        """
-        Lift whatever is blocking `device` — a record, or a bare BLOCKED status
-        (admin edit before Phase 6, or manual DB surgery).
-        """
+    def lift_for(cls, device, detail=""):
+        """Lift whatever is blocking `device`."""
         record = cls.objects.filter(device=device).first()
         if record is not None:
             record.lift(detail=detail)
         else:
-            device.status = DeviceStatus.PENDING
-            device.save(update_fields=["status"])
+            if device.status == DeviceStatus.BLOCKED:
+                device.status = DeviceStatus.PENDING
+                device.save(update_fields=["status"])
             log_event("device_unblocked", device.last_seen_ip, device, detail)
 
-    def lift(self, detail: str = "") -> None:
-        """Lift the block and put the device back to PENDING — it must re-enroll."""
+    def lift(self, detail=""):
+        """Lift the block and put the device back to PENDING — it must re-join/ask."""
         self.expires_at = timezone.now()
         self.save(update_fields=["expires_at"])
         if self.device.status == DeviceStatus.BLOCKED:
@@ -123,10 +111,7 @@ class BlockRecord(models.Model):
 
 
 class SecurityEvent(models.Model):
-    """
-    Audit trail for authorization-relevant events (§4, §9). Written at the moment
-    the event happens; read by the teacher dashboard and the Django admin.
-    """
+    """Audit trail for authorization-relevant events."""
 
     event_type = models.CharField(max_length=50, db_index=True)
     device = models.ForeignKey(

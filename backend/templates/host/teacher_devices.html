@@ -5,9 +5,7 @@
   <a href="{% url 'host:home' %}" class="back-link">← Host Panel</a>
   <div class="card mb-2" style="max-width:520px">
     <div class="card-body">
-      <div class="section-heading">
-        <h2>Register a Teacher Device</h2>
-      </div>
+      <div class="section-heading"><h2>Register a Teacher Device</h2></div>
       <form method="post" action="{% url 'host:register-teacher-device' %}">
         {% csrf_token %}
         <div class="form-group">
@@ -20,11 +18,7 @@
         </div>
         <div class="form-group">
           <label for="password">Password</label>
-          <input type="password"
-                 id="password"
-                 name="password"
-                 autocomplete="new-password"
-                 required>
+          <input type="password" id="password" name="password" autocomplete="new-password" required>
           <span class="help-text">The teacher signs in with this username and password.</span>
         </div>
         <div class="form-group">
@@ -35,22 +29,12 @@
       </form>
     </div>
   </div>
-  <div class="section-heading">
-    <h2>Registered Teacher Devices</h2>
-  </div>
+  <div class="section-heading"><h2>Registered Teacher Devices</h2></div>
   {% if devices %}
     <div class="card">
       <div class="table-wrap">
         <table>
-          <thead>
-            <tr>
-              <th>IP</th>
-              <th>Label</th>
-              <th>Username</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
+          <thead><tr><th>IP</th><th>Label</th><th>Username</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>
             {% for device in devices %}
               <tr>
@@ -59,8 +43,7 @@
                 <td>{{ device.user.username|default:"—" }}</td>
                 <td><span class="badge badge-{{ device.status|lower }}">{{ device.get_status_display }}</span></td>
                 <td>
-                  <form method="post"
-                        action="{% url 'host:remove-teacher-device' device.pk %}">
+                  <form method="post" action="{% url 'host:remove-teacher-device' device.pk %}">
                     {% csrf_token %}<button type="submit" class="btn btn-sm btn-danger">Remove</button>
                   </form>
                 </td>

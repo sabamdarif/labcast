@@ -7,7 +7,6 @@ services:
       - "443:443"
       # Admin plane — host loopback only. This binding IS the access control for
       # /admin (master_plan.md §9). Never widen it to 0.0.0.0.
-      - "127.0.0.1:8443:8443"
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./certs:/certs:ro
@@ -19,6 +18,7 @@ services:
       - labcast
     depends_on:
       - django
+      - livekit
     restart: unless-stopped
 
   django:
@@ -67,6 +67,7 @@ services:
     # of truth via .env. Format: "key: secret" (with a space after the colon).
     environment:
       - "LIVEKIT_KEYS=${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+      - "LIVEKIT_NODE_IP=${LIVEKIT_NODE_IP:-}"
     restart: unless-stopped
     # LiveKit's image has no curl or python; use wget instead.
     healthcheck:

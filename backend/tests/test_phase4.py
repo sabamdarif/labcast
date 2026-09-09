@@ -3,6 +3,7 @@ import pytest
 from django.test import RequestFactory
 
 from accounts.models import User
+from classes.models import LabClass
 from devices.middleware import DeviceDetectionMiddleware, get_client_ip
 from devices.models import (
     AccessRequest,
@@ -10,7 +11,6 @@ from devices.models import (
     Device,
     DeviceRole,
     DeviceStatus,
-    RegisteredIP,
 )
 
 # ---------------------------------------------------------------------------
@@ -76,25 +76,37 @@ def test_middleware_device_none_for_unknown_ip():
 
 
 # ---------------------------------------------------------------------------
-# AccessRequest model
+# AccessRequest model (tied to a class)
 # ---------------------------------------------------------------------------
+
+
+def _teacher(name: str = "p4_teacher") -> User:
+    return User.objects.create_user(name, password="pass", is_teacher=True)
+
+
+def _cls(teacher: User) -> LabClass:
+    return LabClass.objects.create(name="Phase 4 Class", teacher=teacher)
 
 
 @pytest.mark.django_db
 def test_access_request_str():
+    teacher = _teacher()
+    cls = _cls(teacher)
     device = Device.objects.create(last_seen_ip="10.0.1.1")
-    ar = AccessRequest.objects.create(device=device, ip_address="10.0.1.1")
-    assert "10.0.1.1" in str(ar)
-    assert "PENDING" in str(ar)
+    ar = AccessRequest.objects.create(device=device, lab_class=cls, ip_address="10.0.1.1")
+    assert str(ar) == f"Request {device.pk} -> {cls.pk} [PENDING]"
     ar.delete()
     device.delete()
+    cls.delete()
+    teacher.delete()
 
 
 @pytest.mark.django_db
 def test_access_request_approve():
-    teacher = User.objects.create_user("t_approve", password="x", is_teacher=True)
+    teacher = _teacher()
+    cls = _cls(teacher)
     device = Device.objects.create(last_seen_ip="10.0.1.2")
-    ar = AccessRequest.objects.create(device=device, ip_address="10.0.1.2")
+    ar = AccessRequest.objects.create(device=device, lab_class=cls, ip_address="10.0.1.2")
     ar.approve(teacher)
     ar.refresh_from_db()
     device.refresh_from_db()
@@ -104,37 +116,30 @@ def test_access_request_approve():
     assert device.status == DeviceStatus.APPROVED
     ar.delete()
     device.delete()
+    cls.delete()
     teacher.delete()
 
 
 @pytest.mark.django_db
-def test_access_request_reject():
-    teacher = User.objects.create_user("t_reject", password="x", is_teacher=True)
-    device = Device.objects.create(last_seen_ip="10.0.1.3")
-    ar = AccessRequest.objects.create(device=device, ip_address="10.0.1.3")
+def test_access_request_reject_returns_device_to_pending():
+    teacher = _teacher()
+    cls = _cls(teacher)
+    device = Device.objects.create(
+        last_seen_ip="10.0.1.3", role=DeviceRole.STUDENT, status=DeviceStatus.PENDING
+    )
+    device.name = "Alice"
+    device.save(update_fields=["name"])
+    ar = AccessRequest.objects.create(device=device, lab_class=cls, ip_address="10.0.1.3")
     ar.reject(teacher)
     ar.refresh_from_db()
     device.refresh_from_db()
     assert ar.status == AccessRequestStatus.REJECTED
-    assert device.status == DeviceStatus.REJECTED
+    assert device.status == DeviceStatus.PENDING  # may ask again
+    assert device.name == ""  # identity cleared
     ar.delete()
     device.delete()
+    cls.delete()
     teacher.delete()
-
-
-# ---------------------------------------------------------------------------
-# RegisteredIP model
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.django_db(transaction=True)
-def test_registered_ip_str_and_unique():
-    from django.db import IntegrityError
-
-    ip = RegisteredIP.objects.create(ip_address="192.168.1.50", label="Lab 1 Seat 1")
-    assert str(ip) == "192.168.1.50"
-    with pytest.raises(IntegrityError):
-        RegisteredIP.objects.create(ip_address="192.168.1.50")
 
 
 # ---------------------------------------------------------------------------
@@ -157,108 +162,14 @@ def test_device_role_can_be_teacher():
 
 
 # ---------------------------------------------------------------------------
-# EnrollView
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.django_db
-def test_enroll_get(client):
-    response = client.get("/enroll/")
-    assert response.status_code == 200
-
-
-@pytest.mark.django_db
-def test_enroll_post_creates_device_and_request(client):
-    response = client.post("/enroll/", REMOTE_ADDR="10.0.3.1")
-    assert response.status_code == 302
-    assert Device.objects.filter(last_seen_ip="10.0.3.1").exists()
-    device = Device.objects.get(last_seen_ip="10.0.3.1")
-    assert AccessRequest.objects.filter(device=device, status=AccessRequestStatus.PENDING).exists()
-
-
-@pytest.mark.django_db
-def test_enroll_post_no_duplicate_pending(client):
-    device = Device.objects.create(last_seen_ip="10.0.3.2")
-    AccessRequest.objects.create(device=device, ip_address="10.0.3.2")
-    client.post("/enroll/", REMOTE_ADDR="10.0.3.2")
-    pending = AccessRequest.objects.filter(device=device, status=AccessRequestStatus.PENDING)
-    assert pending.count() == 1
-
-
-# ---------------------------------------------------------------------------
-# EnrollStatusView
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.django_db
-def test_enroll_status_shows_pending(client):
-    device = Device.objects.create(last_seen_ip="10.0.4.1")
-    AccessRequest.objects.create(device=device, ip_address="10.0.4.1")
-    response = client.get("/enroll/status/", REMOTE_ADDR="10.0.4.1")
-    assert response.status_code == 200
-    assert b"PENDING" in response.content or b"Pending" in response.content
-
-
-# ---------------------------------------------------------------------------
-# PendingRequestsView
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.django_db
-def test_pending_requests_requires_teacher(client):
-    response = client.get("/dashboard/requests/")
-    assert response.status_code == 302
-
-
-@pytest.mark.django_db
-def test_pending_requests_accessible_to_teacher(client):
-    teacher = User.objects.create_user("req_teacher", password="pass", is_teacher=True)
-    client.login(username="req_teacher", password="pass")
-    response = client.get("/dashboard/requests/")
-    assert response.status_code == 200
-    teacher.delete()
-
-
-# ---------------------------------------------------------------------------
-# ApproveRequestView / RejectRequestView
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.django_db
-def test_approve_request_view(client):
-    teacher = User.objects.create_user("app_teacher", password="pass", is_teacher=True)
-    device = Device.objects.create(last_seen_ip="10.0.5.1")
-    ar = AccessRequest.objects.create(device=device, ip_address="10.0.5.1")
-    client.login(username="app_teacher", password="pass")
-    response = client.post(f"/dashboard/requests/{ar.pk}/approve/")
-    assert response.status_code == 302
-    ar.refresh_from_db()
-    assert ar.status == AccessRequestStatus.APPROVED
-    teacher.delete()
-
-
-@pytest.mark.django_db
-def test_reject_request_view(client):
-    teacher = User.objects.create_user("rej_teacher", password="pass", is_teacher=True)
-    device = Device.objects.create(last_seen_ip="10.0.5.2")
-    ar = AccessRequest.objects.create(device=device, ip_address="10.0.5.2")
-    client.login(username="rej_teacher", password="pass")
-    response = client.post(f"/dashboard/requests/{ar.pk}/reject/")
-    assert response.status_code == 302
-    ar.refresh_from_db()
-    assert ar.status == AccessRequestStatus.REJECTED
-    teacher.delete()
-
-
-# ---------------------------------------------------------------------------
-# Host panel views
+# Host panel views (teacher devices)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_host_panel_requires_superuser(client):
-    teacher = User.objects.create_user("panel_teacher", password="pass", is_teacher=True)
-    client.login(username="panel_teacher", password="pass")
+    teacher = _teacher()
+    client.login(username="p4_teacher", password="pass")
     response = client.get("/host/")
     assert response.status_code == 403
     teacher.delete()
@@ -290,10 +201,7 @@ def test_register_teacher_device(client):
     d = Device.objects.get(last_seen_ip="10.0.6.1")
     assert d.role == DeviceRole.TEACHER
     assert d.status == DeviceStatus.APPROVED
-    # Teacher account must be created and linked.
     assert d.user is not None
     assert d.user.username == "t_teacher"
     assert d.user.is_teacher is True
     su.delete()
-
-

@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Broadcast — LabCast{% endblock %}
 {% block content %}
-<h1>{{ lab_class.name }}</h1>
+<h1>{{ lab_class.name }} <span class="mono text-sm text-muted">#{{ lab_class.code }}</span></h1>
 
 <div class="card mb-2">
   <div class="card-body">
@@ -23,7 +23,19 @@
     </div>
   </div>
 </div>
+
+<div class="card mb-2">
+  <div class="card-body">
+    <p class="text-sm text-muted">Share this link with students:</p>
+    <input type="text" readonly value="{{ join_url }}" class="join-url" onclick="this.select()">
+  </div>
+</div>
+
 <video id="preview" muted playsinline style="display:none;max-width:800px;width:100%;border-radius:var(--radius-lg);border:1px solid var(--border)"></video>
+
+<div class="mb-2">
+  <button class="btn btn-outline" onclick="openManage()">Manage class</button>
+</div>
 
 <div id="manage-modal" class="modal-overlay" style="display:none">
   <div class="modal modal-lg">
@@ -52,12 +64,12 @@
 
       <div id="tab-requests" class="tab-panel">
         <div class="flex flex-wrap gap-1 mb-1">
-          <span class="text-sm text-muted">Pending enrollment requests</span>
+          <span class="text-sm text-muted">Pending 'Ask To Join' requests</span>
           <button class="btn btn-sm btn-ghost" onclick="fetchRequests()">&#x21bb; Fetch latest</button>
         </div>
         <div class="card">
           <div class="table-wrap" id="requests-table">
-            <table><thead><tr><th>IP</th><th>DEVICE</th><th></th></tr></thead><tbody id="requests-body"></tbody></table>
+            <table><thead><tr><th>IP</th><th>NAME</th><th>ROLL</th><th></th></tr></thead><tbody id="requests-body"></tbody></table>
           </div>
         </div>
       </div>
@@ -75,7 +87,7 @@
       </div>
 
       <div class="mt-2">
-        <form method="post" action="{% url 'classes:stop' lab_class.room_id %}" class="inline-form" onsubmit="return confirm('End this class?')">
+        <form method="post" action="{% url 'classes:stop' lab_class.code %}" class="inline-form" onsubmit="return confirm('End this class?')">
           {% csrf_token %}<button type="submit" class="btn btn-danger">Stop class</button>
         </form>
       </div>
@@ -88,9 +100,8 @@
 <script>
 const LIVEKIT_URL = "{{ livekit_url }}";
 const LIVEKIT_TOKEN = "{{ livekit_token }}";
-const ROOM_ID = "{{ lab_class.room_id }}";
+const ROOM_ID = "{{ lab_class.code }}";
 const CSRF = "{{ csrf_token }}";
-let _notifInterval = null;
 </script>
 <script src="{% static 'js/teacher.js' %}"></script>
 {% endblock %}

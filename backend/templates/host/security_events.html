@@ -2,20 +2,12 @@
 {% block title %}Security Events — LabCast{% endblock %}
 {% block content %}
   <h1>Security Events</h1>
-  <a href="{% url 'dashboard' %}" class="back-link">← Back to Dashboard</a>
+  <a href="{% url 'host:home' %}" class="back-link">← Host Panel</a>
   {% if events %}
     <div class="card">
       <div class="table-wrap">
         <table>
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Type</th>
-              <th>Device</th>
-              <th>IP</th>
-              <th>Detail</th>
-            </tr>
-          </thead>
+          <thead><tr><th>Time</th><th>Type</th><th>Device</th><th>IP</th><th>Detail</th></tr></thead>
           <tbody>
             {% for event in events %}
               <tr>

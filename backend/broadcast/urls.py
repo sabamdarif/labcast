@@ -6,5 +6,5 @@ from .views import TeacherBroadcastView
 app_name = "broadcast"
 
 urlpatterns = [
-    path("broadcast/<uuid:room_id>/teach/", TeacherBroadcastView.as_view(), name="teach"),
+    path("broadcast/<code>/teach/", TeacherBroadcastView.as_view(), name="teach"),
 ]

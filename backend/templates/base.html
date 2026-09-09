@@ -13,15 +13,9 @@
       <a href="{% url 'dashboard' %}" class="logo">LabCast</a>
       {% if user.is_authenticated %}
         <nav>
-          {% if user.is_teacher %}
-          <div class="notif-bell" id="notif-bell" onclick="toggleNotifPanel()">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-            </svg>
-            <span class="notif-badge" id="notif-badge" style="display:none">0</span>
-          </div>
-          <button class="btn btn-sm btn-danger-outlined" onclick="openManage()">Manage</button>
+          <a href="{% url 'dashboard' %}">Dashboard</a>
+          {% if user.is_superuser %}
+            <a href="{% url 'host:home' %}">Host</a>
           {% endif %}
           <div class="user-info">
             <div class="user-avatar">{{ user.username|slice:":1"|upper }}</div>
@@ -31,20 +25,6 @@
         </nav>
       {% endif %}
     </header>
-    <div id="notif-panel" class="modal-overlay" style="display:none">
-      <div class="modal modal-sm" style="position:fixed;top:60px;right:20px;left:auto;bottom:auto;max-height:400px;overflow-y:auto">
-        <div class="modal-header">
-          <h4>Access requests</h4>
-          <button class="modal-close" onclick="closeNotifPanel()">&times;</button>
-        </div>
-        <div class="modal-body">
-          <div class="table-wrap">
-            <table><thead><tr><th>IP</th><th></th></tr></thead><tbody id="notif-body"></tbody></table>
-          </div>
-          <button class="btn btn-sm btn-ghost mt-1" onclick="fetchNotifications()">&#x21bb; Fetch latest</button>
-        </div>
-      </div>
-    </div>
     <main class="container">
       {% block content %}{% endblock %}
     </main>
