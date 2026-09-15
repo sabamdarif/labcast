@@ -5,6 +5,7 @@ from django.views.generic import View
 
 from accounts.views import TeacherDeviceRequiredMixin
 from broadcast.token import browser_livekit_url, teacher_token
+from broadcast.turn import get_cloudflare_turn_credentials
 from classes.models import ClassStatus, LabClass
 
 
@@ -32,6 +33,7 @@ class TeacherBroadcastView(TeacherDeviceRequiredMixin, View):
                 "lab_class": lab_class,
                 "livekit_token": token,
                 "livekit_url": browser_livekit_url(request),
+                "turn_ice_servers": get_cloudflare_turn_credentials(),
                 "join_url": join_url,
             },
         )

@@ -7,6 +7,13 @@
 
 # LAN-facing HTTP listener. Everything, including the LiveKit signaling
 # WebSocket, rides this one host. Django /admin is removed in the refactor.
+#
+# No trusted_proxies here on purpose. Caddy only honours incoming X-Forwarded-*
+# when the immediate peer is in that list, and the LAN is full of clients we do
+# not control — a student must not be able to claim their scheme or host. Caddy
+# derives X-Forwarded-Proto from the real connection instead, so :443 forwards
+# https and :80 forwards http (which Django's SECURE_SSL_REDIRECT answers with a
+# redirect to :443).
 :80 {
     handle /livekit* {
         reverse_proxy livekit:7880
@@ -24,5 +31,36 @@
     }
     handle {
         reverse_proxy django:8000
+    }
+}
+
+# Tunnel listener — the one place proxy headers are believed. Published to the
+# host's loopback only (docker-compose.yml), so that port binding is the access
+# control and nothing on the LAN can reach it. cloudflared terminates TLS at
+# Cloudflare's edge and sends X-Forwarded-Proto: https; that header is trusted
+# because the peer is the Docker bridge gateway on this private network.
+#
+# Kept as a separate listener rather than adding these IPs to :80/:443: widening
+# the LAN-facing trust list would let any lab machine spoof X-Forwarded-Proto
+# and X-Forwarded-For.
+#
+# trusted_proxies is a reverse_proxy subdirective, not a site-level one, so it
+# has to be repeated per proxy block — and it takes a plain list, not the
+# `static` prefix (that spelling belongs to the global servers > trusted_proxies
+# option only; here it makes Caddy try to parse "static" as an IP and abort).
+#
+# The list names the bridge gateway exactly (the fixed subnet in
+# docker-compose.yml) rather than private_ranges, which would trust anything on
+# the Docker network.
+:8080 {
+    handle /livekit* {
+        reverse_proxy livekit:7880 {
+            trusted_proxies 172.28.0.1 127.0.0.1 ::1
+        }
+    }
+    handle {
+        reverse_proxy django:8000 {
+            trusted_proxies 172.28.0.1 127.0.0.1 ::1
+        }
     }
 }

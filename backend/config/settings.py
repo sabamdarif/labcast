@@ -6,6 +6,7 @@ LabCast Django Configuration
 
 import os
 from pathlib import Path
+from urllib.parse import urlparse
 
 # /app inside Docker (WORKDIR); backend/ locally
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -118,6 +119,26 @@ PAT_COOKIE_SECURE = not DEBUG
 # than ENROLL_RATE_LIMIT inside the window is blocked instead.
 ENROLL_RATE_LIMIT = 3
 ENROLL_RATE_WINDOW_MINUTES = 10
+
+# Cloudflare TURN — optional cross-network relay (master_plan.md §2). When unset,
+# broadcast/turn.py returns [] and browsers fall back to default STUN, so plain
+# LAN usage is unaffected.
+CLOUDFLARE_TURN_KEY_ID = os.environ.get("CLOUDFLARE_TURN_KEY_ID", "")
+CLOUDFLARE_TURN_API_TOKEN = os.environ.get("CLOUDFLARE_TURN_API_TOKEN", "")
+
+# Comma-separated origins allowed to send unsafe requests when the app is reached
+# through a tunnel hostname (e.g. https://abc123.trycloudflare.com).
+CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o]
+
+# A tunnel hostname has to clear two gates: CSRF_TRUSTED_ORIGINS for unsafe
+# requests and ALLOWED_HOSTS for every request. Deriving the hostnames from the
+# origins keeps it to one variable for the operator — add the tunnel URL to
+# CSRF_TRUSTED_ORIGINS and it is accepted here too. Without this, opening the
+# tunnel link answers 400 DisallowedHost before any view runs.
+for _origin in CSRF_TRUSTED_ORIGINS:
+    _host = urlparse(_origin).hostname
+    if _host and _host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_host)
 
 # Security headers (hardened in production)
 if not DEBUG:

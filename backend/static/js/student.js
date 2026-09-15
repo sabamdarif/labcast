@@ -3,7 +3,7 @@
 // Polls class status, auto-refreshes on state change, traps back navigation.
 // LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID, STATUS_URL injected by Django template.
 
-/* global LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID, STATUS_URL, LivekitClient */
+/* global LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID, STATUS_URL, TURN_ICE_SERVERS, LivekitClient */
 
 const { Room, RoomEvent, Track } = LivekitClient;
 
@@ -43,7 +43,14 @@ async function connectViewer() {
 
   if (statusEl) statusEl.textContent = "Connecting…";
 
-  const room = new Room();
+  // Cloudflare TURN servers (if configured) let off-LAN viewers relay media.
+  // Only pass rtcConfig when there is actually something to add: handing the SDK
+  // an explicit iceServers list replaces its built-in defaults rather than
+  // extending them, which would strip STUN from a LAN-only deployment.
+  const turnServers = TURN_ICE_SERVERS || [];
+  const room = new Room(
+    turnServers.length ? { rtcConfig: { iceServers: turnServers } } : {}
+  );
 
   room.on(RoomEvent.TrackSubscribed, (track, _pub, _participant) => {
     if (track.kind !== Track.Kind.Video) return;

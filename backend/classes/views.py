@@ -13,6 +13,7 @@ from django.views.generic import DetailView, View
 from accounts.views import TeacherRequiredMixin
 from attendance.models import Attendance
 from broadcast.token import browser_livekit_url, remote_participant, student_token
+from broadcast.turn import get_cloudflare_turn_credentials
 from classes.forms import IdentityForm
 from classes.models import ClassStatus, LabClass
 from devices.models import (
@@ -415,6 +416,7 @@ class ClassJoinView(View):
                 display_name,
             )
             context["livekit_url"] = browser_livekit_url(request)
+            context["turn_ice_servers"] = get_cloudflare_turn_credentials()
         return render(request, self.template, context)
 
     def post(self, request, code):  # type: ignore[override]

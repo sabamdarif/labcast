@@ -97,11 +97,13 @@
 {% endblock %}
 {% block scripts %}
 <script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
+{{ turn_ice_servers|json_script:"turn-ice-servers" }}
 <script>
 const LIVEKIT_URL = "{{ livekit_url }}";
 const LIVEKIT_TOKEN = "{{ livekit_token }}";
 const ROOM_ID = "{{ lab_class.code }}";
 const CSRF = "{{ csrf_token }}";
+const TURN_ICE_SERVERS = JSON.parse(document.getElementById("turn-ice-servers").textContent);
 </script>
 <script src="{% static 'js/teacher.js' %}"></script>
 {% endblock %}

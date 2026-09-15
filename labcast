@@ -37,17 +37,23 @@ Commands:
   urls        Print all accessible URLs
   add-teacher Create or update a teacher account (and optionally register their device)
   add-host    Create or update a host (superuser) account for the admin panel
+  tunnel      Start a Cloudflare quick tunnel and wire CSRF_TRUSTED_ORIGINS
+  tunnel-stop Stop the tunnel started by 'tunnel'
 
 Options:
   DOMAIN=<host>       Override domain (default: labcast.bcrec.com)
   COMPOSE=<cmd>       Override compose command (default: docker compose)
   NO_DOCKER=1         Run Django directly on host, skip Docker
+  TUNNEL_PORT=<n>     Port cloudflared points at (default: 8080)
+  TUNNEL_TOKEN=<tok>  Run a named tunnel via token instead of a quick tunnel
 
 Examples:
   ${SCRIPT_NAME} up
   NO_DOCKER=1 ${SCRIPT_NAME} up
   DOMAIN=myclass.local ${SCRIPT_NAME} up
   COMPOSE=docker-compose ${SCRIPT_NAME} up
+  ${SCRIPT_NAME} tunnel
+  TUNNEL_TOKEN=<tok> ${SCRIPT_NAME} tunnel
   ${SCRIPT_NAME} add-teacher --username alice --password s3cr3t --ip 192.168.1.50 --label "Alice's PC"
   ${SCRIPT_NAME} add-host --username admin --password s3cr3t --email admin@example.com
   ${SCRIPT_NAME} add-teacher --help
@@ -129,6 +135,22 @@ cmd_check() {
             errors=$((errors + 1))
         fi
     done
+
+    # LiveKit advertises rtc.node_ip to clients as the address to send media to.
+    # If it does not match this host's LAN IP, other devices on the LAN get
+    # signaling but no video -- the classic multi-device testing trap.
+    if command -v ip >/dev/null 2>&1 && [ -f livekit/config/livekit.yaml ]; then
+        lan_ip="$(ip route get 1 2>/dev/null | awk '{print $7; exit}')" || true
+        lk_ip="$(grep -E '^[[:space:]]*node_ip:' livekit/config/livekit.yaml 2>/dev/null \
+                 | head -n1 | awk '{print $2}')" || true
+        if [ -n "$lan_ip" ] && [ -n "$lk_ip" ] && [ "$lan_ip" != "$lk_ip" ]; then
+            echo "  ~ LiveKit node_ip (${lk_ip}) != this host's LAN IP (${lan_ip})"
+            echo "    LAN clients will signal fine but get no media. Update node_ip in"
+            echo "    livekit/config/livekit.yaml and LIVEKIT_NODE_IP in .env, then restart."
+        elif [ -n "$lk_ip" ]; then
+            echo "  + LiveKit node_ip matches this host (${lk_ip})"
+        fi
+    fi
 
     echo ""
     if [ "$errors" -gt 0 ]; then
@@ -591,6 +613,213 @@ cmd_add_host() {
 }
 
 
+# ---------------------------------------------------------------------------
+# Cloudflare tunnel — expose the server for cross-device testing
+# ---------------------------------------------------------------------------
+
+TUNNEL_PORT="${TUNNEL_PORT:-8080}"
+TUNNEL_LOG="${TUNNEL_LOG:-/tmp/labcast-tunnel.log}"
+TUNNEL_PID_FILE="${TUNNEL_PID_FILE:-/tmp/labcast-tunnel.pid}"
+
+# Append an origin to CSRF_TRUSTED_ORIGINS in .env, in place and idempotently.
+# Returns 0 if it wrote a change (caller must then restart Django), 2 if the
+# origin was already there (nothing changed, no restart owed), 1 on error.
+_env_set_csrf_origin() {
+    local origin="$1"
+    if [ ! -f .env ]; then
+        echo "! .env not found -- copy .env.example to .env first"
+        return 1
+    fi
+
+    local current
+    current="$(grep -E '^CSRF_TRUSTED_ORIGINS=' .env | head -n1 | cut -d= -f2- || true)"
+    case ",${current}," in
+        *",${origin},"*)
+            echo "+ ${origin} already in CSRF_TRUSTED_ORIGINS"
+            return 2
+            ;;
+    esac
+
+    local updated
+    if [ -n "$current" ]; then
+        updated="${current},${origin}"
+    else
+        updated="${origin}"
+    fi
+
+    if grep -qE '^CSRF_TRUSTED_ORIGINS=' .env; then
+        awk -v val="$updated" '
+            !done && /^CSRF_TRUSTED_ORIGINS=/ { print "CSRF_TRUSTED_ORIGINS=" val; done=1; next }
+            { print }
+        ' .env > .env.tmp && mv .env.tmp .env
+    else
+        printf '\nCSRF_TRUSTED_ORIGINS=%s\n' "$updated" >> .env
+    fi
+
+    echo "+ CSRF_TRUSTED_ORIGINS updated in .env -> ${updated}"
+}
+
+cmd_tunnel_stop() {
+    if [ ! -f "$TUNNEL_PID_FILE" ]; then
+        echo "~ No tunnel PID file (${TUNNEL_PID_FILE}); nothing to stop."
+        return 0
+    fi
+    local pid
+    pid="$(cat "$TUNNEL_PID_FILE" 2>/dev/null || true)"
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+        kill "$pid" 2>/dev/null || true
+        echo "+ Stopped tunnel (pid ${pid})."
+    else
+        echo "~ Tunnel is not running."
+    fi
+    rm -f "$TUNNEL_PID_FILE"
+}
+
+cmd_tunnel() {
+    if ! command -v cloudflared >/dev/null 2>&1; then
+        echo "! cloudflared not found -- install it, then re-run '${SCRIPT_NAME} tunnel':"
+        echo "    Arch:    sudo pacman -S cloudflared"
+        echo "    Debian:  https://pkg.cloudflare.com/  (apt install cloudflared)"
+        echo "    Fedora:  sudo dnf install cloudflared"
+        echo "    macOS:   brew install cloudflared"
+        return 1
+    fi
+
+    if [ -f "$TUNNEL_PID_FILE" ]; then
+        local old_pid
+        old_pid="$(cat "$TUNNEL_PID_FILE" 2>/dev/null || true)"
+        if [ -n "$old_pid" ] && kill -0 "$old_pid" 2>/dev/null; then
+            echo "~ A tunnel is already running (pid ${old_pid})."
+            echo "  Stop it first: ${SCRIPT_NAME} tunnel-stop"
+            return 1
+        fi
+        rm -f "$TUNNEL_PID_FILE"
+    fi
+
+    if [ -z "$NO_DOCKER" ]; then
+        if ! ss -tln 2>/dev/null | grep -q ":${TUNNEL_PORT} "; then
+            echo "~ Nothing is listening on 127.0.0.1:${TUNNEL_PORT} yet."
+            echo "  Start LabCast first ('${SCRIPT_NAME} up') so Caddy's tunnel listener is up."
+            echo "  Continuing anyway -- cloudflared retries until it appears."
+            echo ""
+        fi
+    fi
+
+    : > "$TUNNEL_LOG"
+    if [ -n "${TUNNEL_TOKEN:-}" ]; then
+        echo "Starting named Cloudflare tunnel (token auth) -> http://localhost:${TUNNEL_PORT} ..."
+        cloudflared tunnel --no-autoupdate run --token "$TUNNEL_TOKEN" >"$TUNNEL_LOG" 2>&1 &
+    else
+        echo "Starting Cloudflare quick tunnel -> http://localhost:${TUNNEL_PORT} ..."
+        cloudflared tunnel --no-autoupdate --url "http://localhost:${TUNNEL_PORT}" >"$TUNNEL_LOG" 2>&1 &
+    fi
+    local tunnel_pid=$!
+    echo "$tunnel_pid" > "$TUNNEL_PID_FILE"
+    trap 'kill "$tunnel_pid" 2>/dev/null || true; rm -f "$TUNNEL_PID_FILE"' INT TERM
+
+    local url="" i=0
+    while [ "$i" -lt 30 ]; do
+        url="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$TUNNEL_LOG" 2>/dev/null | head -n1 || true)"
+        [ -n "$url" ] && break
+        kill -0 "$tunnel_pid" 2>/dev/null || break
+        sleep 1
+        i=$((i + 1))
+    done
+
+    if [ -z "$url" ]; then
+        if [ -n "${TUNNEL_TOKEN:-}" ]; then
+            echo "+ Named tunnel running (pid ${tunnel_pid}). Hostname is set in the Cloudflare dashboard."
+            echo "  Add that https:// origin to CSRF_TRUSTED_ORIGINS in .env, then restart Django."
+            _turn_hint
+        else
+            echo "! Could not read a public URL from the log. Last lines:"
+            tail -n 15 "$TUNNEL_LOG" 2>/dev/null || true
+            echo "  Tunnel is still running (pid ${tunnel_pid}); stop with '${SCRIPT_NAME} tunnel-stop'."
+        fi
+        wait "$tunnel_pid" || true
+        rm -f "$TUNNEL_PID_FILE"
+        return 0
+    fi
+
+    echo "+ Public URL: ${url}"
+
+    # Exit 2 means "already trusted" — .env is unchanged, so Django already has
+    # it and must NOT be restarted. Anything else either changed .env or failed
+    # loudly; only the changed case warrants the restart.
+    local origin_changed=0
+    if _env_set_csrf_origin "$url"; then
+        origin_changed=1
+    fi
+    if [ "$origin_changed" -eq 1 ]; then
+        _restart_django_for_origin
+    fi
+    _turn_hint
+
+    cat <<EOF
+
+===============================================================
+  LabCast via Cloudflare Tunnel
+===============================================================
+
+  Teacher login   ${url}/accounts/login/
+  Student join    ${url}/join/
+  Direct class    ${url}/class/<code>/
+
+  Open these on any device, on any network (phone on cellular, laptop
+  on another wifi). LiveKit signaling rides the same host at
+  wss://<host>/livekit.
+
+  The quick-tunnel URL changes on every restart. This command rewrites
+  CSRF_TRUSTED_ORIGINS in .env for each new URL automatically.
+
+  Tunnel log : ${TUNNEL_LOG}
+  Stop       : ${SCRIPT_NAME} tunnel-stop   (or Ctrl+C)
+
+EOF
+
+    wait "$tunnel_pid" || true
+    rm -f "$TUNNEL_PID_FILE"
+}
+
+# Say plainly whether off-LAN *media* will work, rather than implying it.
+# The tunnel carries HTTP/WS only, so video needs either a direct UDP path to
+# LiveKit's node_ip or a TURN relay. Reporting TURN as optional in a banner that
+# is otherwise all about remote devices reads as "this is complete", and a
+# tester on cellular then debugs a black video tile with no clue why.
+_turn_hint() {
+    if [ -f .env ] \
+        && grep -qE '^CLOUDFLARE_TURN_KEY_ID=.+' .env \
+        && grep -qE '^CLOUDFLARE_TURN_API_TOKEN=.+' .env; then
+        echo "+ Cloudflare TURN is configured -- off-LAN media will relay."
+    else
+        cat <<'HINT'
+! Cloudflare TURN is NOT configured (CLOUDFLARE_TURN_KEY_ID /
+  CLOUDFLARE_TURN_API_TOKEN are empty in .env).
+  Signaling will work off-LAN, but VIDEO needs a direct UDP path to
+  LiveKit's node_ip -- a device on cellular or another wifi has none,
+  so it will connect and show a black tile.
+  Create a free TURN key at https://dash.cloudflare.com/?to=/:account/calls,
+  put the ID and token in .env, and restart: ./labcast restart
+HINT
+    fi
+}
+
+# Django reads settings once at process start, so a newly trusted origin needs a
+# restart to take effect -- but that restart drops every live WebSocket. Only
+# spend it when something actually changed, so starting a second tunnel while a
+# class is running leaves that class alone.
+_restart_django_for_origin() {
+    if [ -n "$NO_DOCKER" ]; then
+        echo "~ Restart your local runserver (Ctrl+C, re-run '${SCRIPT_NAME} up') to load the new origin."
+    elif [ -n "$($COMPOSE ps -q django 2>/dev/null)" ]; then
+        echo "Restarting django to load the new origin..."
+        echo "  ~ this drops every active WebSocket -- LAN clients reconnect, remote ones reload."
+        $COMPOSE up -d django >/dev/null 2>&1 || true
+    else
+        echo "~ django container not running; start LabCast with '${SCRIPT_NAME} up' to pick up the origin."
+    fi
+}
+
 
 cmd_down() {
     echo "Stopping LabCast..."
@@ -657,6 +886,8 @@ case "$COMMAND" in
     urls)        cmd_urls ;;
     add-teacher) shift; cmd_add_teacher "$@" ;;
     add-host)    shift; cmd_add_host "$@" ;;
+    tunnel)      cmd_tunnel ;;
+    tunnel-stop) cmd_tunnel_stop ;;
     help|--help|-h) cmd_help ;;
     "")          cmd_help ;;
     *)

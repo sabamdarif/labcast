@@ -2,7 +2,7 @@
 // Teacher screen-share publisher + manage modal.
 // LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID (the class code), CSRF injected by Django.
 
-/* global LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID, CSRF, LivekitClient */
+/* global LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID, CSRF, TURN_ICE_SERVERS, LivekitClient */
 
 const { Room, RoomEvent, createLocalScreenTracks } = LivekitClient;
 
@@ -26,7 +26,14 @@ async function startBroadcast() {
   if (sb) sb.disabled = true;
   setStatus("Connecting…", false);
 
-  _room = new Room();
+  // Cloudflare TURN servers (if configured) let off-LAN viewers relay media.
+  // Only pass rtcConfig when there is actually something to add: handing the SDK
+  // an explicit iceServers list replaces its built-in defaults rather than
+  // extending them, which would strip STUN from a LAN-only deployment.
+  const turnServers = TURN_ICE_SERVERS || [];
+  _room = new Room(
+    turnServers.length ? { rtcConfig: { iceServers: turnServers } } : {}
+  );
 
   const updateCount = () => {
     const ve = viewerEl();

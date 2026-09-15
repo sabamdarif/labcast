@@ -260,6 +260,91 @@ time, leave time, duration.
 | `/admin-panel/` | Admin (localhost only) | Register teacher devices, manage lab IPs |
 | `/admin/` | Admin (localhost only) | Django stock admin (break-glass) |
 
+## Multi-device testing (Cloudflare Tunnel + TURN)
+
+The normal deployment is LAN-only. To test from a device on a different
+network — server on home wifi, phone on cellular — put a Cloudflare quick
+tunnel in front of Caddy and give browsers a TURN relay for the media.
+
+Signaling and control need nothing special: Caddy already proxies `/livekit`
+and the browser derives the WebSocket URL from the request's `Host` header.
+Media is the hard part — LiveKit advertises the LAN `rtc.node_ip` for the UDP
+stream, and a Cloudflare tunnel carries only HTTP/WS/TCP, not arbitrary UDP.
+Off-LAN clients therefore need a TURN relay.
+
+### 1. Create a Cloudflare TURN key (one-time)
+
+1. Create a free Cloudflare account.
+2. Go to <https://dash.cloudflare.com/?to=/:account/calls>.
+3. Create a TURN key.
+4. Put its ID and API token in `.env`:
+
+   ```bash
+   CLOUDFLARE_TURN_KEY_ID=your-key-id
+   CLOUDFLARE_TURN_API_TOKEN=your-api-token
+   ```
+
+5. Restart the server so the new settings load.
+
+If those two variables are empty, the backend returns no extra ICE servers and
+everything behaves exactly as before — LAN-only is unaffected.
+
+### 2. Start the tunnel
+
+```bash
+./labcast tunnel
+```
+
+This starts `cloudflared`, prints a public URL like
+`https://abc123.trycloudflare.com`, writes that origin into
+`CSRF_TRUSTED_ORIGINS` in `.env`, and restarts Django so the setting loads.
+Open the printed teacher/student links on any device, on any network — phone on
+cellular, laptop on another wifi, all joining the one server you launched.
+
+Stop it with `./labcast tunnel-stop` (or `Ctrl+C`). Run it again for a fresh
+URL; the command rewrites `.env` each time, so you never hand-edit it.
+
+For a stable hostname instead of a random quick-tunnel URL, create a named
+tunnel in the Cloudflare dashboard and pass its token:
+
+```bash
+TUNNEL_TOKEN=<your-token> ./labcast tunnel
+```
+
+`cloudflared` is pointed at `http://localhost:8080` — Caddy's tunnel listener,
+published to the host's loopback only. That listener is the one place
+`X-Forwarded-*` headers are believed, so `cloudflared`'s
+`X-Forwarded-Proto: https` reaches Django intact and `SECURE_SSL_REDIRECT`
+doesn't bounce the tunnel back to plain HTTP. The LAN-facing ports (80/443)
+trust no proxy headers at all. Override the port with
+`TUNNEL_PORT=<n> ./labcast tunnel` if you moved it.
+
+`./scripts/tunnel.sh` remains available as the raw, unwrapped wrapper around
+`cloudflared` if you want to manage the `.env` step yourself.
+
+### 3. Allow the tunnel origin (automatic)
+
+`./labcast tunnel` does this for you. If you started `cloudflared` manually,
+add the tunnel URL to `.env` and restart:
+
+```bash
+CSRF_TRUSTED_ORIGINS=https://abc123.trycloudflare.com
+```
+
+There is no wildcard for `*.trycloudflare.com` — add each URL you get.
+
+### 4. Open it on your devices
+
+- Teacher: `https://abc123.trycloudflare.com/accounts/login/`
+- Student: `https://abc123.trycloudflare.com/join/`
+
+### What to check
+
+- DevTools → Network → WS: a `wss://<tunnel-host>/livekit` connection opens.
+- ICE candidates include a `relay` candidate when TURN is in use.
+- With the TURN variables removed, signaling still works but video may fail if
+  NAT blocks the direct UDP path — that confirms TURN is doing its job.
+
 ## Development
 
 ### Run checks before every commit
