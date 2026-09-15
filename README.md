@@ -55,19 +55,25 @@ Edit `.env` with your secrets and server IP. At minimum:
 | `LIVEKIT_URL` | `ws://livekit:7880` (container-to-container, leave as-is) |
 | `CADDY_EMAIL` | Your email for Let's Encrypt (only matters if you enable HTTPS later) |
 
-**LiveKit node IP — set it in TWO places.** LiveKit does **not** expand
-environment variables inside `livekit/config/livekit.yaml`, so
-`node_ip: ${LIVEKIT_NODE_IP}` would be rejected as an invalid IP and the
-container crash-loops. Set the literal IP in both:
+**LiveKit node IP — two places, kept in sync by the script.** LiveKit does
+**not** expand environment variables inside `livekit/config/livekit.yaml`,
+so `node_ip: ${LIVEKIT_NODE_IP}` would be rejected as an invalid IP and the
+container crash-loops — the literal there must also be mirrored in `.env`'s
+`LIVEKIT_NODE_IP`. You don't maintain that by hand: `./labcast check` (which
+`up` runs on every start) detects this machine's address, rewrites both
+files, and recreates the livekit container if it was running. So instead of
+the old "edit two files whenever DHCP moves the lease" ritual:
 
-```yaml
-# livekit/config/livekit.yaml
-rtc:
-  node_ip: 192.168.1.100   # literal — no ${VAR}
+```bash
+./labcast up          # detects and syncs automatically
 ```
 
-and keep `.env`'s `LIVEKIT_NODE_IP` in sync with it. Change both whenever the
-server's address changes.
+Overrides:
+
+- `NODE_IP=<ip> ./labcast up` — force a specific address once.
+- On a **public host**, set `LIVEKIT_NODE_IP=<public-ip>` in `.env`: a
+  public declaration is honoured and never replaced by the machine's
+  private interface address.
 
 ### 2. Download the LiveKit browser client
 

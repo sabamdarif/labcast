@@ -29,7 +29,7 @@ Commands:
   clean       Full cleanup including all cached build layers
   restart     Stop then start (down followed by up)
   logs        Follow live service logs
-  check       Run pre-flight system checks only
+  check       Run pre-flight checks and sync LiveKit node_ip to this host
   cert        Generate self-signed TLS cert (skip if cert already exists)
   trust-cert  Inject self-signed cert into all detected browsers (system/snap/flatpak)
   cert-force  Regenerate cert unconditionally
@@ -44,6 +44,7 @@ Options:
   DOMAIN=<host>       Override domain (default: labcast.bcrec.com)
   COMPOSE=<cmd>       Override compose command (default: docker compose)
   NO_DOCKER=1         Run Django directly on host, skip Docker
+  NODE_IP=<ip>        Force the LiveKit node_ip (default: auto-detect)
   TUNNEL_PORT=<n>     Port cloudflared points at (default: 8080)
   TUNNEL_TOKEN=<tok>  Run a named tunnel via token instead of a quick tunnel
 
@@ -52,6 +53,7 @@ Examples:
   NO_DOCKER=1 ${SCRIPT_NAME} up
   DOMAIN=myclass.local ${SCRIPT_NAME} up
   COMPOSE=docker-compose ${SCRIPT_NAME} up
+  NODE_IP=203.0.113.9 ${SCRIPT_NAME} up   # pin a public server address
   ${SCRIPT_NAME} tunnel
   TUNNEL_TOKEN=<tok> ${SCRIPT_NAME} tunnel
   ${SCRIPT_NAME} add-teacher --username alice --password s3cr3t --ip 192.168.1.50 --label "Alice's PC"
@@ -60,6 +62,128 @@ Examples:
   ${SCRIPT_NAME} add-host --help
 EOF
 }
+
+# ---------------------------------------------------------------------------
+# LiveKit node_ip sync
+# ---------------------------------------------------------------------------
+
+_is_private_ip() {
+    case "$1" in
+        10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+_is_ipv4() {
+    printf '%s' "$1" | awk -F. '
+        NF == 4 { ok = 1; for (i = 1; i <= 4; i++)
+            if ($i !~ /^[0-9]+$/ || $i + 0 > 255) ok = 0 }
+        END { exit !ok }'
+}
+
+_env_livekit_node_ip() {
+    if [ -f .env ]; then
+        grep -E '^LIVEKIT_NODE_IP=' .env 2>/dev/null | head -n1 | cut -d= -f2- | tr -d '[:space:]' || true
+    fi
+}
+
+# Rewrite (or append) LIVEKIT_NODE_IP in .env, in place and idempotently.
+_env_set_node_ip() {
+    local ip="$1"
+    if [ ! -f .env ]; then
+        echo "    ~ .env missing -- copy .env.example to .env; LIVEKIT_NODE_IP belongs there."
+        return 0
+    fi
+    if grep -qE '^LIVEKIT_NODE_IP=' .env; then
+        awk -v val="$ip" '
+            !done && /^LIVEKIT_NODE_IP=/ { print "LIVEKIT_NODE_IP=" val; done=1; next }
+            { print }
+        ' .env > .env.tmp && mv .env.tmp .env
+    else
+        printf '\nLIVEKIT_NODE_IP=%s\n' "$ip" >> .env
+    fi
+    echo "    + LIVEKIT_NODE_IP in .env -> ${ip}"
+}
+
+# LiveKit does not expand env vars in its config file, so the literal node_ip
+# line there must be maintained. Replace only the first match, keeping indent.
+_yaml_set_node_ip() {
+    local ip="$1"
+    awk -v val="$ip" '
+        !done && /^[[:space:]]*node_ip:/ { sub(/node_ip:.*/, "node_ip: " val); print; done=1; next }
+        { print }
+    ' livekit/config/livekit.yaml > livekit/config/livekit.yaml.tmp \
+        && mv livekit/config/livekit.yaml.tmp livekit/config/livekit.yaml
+    echo "    + rtc.node_ip in livekit/config/livekit.yaml -> ${ip}"
+}
+
+# Keep LiveKit's advertised media address pointed at this machine without
+# hand-editing config on every DHCP change. Precedence: an explicit NODE_IP,
+# then a public address already declared in .env (a public-host deployment
+# must never be clobbered by this box's private interface IP), then this
+# host's detected address, then whatever .env/yaml already say.
+_sync_node_ip() {
+    local yaml_ip env_ip detected want
+    if [ ! -f livekit/config/livekit.yaml ]; then
+        return 0  # cmd_check already reports the missing file
+    fi
+
+    yaml_ip="$(grep -E '^[[:space:]]*node_ip:' livekit/config/livekit.yaml | head -n1 | awk '{print $2}')" || true
+    env_ip="$(_env_livekit_node_ip)"
+    detected="$(ip route get 1 2>/dev/null | awk '{print $7; exit}')" || true
+
+    if [ -n "${NODE_IP:-}" ]; then
+        want="$NODE_IP"
+    elif [ -n "$env_ip" ] && ! _is_private_ip "$env_ip"; then
+        if [ -n "$detected" ] && [ "$detected" != "$env_ip" ]; then
+            echo "  ~ Keeping public LIVEKIT_NODE_IP (${env_ip}); this interface is ${detected}."
+            echo "    Force a different address with NODE_IP=<ip>."
+        fi
+        want="$env_ip"
+    elif [ -n "$detected" ]; then
+        want="$detected"
+    elif [ -n "$env_ip" ]; then
+        want="$env_ip"
+    elif [ -n "$yaml_ip" ]; then
+        want="$yaml_ip"
+    else
+        echo "  ~ Cannot determine this host's IP; leaving LiveKit node_ip alone."
+        return 0
+    fi
+
+    if ! _is_ipv4 "$want"; then
+        echo "  ! Not syncing LiveKit node_ip: '${want}' is not an IPv4 address."
+        echo "    LiveKit needs a literal IP; fix NODE_IP / LIVEKIT_NODE_IP."
+        return 1
+    fi
+
+    local changed=0
+    if [ "$want" != "$yaml_ip" ]; then
+        _yaml_set_node_ip "$want" && changed=1
+    fi
+    if [ "$want" != "$env_ip" ]; then
+        _env_set_node_ip "$want" && changed=1
+    fi
+
+    if [ "$changed" -eq 0 ]; then
+        echo "  + LiveKit node_ip already correct (${want})"
+        return 0
+    fi
+    echo "  ~ LiveKit node_ip updated (was yaml=${yaml_ip:-unset}, .env=${env_ip:-unset})"
+
+    # The yaml literal only reaches the server through a restart, and compose
+    # does not notice a bind-mounted file's contents changing -- force it.
+    if [ -n "$NO_DOCKER" ]; then
+        echo "    NO_DOCKER: restart your LiveKit server to load the new node_ip."
+    elif [ -n "$($COMPOSE ps -q livekit 2>/dev/null)" ]; then
+        echo "    Recreating the livekit container to pick it up..."
+        $COMPOSE up -d --force-recreate livekit >/dev/null 2>&1 \
+            || echo "    ! Could not recreate livekit; restart it manually."
+    else
+        echo "    LiveKit is not running yet; it will pick the value up on start."
+    fi
+}
+
 
 # ---------------------------------------------------------------------------
 # Check
@@ -136,20 +260,11 @@ cmd_check() {
         fi
     done
 
-    # LiveKit advertises rtc.node_ip to clients as the address to send media to.
-    # If it does not match this host's LAN IP, other devices on the LAN get
-    # signaling but no video -- the classic multi-device testing trap.
-    if command -v ip >/dev/null 2>&1 && [ -f livekit/config/livekit.yaml ]; then
-        lan_ip="$(ip route get 1 2>/dev/null | awk '{print $7; exit}')" || true
-        lk_ip="$(grep -E '^[[:space:]]*node_ip:' livekit/config/livekit.yaml 2>/dev/null \
-                 | head -n1 | awk '{print $2}')" || true
-        if [ -n "$lan_ip" ] && [ -n "$lk_ip" ] && [ "$lan_ip" != "$lk_ip" ]; then
-            echo "  ~ LiveKit node_ip (${lk_ip}) != this host's LAN IP (${lan_ip})"
-            echo "    LAN clients will signal fine but get no media. Update node_ip in"
-            echo "    livekit/config/livekit.yaml and LIVEKIT_NODE_IP in .env, then restart."
-        elif [ -n "$lk_ip" ]; then
-            echo "  + LiveKit node_ip matches this host (${lk_ip})"
-        fi
+    # LiveKit advertises rtc.node_ip to clients as the address to send media
+    # to. A stale literal there is the classic multi-device trap: devices on
+    # the LAN signal fine but never get video. Fix it instead of warning.
+    if ! _sync_node_ip; then
+        errors=$((errors + 1))
     fi
 
     echo ""
