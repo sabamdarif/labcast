@@ -1,8 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.contrib.auth.views import LoginView
 from django.db.models import Count
 from django.shortcuts import redirect
+from django.urls import reverse
 from django.views.generic import TemplateView
 
 from classes.models import ClassStatus, LabClass
@@ -38,6 +40,38 @@ class RootRedirectView(LoginRequiredMixin, TemplateView):
         if request.user.is_superuser:  # type: ignore[attr-defined]
             return redirect("host:home")
         return redirect("dashboard")
+
+
+class UnifiedLoginView(LoginView):
+    """
+    Unified landing and authentication view.
+    Renders the unified Student / Teacher portal from LabSphere UX.
+    """
+
+    template_name = "accounts/login.html"
+    redirect_authenticated_user = True
+
+    def get_context_data(self, **kwargs):  # type: ignore[override]
+        ctx = super().get_context_data(**kwargs)
+        device = getattr(self.request, "device", None)
+        ctx["device"] = device
+        ctx["student_name"] = device.name if device else ""
+        ctx["student_roll"] = device.roll_number if device else ""
+        ctx["student_machine"] = device.machine_number if device else ""
+
+        # Preserve role tab state on validation error or query param
+        if ctx.get("form") and ctx["form"].errors:
+            ctx["active_role"] = "teacher"
+        elif "role" in self.request.GET:
+            ctx["active_role"] = self.request.GET.get("role", "student")
+        else:
+            ctx["active_role"] = "student"
+        return ctx
+
+    def get_success_url(self) -> str:
+        if self.request.user.is_superuser:  # type: ignore[attr-defined]
+            return reverse("host:home")
+        return reverse("dashboard")
 
 
 class DashboardView(TeacherRequiredMixin, TemplateView):

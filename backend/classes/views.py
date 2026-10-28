@@ -4,6 +4,7 @@ from datetime import timedelta
 from typing import Any
 
 from django.conf import settings
+from django.contrib import messages
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -113,18 +114,106 @@ class ClassCreateView(TeacherRequiredMixin, View):
 
 
 class JoinByCodeView(View):
-    """GET/POST — a student types a 6-digit code and is taken to /class/<code>/."""
+    """
+    Student access point from the unified landing page.
+    Validates class code, captures identity, issues PAT, and enters or requests access.
+    """
 
     template = "classes/join_by_code.html"
 
     def get(self, request):  # type: ignore[override]
-        return render(request, self.template, {"form": None})
+        code = request.GET.get("code", "").strip()
+        url = reverse("accounts:login") + "?role=student"
+        if code:
+            url += f"&code={code}"
+        return redirect(url)
 
     def post(self, request):  # type: ignore[override]
         code = request.POST.get("code", "").strip()
-        if code and LabClass.objects.filter(code=code).exists():
-            return redirect("classes:join", code=code)
-        return render(request, self.template, {"form": None, "error": "Class not found."})
+        if not code:
+            messages.error(request, "Please enter a 6-character class code.")
+            return redirect(reverse("accounts:login") + "?role=student")
+
+        cls = LabClass.objects.filter(code=code).first()
+        if cls is None:
+            msg = f"Class code '{code}' not found. Please verify with your instructor."
+            messages.error(request, msg)
+            return redirect(reverse("accounts:login") + f"?role=student&code={code}")
+
+        if cls.status == ClassStatus.ENDED:
+            messages.error(request, f"Class '{cls.name}' has already ended.")
+            return redirect(reverse("accounts:login") + "?role=student")
+
+        name = request.POST.get("name", "").strip()
+        roll = request.POST.get("roll_number", "").strip()
+        machine = request.POST.get("machine_number", "").strip()
+        os_value = request.POST.get("os", "").strip()
+
+        ip = getattr(request, "client_ip", "") or ""
+        device = getattr(request, "device", None)
+        if device is None:
+            device = Device.objects.create(
+                last_seen_ip=ip,
+                role=DeviceRole.STUDENT,
+                status=DeviceStatus.PENDING,
+            )
+
+        if name or roll or machine or os_value:
+            device.cache_identity(name, roll, machine, os_value)
+
+        # Blocked check
+        block = BlockRecord.active_for(device)
+        if block is not None or device.status == DeviceStatus.BLOCKED:
+            raw = DeviceToken.issue(device, ip)
+            response = redirect("classes:join", code=cls.code)
+            set_pat_cookie(response, raw)
+            return response
+
+        # If authorized/approved lab device and class is ACTIVE, join immediately!
+        if device.status == DeviceStatus.APPROVED and cls.status == ClassStatus.ACTIVE:
+            if not cls.attendance.filter(device=device, left_at__isnull=True).exists():
+                Attendance.objects.create(
+                    device=device,
+                    lab_class=cls,
+                    name=name or device.name or "Student",
+                    roll_number=roll or device.roll_number or "-",
+                    machine_number=machine or device.machine_number or "-",
+                    os=os_value or device.os or "",
+                )
+            raw = DeviceToken.issue(device, ip)
+            response = redirect("classes:join", code=cls.code)
+            set_pat_cookie(response, raw)
+            return response
+
+        # If device is not approved yet, perform rate limiting & raise AccessRequest
+        if device.status != DeviceStatus.APPROVED and cls.status == ClassStatus.ACTIVE:
+            window_start = timezone.now() - timedelta(
+                minutes=settings.ENROLL_RATE_WINDOW_MINUTES
+            )
+            recent = AccessRequest.objects.filter(
+                device=device, created_at__gte=window_start
+            ).count()
+            if recent >= settings.ENROLL_RATE_LIMIT:
+                BlockRecord.block(
+                    device,
+                    ip,
+                    f"{recent} requests within {settings.ENROLL_RATE_WINDOW_MINUTES}m",
+                    tiered=True,
+                )
+                raw = DeviceToken.issue(device, ip)
+                response = redirect("classes:join", code=cls.code)
+                set_pat_cookie(response, raw)
+                return response
+
+            if not cls.access_requests.filter(
+                device=device, status=AccessRequestStatus.PENDING
+            ).exists():
+                AccessRequest.objects.create(device=device, lab_class=cls, ip_address=ip)
+
+        raw = DeviceToken.issue(device, ip)
+        response = redirect("classes:join", code=cls.code)
+        set_pat_cookie(response, raw)
+        return response
 
 
 # ---------------------------------------------------------------------------

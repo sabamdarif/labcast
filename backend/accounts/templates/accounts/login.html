@@ -1,24 +1,219 @@
 {% extends "base.html" %}
-{% block title %}Sign in — LabCast{% endblock %}
-{% block content %}
-  <div class="login-page"
-       style="margin:0;
-              padding:0;
-              min-height:100vh;
-              display:flex;
-              align-items:center;
-              justify-content:center">
-    <div class="login-box">
-      <h1>LabCast</h1>
-      <p class="subtitle">Classroom screen broadcast</p>
-      <form method="post">
-        {% csrf_token %}
-        {{ form.as_p }}
-        {% if form.errors %}
-          <p class="error">Invalid username or password.</p>
-        {% endif %}
-        <button type="submit">Sign in</button>
-      </form>
+{% load static %}
+
+{% block title %}LabCast — Real-Time Classroom Broadcast{% endblock %}
+{% block body_class %}landing-body{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{% static 'css/landing.css' %}">
+{% endblock %}
+
+{% block layout %}
+  <!-- Top Navigation Bar -->
+  <nav class="landing-nav" id="landing-nav">
+    <div class="landing-nav__container">
+      <a href="#" class="landing-nav__logo">
+        <span class="landing-nav__logo-icon">LC</span>
+        <span>LabCast</span>
+      </a>
+      <button class="landing-nav__toggle" aria-label="Toggle navigation" aria-expanded="false">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+      <ul class="landing-nav__links">
+        <li><a href="#" class="landing-nav__link">Home</a></li>
+        <li><a href="#aim" class="landing-nav__link">Why LabCast</a></li>
+        <li>
+          <button type="button" class="theme-toggle" aria-label="Toggle theme">
+            <span class="theme-toggle__icon">🌙</span>
+            <span class="theme-toggle__text">Dark</span>
+          </button>
+        </li>
+        <li><a href="#auth" class="landing-nav__cta">Access Portal</a></li>
+      </ul>
     </div>
-  </div>
+  </nav>
+
+  <!-- Toast Notification Alerts -->
+  {% if messages %}
+    <div class="toast-container" id="toast-container">
+      {% for message in messages %}
+        <div class="toast toast--{{ message.tags|default:'info' }}" role="alert">
+          <span class="toast__icon">
+            {% if message.tags == 'success' %}✓
+            {% elif message.tags == 'error' %}✕
+            {% elif message.tags == 'warning' %}⚠
+            {% else %}ℹ{% endif %}
+          </span>
+          <div class="toast__content">
+            <p class="toast__message">{{ message }}</p>
+          </div>
+          <button class="toast__dismiss" aria-label="Dismiss notification">×</button>
+          <div class="toast__progress">
+            <div class="toast__progress-bar"></div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Hero Section with Unified Student / Teacher Access Panel -->
+  <section class="hero" id="hero">
+    <div class="hero__container">
+      <!-- Left: Auth Panel -->
+      <div class="auth-panel" id="auth" data-active-role="{{ active_role|default:'student' }}">
+        <div class="auth-panel__header">
+          <h1 class="auth-panel__title">Welcome to LabCast</h1>
+          <p class="auth-panel__subtitle">Classroom screen broadcast & lab management</p>
+        </div>
+
+        <!-- Role Slider Toggle: Student / Teacher -->
+        <div class="role-slider" id="role-slider">
+          <div class="role-slider__track">
+            <div class="role-slider__indicator" id="role-indicator"></div>
+            <button class="role-slider__option active" data-role="student" type="button">
+              Student
+            </button>
+            <button class="role-slider__option" data-role="teacher" type="button">
+              Teacher
+            </button>
+          </div>
+        </div>
+
+        <!-- Student Join Form -->
+        <form class="auth-form active" id="student-form" data-role="student" method="POST" action="{% url 'classes:join-by-code' %}">
+          {% csrf_token %}
+          <div class="form-group">
+            <label class="form-label" for="student-code">Class Code</label>
+            <input class="form-input code-input" type="text" id="student-code" name="code"
+                   placeholder="e.g. 123456" maxlength="6" required autocomplete="off"
+                   value="{{ request.GET.code|default:'' }}">
+            <p class="form-hint">Enter the 6-character code from your teacher</p>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="student-name">Full Name</label>
+            <input class="form-input" type="text" id="student-name" name="name"
+                   placeholder="Enter your full name" required autocomplete="name"
+                   value="{{ student_name|default:'' }}">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="student-roll">Roll Number</label>
+            <input class="form-input" type="text" id="student-roll" name="roll_number"
+                   placeholder="e.g. 21BCS045" required autocomplete="off"
+                   value="{{ student_roll|default:'' }}">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="student-machine">Lab Machine / PC Number</label>
+            <input class="form-input" type="text" id="student-machine" name="machine_number"
+                   placeholder="e.g. PC-12" required autocomplete="off"
+                   value="{{ student_machine|default:'' }}">
+            <p class="form-hint">Identifier marked on your lab computer workstation</p>
+          </div>
+          <input type="hidden" name="os" value="">
+          <button type="submit" class="btn btn-primary btn-full btn-lg">Join Class Session</button>
+        </form>
+
+        <!-- Teacher Login Form -->
+        <form class="auth-form" id="teacher-form" data-role="teacher" method="POST" action="{% url 'accounts:login' %}">
+          {% csrf_token %}
+          {% if request.GET.next %}
+            <input type="hidden" name="next" value="{{ request.GET.next }}">
+          {% endif %}
+          <div class="form-group">
+            <label class="form-label" for="teacher-username">Username</label>
+            <input class="form-input" type="text" id="teacher-username" name="username"
+                   placeholder="Enter instructor username" required autocomplete="username">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="teacher-password">Password</label>
+            <input class="form-input" type="password" id="teacher-password" name="password"
+                   placeholder="Enter your password" required autocomplete="current-password">
+          </div>
+          {% if form.errors %}
+            <div class="form-error-banner">
+              Invalid username or password. Please try again.
+            </div>
+          {% endif %}
+          <button type="submit" class="btn btn-primary btn-full btn-lg">Sign In as Teacher</button>
+          <p class="form-hint" style="text-align: center; margin-top: var(--space-4);">
+            Teacher accounts are managed by your lab administrator.
+          </p>
+        </form>
+      </div>
+
+      <!-- Right: Hero Visual -->
+      <div class="hero__visual">
+        <div>
+          <img src="{% static 'images/hero.png' %}" alt="Students collaborating in modern computer laboratory"
+               class="hero__image">
+          <div class="hero__tagline">
+            <h2>Your Lab, Broadcasted</h2>
+            <p>Stream instructor displays directly to student workstations in real time. Zero lag, instant code walkthroughs, and automated lab attendance.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Why LabCast / Features Section -->
+  <section class="aim-section" id="aim">
+    <div class="aim-section__container">
+      <span class="aim-section__badge">Built for Computer Labs</span>
+      <h2>Designed for Interactive Instruction</h2>
+      <p class="aim-section__text">
+        LabCast simplifies college and institutional computer labs by streaming instructor screens directly to student monitors in sub-second WebRTC time. Say goodbye to dim projectors, awkward angles, and complex workstation configurations.
+      </p>
+
+      <div class="aim-section__features">
+        <div class="aim-feature">
+          <div class="aim-feature__icon">📺</div>
+          <h3>Real-Time Screen Broadcast</h3>
+          <p>Ultra-low latency streaming powered by LiveKit WebRTC delivers crisp 60fps screen shares directly to each lab station.</p>
+        </div>
+        <div class="aim-feature">
+          <div class="aim-feature__icon">⚡</div>
+          <h3>One-Step Lab Access</h3>
+          <p>Students join instantly with a 6-digit class code and workstation ID—no complicated accounts or passwords required.</p>
+        </div>
+        <div class="aim-feature">
+          <div class="aim-feature__icon">🛡️</div>
+          <h3>Instructor Control & Roster</h3>
+          <p>Monitor live student connections, log verified lab attendance, and protect the session with one-click kick and block tools.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="footer__container">
+      <div class="footer__brand">
+        <h3>LabCast</h3>
+        <p>A high-performance classroom screen broadcast platform engineered for interactive college computer laboratories.</p>
+      </div>
+      <div class="footer__section">
+        <h4>Navigation</h4>
+        <ul class="footer__links">
+          <li><a href="#" class="footer__link">Home</a></li>
+          <li><a href="#aim" class="footer__link">Why LabCast</a></li>
+          <li><a href="#auth" class="footer__link">Access Portal</a></li>
+        </ul>
+      </div>
+      <div class="footer__section">
+        <h4>Platform</h4>
+        <ul class="footer__links">
+          <li><a href="#auth" class="footer__link" onclick="document.querySelector('[data-role=student]').click()">Student Portal</a></li>
+          <li><a href="#auth" class="footer__link" onclick="document.querySelector('[data-role=teacher]').click()">Teacher Portal</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer__bottom">
+      <p>&copy; 2026 LabCast. All rights reserved.</p>
+    </div>
+  </footer>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'js/landing.js' %}"></script>
 {% endblock %}
