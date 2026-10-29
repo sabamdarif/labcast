@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 from django.http import JsonResponse
+from django.templatetags.static import static
 from django.urls import include, path
+from django.views.generic.base import RedirectView
 
 from accounts.views import RootRedirectView
 
@@ -11,6 +13,7 @@ def health_check(request):
 
 
 urlpatterns = [
+    path("favicon.ico", RedirectView.as_view(url=static("images/favicon.ico"), permanent=True)),
     path("health/", health_check, name="health"),
     # No Django admin in the refactor — it is disabled.
     path("accounts/", include("accounts.urls", namespace="accounts")),

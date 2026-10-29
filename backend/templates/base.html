@@ -10,6 +10,10 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap">
     <link rel="stylesheet" href="{% static 'css/labcast.css' %}">
     <link rel="stylesheet" href="{% static 'css/icons.css' %}">
+    <link rel="icon" type="image/x-icon" href="{% static 'favicon.ico' %}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{% static 'images/favicon-32x32.png' %}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{% static 'images/favicon-16x16.png' %}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{% static 'images/apple-touch-icon.png' %}">
     <script>
       (function() {
         var savedTheme = localStorage.getItem('labcast_theme') || localStorage.getItem('labsphere_theme');
@@ -29,12 +33,7 @@
       <header class="site-header">
         <a href="{% url 'dashboard' %}" class="logo">
           <span class="logo-icon-box">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-              <rect x="2" y="3" width="20" height="14" rx="3" fill="#2563eb" stroke="none"/>
-              <rect x="5" y="6" width="14" height="8" rx="1.5" fill="#ffffff" stroke="none"/>
-              <line x1="8" y1="21" x2="16" y2="21" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
-              <line x1="12" y1="17" x2="12" y2="21" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
-            </svg>
+            <img src="{% static 'images/favicon-32x32.png' %}" width="22" height="22" alt="LabCast">
           </span>
           <span class="logo-text">LabCast</span>
         </a>
@@ -45,16 +44,16 @@
               <a href="{% url 'host:home' %}">Host</a>
             {% endif %}
             <button type="button" class="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
-              <span class="theme-toggle__icon">🌙</span>
+              <span class="theme-toggle__icon"><i class="fa-solid fa-moon"></i></span>
             </button>
             <div class="user-info">
               <div class="user-avatar">{{ user.username|slice:":1"|upper }}</div>
               <span>{{ user.username }}</span>
             </div>
             {% if user.is_superuser %}
-              <a href="{% url 'host:logout' %}" class="logout-link">Log out</a>
+              <a href="{% url 'host:logout' %}" class="logout-link"><i class="fa-solid fa-right-from-bracket"></i>Log out</a>
             {% else %}
-              <a href="{% url 'accounts:logout' %}" class="logout-link">Log out</a>
+              <a href="{% url 'accounts:logout' %}" class="logout-link"><i class="fa-solid fa-right-from-bracket"></i>Log out</a>
             {% endif %}
           </nav>
         {% endif %}
@@ -67,7 +66,7 @@
       // Global theme toggle helper & icon sync
       function syncThemeIcons(theme) {
         document.querySelectorAll('.theme-toggle__icon').forEach(function(icon) {
-          icon.textContent = theme === 'dark' ? '☀️' : '🌙';
+          icon.innerHTML = theme === 'dark' ? '<i class="fa-solid fa-sun"></i>' : '<i class="fa-solid fa-moon"></i>';
         });
       }
 

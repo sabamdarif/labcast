@@ -9,18 +9,75 @@
   font-display: block;
 }
 
+.fa,
+.fas,
 .fa-solid {
-  font-family: "LabCast Icons";
+  font-family: "LabCast Icons" !important;
   font-style: normal;
   font-weight: normal;
   line-height: 1;
-  margin-right: 0.25em;
+  display: inline-block;
+  text-rendering: auto;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-.fa-tv::before {
-  content: "\f26c";
+/* Margin helpers */
+.fa-solid:not(:last-child),
+.fas:not(:last-child),
+.fa:not(:last-child) {
+  margin-right: 0.35em;
 }
-.fa-clipboard-list::before {
-  content: "\ed7b";
+
+.btn-arrow.fa-solid,
+.btn-arrow.fas,
+.btn-arrow.fa,
+.fa-solid.fa-arrow-right:last-child {
+  margin-left: 0.35em;
+  margin-right: 0;
 }
+
+/* Media & Broadcast */
+.fa-tv::before { content: "\f26c"; }
+.fa-video::before, .fa-video-camera::before { content: "\f03d"; }
+.fa-desktop::before { content: "\f108"; }
+.fa-wifi::before { content: "\f1eb"; }
+
+/* Clipboard & Docs */
+.fa-clipboard-list::before { content: "\ed7b"; }
+.fa-copy::before { content: "\f0c5"; }
+
+/* Theme */
+.fa-moon::before { content: "\f186"; }
+.fa-sun::before { content: "\f185"; }
+
+/* Status & Alerts */
+.fa-check::before { content: "\f00c"; }
+.fa-circle-check::before, .fa-check-circle::before { content: "\f058"; }
+.fa-xmark::before, .fa-times::before, .fa-close::before { content: "\f00d"; }
+.fa-circle-xmark::before, .fa-times-circle::before { content: "\f057"; }
+.fa-triangle-exclamation::before, .fa-exclamation-triangle::before, .fa-warning::before { content: "\f071"; }
+.fa-circle-exclamation::before, .fa-exclamation-circle::before { content: "\f06a"; }
+.fa-circle-info::before, .fa-info-circle::before { content: "\f05a"; }
+.fa-info::before { content: "\f129"; }
+
+/* Navigation & Controls */
+.fa-arrow-left::before { content: "\f060"; }
+.fa-arrow-right::before { content: "\f061"; }
+.fa-plus::before { content: "\f067"; }
+.fa-rotate-right::before, .fa-rotate::before, .fa-refresh::before, .fa-arrows-rotate::before { content: "\f021"; }
+
+/* Auth, Roles & Systems */
+.fa-lock::before { content: "\f023"; }
+.fa-server::before { content: "\f233"; }
+.fa-user::before { content: "\f007"; }
+.fa-user-graduate::before, .fa-graduation-cap::before { content: "\f19d"; }
+.fa-right-from-bracket::before, .fa-sign-out::before, .fa-sign-out-alt::before { content: "\f08b"; }
+.fa-shield-halved::before, .fa-shield::before { content: "\f132"; }
+
+/* Extras */
+.fa-circle::before { content: "\f111"; }
+.fa-eye::before { content: "\f06e"; }
+.fa-trash::before, .fa-trash-can::before { content: "\f1f8"; }
+.fa-gear::before, .fa-cog::before { content: "\f013"; }
+.fa-bell::before { content: "\f0f3"; }

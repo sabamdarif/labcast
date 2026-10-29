@@ -42,7 +42,7 @@
           <input type="text" name="machine_number" maxlength="50" required class="form-input" placeholder="e.g. PC-14">
         </div>
         <input type="hidden" name="os" value="">
-        <button type="submit" class="btn btn-primary btn-full mt-2">Ask To Join &rarr;</button>
+        <button type="submit" class="btn btn-primary btn-full mt-2">Ask To Join <i class="fa-solid fa-arrow-right"></i></button>
       </form>
     </div>
   </div>
@@ -59,7 +59,7 @@
       <form method="post" id="join-form" class="mt-2">
         {% csrf_token %}
         {{ form.as_p }}
-        <button type="submit" class="btn btn-primary mt-2">Join class</button>
+        <button type="submit" class="btn btn-primary mt-2">Join class <i class="fa-solid fa-arrow-right"></i></button>
       </form>
     </div>
   </div>
@@ -74,7 +74,7 @@
     <p>Waiting for the teacher to start broadcasting…</p>
   </div>
   <form method="post" action="{% url 'classes:leave' lab_class.code %}">
-    {% csrf_token %}<button type="submit" class="btn btn-outline">Leave class</button>
+    {% csrf_token %}<button type="submit" class="btn btn-outline"><i class="fa-solid fa-right-from-bracket"></i> Leave class</button>
   </form>
 {% endif %}
 {% endblock %}

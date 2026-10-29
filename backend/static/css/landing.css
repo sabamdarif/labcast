@@ -132,6 +132,12 @@ body.unified-portal-body {
   justify-content: center;
   margin: 0 auto 1.25rem;
   border: 1px solid var(--surface-container-high);
+  color: #2563eb;
+  font-size: 1.5rem;
+}
+
+.auth-card__icon-badge.host-icon-badge {
+  color: var(--foreground);
 }
 
 /* ── Header ── */
@@ -485,6 +491,11 @@ body.unified-portal-body {
 [data-theme="dark"] .auth-card__icon-badge {
   background: #20212d;
   border: 1px solid #282a3c;
+  color: #60a5fa;
+}
+
+[data-theme="dark"] .auth-card__icon-badge.host-icon-badge {
+  color: #e5e5e7;
 }
 
 [data-theme="dark"] .auth-card__icon-badge svg {

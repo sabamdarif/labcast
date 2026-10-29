@@ -14,23 +14,17 @@
     <div class="portal-nav__inner">
       <a href="{% url 'host:login' %}" class="portal-brand">
         <span class="portal-brand__icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-            <rect width="24" height="24" rx="6" fill="#1e293b"/>
-            <rect x="4" y="5" width="16" height="5" rx="1" stroke="#ffffff" stroke-width="1.6"/>
-            <rect x="4" y="14" width="16" height="5" rx="1" stroke="#ffffff" stroke-width="1.6"/>
-            <circle cx="7" cy="7.5" r="1" fill="#60a5fa"/>
-            <circle cx="7" cy="16.5" r="1" fill="#60a5fa"/>
-          </svg>
+          <img src="{% static 'images/favicon-32x32.png' %}" width="22" height="22" alt="LabCast">
         </span>
         <span class="portal-brand__text">LabCast <span style="font-weight: 500; font-size: 0.95rem; opacity: 0.85;">Host</span></span>
       </a>
 
       <div class="portal-nav__actions">
         <button type="button" class="theme-toggle portal-theme-btn" aria-label="Toggle theme" title="Toggle theme">
-          <span class="theme-toggle__icon">🌙</span>
+          <span class="theme-toggle__icon"><i class="fa-solid fa-moon"></i></span>
         </button>
         <a href="{% url 'accounts:login' %}" class="portal-nav-link">
-          Classroom Portal &rarr;
+          Classroom Portal <i class="fa-solid fa-arrow-right"></i>
         </a>
       </div>
     </div>
@@ -42,15 +36,15 @@
       {% for message in messages %}
         <div class="toast toast--{{ message.tags|default:'info' }}" role="alert">
           <span class="toast__icon">
-            {% if message.tags == 'success' %}✓
-            {% elif message.tags == 'error' %}✕
-            {% elif message.tags == 'warning' %}⚠
-            {% else %}ℹ{% endif %}
+            {% if message.tags == 'success' %}<i class="fa-solid fa-circle-check"></i>
+            {% elif message.tags == 'error' %}<i class="fa-solid fa-circle-xmark"></i>
+            {% elif message.tags == 'warning' %}<i class="fa-solid fa-triangle-exclamation"></i>
+            {% else %}<i class="fa-solid fa-circle-info"></i>{% endif %}
           </span>
           <div class="toast__content">
             <p class="toast__message">{{ message }}</p>
           </div>
-          <button class="toast__dismiss" aria-label="Dismiss notification">×</button>
+          <button class="toast__dismiss" aria-label="Dismiss notification"><i class="fa-solid fa-xmark"></i></button>
         </div>
       {% endfor %}
     </div>
@@ -63,14 +57,7 @@
         
         <!-- Server / Host Icon Badge -->
         <div class="auth-card__icon-badge host-icon-badge">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
-            <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
-            <line x1="6" y1="6" x2="6.01" y2="6"></line>
-            <line x1="6" y1="18" x2="6.01" y2="18"></line>
-            <line x1="10" y1="6" x2="18" y2="6"></line>
-            <line x1="10" y1="18" x2="18" y2="18"></line>
-          </svg>
+          <i class="fa-solid fa-server" style="font-size: 1.5rem; margin: 0;"></i>
         </div>
 
         <!-- Host Header -->
@@ -87,7 +74,7 @@
 
         {% if is_swapping_role %}
           <div class="form-info-banner">
-            <span>ℹ</span>
+            <span><i class="fa-solid fa-circle-info"></i></span>
             <span>Currently signed in as <strong>{{ request.user.username }}</strong>. Enter host administrator credentials to switch accounts.</span>
           </div>
         {% endif %}
@@ -113,7 +100,7 @@
 
           {% if form.errors %}
             <div class="form-error-banner">
-              <span class="form-error-icon">✕</span>
+              <span class="form-error-icon"><i class="fa-solid fa-circle-exclamation"></i></span>
               <div>
                 {% for error in form.non_field_errors %}
                   <p class="form-error-text">{{ error }}</p>
@@ -133,7 +120,7 @@
 
           <button type="submit" class="btn btn-primary btn-full btn-lg mt-1">
             <span>Sign In to Host Panel</span>
-            <span class="btn-arrow">&rarr;</span>
+            <i class="fa-solid fa-arrow-right btn-arrow"></i>
           </button>
 
           <p class="form-caption">
@@ -142,7 +129,7 @@
 
           <div class="mt-2 text-center" style="padding-top: 0.5rem; border-top: 1px solid var(--surface-container-high);">
             <a href="{% url 'accounts:login' %}" class="back-to-portal-link">
-              &larr; Return to Classroom Portal
+              <i class="fa-solid fa-arrow-left"></i> Return to Classroom Portal
             </a>
           </div>
         </form>
@@ -169,7 +156,7 @@
     <div class="modal modal-sm">
       <div class="modal-header">
         <h3>Host Administrator Help</h3>
-        <button class="modal-close" onclick="closeHelpModal()">&times;</button>
+        <button class="modal-close" onclick="closeHelpModal()"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="modal-body">
         <p><strong>Host Accounts:</strong> The Host panel is reserved for lab administrators to authorize teacher workstations, view network security events, and manage lab infrastructure.</p>

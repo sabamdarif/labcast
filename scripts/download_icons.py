@@ -18,7 +18,39 @@ import zipfile
 from pathlib import Path
 
 # Font Awesome codepoints as assigned in Symbols Nerd Font (see css/icons.css)
-UNICODES = "U+F26C,U+ED7B"  # fa-tv, fa-clipboard-list
+UNICODES = (
+    "U+F26C,"  # fa-tv
+    "U+ED7B,"  # fa-clipboard-list
+    "U+F186,"  # fa-moon
+    "U+F185,"  # fa-sun
+    "U+F00C,"  # fa-check
+    "U+F058,"  # fa-circle-check
+    "U+F00D,"  # fa-xmark
+    "U+F057,"  # fa-circle-xmark
+    "U+F071,"  # fa-triangle-exclamation
+    "U+F05A,"  # fa-circle-info
+    "U+F129,"  # fa-info
+    "U+F06A,"  # fa-circle-exclamation
+    "U+F060,"  # fa-arrow-left
+    "U+F061,"  # fa-arrow-right
+    "U+F067,"  # fa-plus
+    "U+F021,"  # fa-rotate-right
+    "U+F03D,"  # fa-video
+    "U+F233,"  # fa-server
+    "U+F023,"  # fa-lock
+    "U+F19D,"  # fa-user-graduate
+    "U+F007,"  # fa-user
+    "U+F0C5,"  # fa-copy
+    "U+F108,"  # fa-desktop
+    "U+F06E,"  # fa-eye
+    "U+F1F8,"  # fa-trash
+    "U+F08B,"  # fa-right-from-bracket
+    "U+F132,"  # fa-shield-halved
+    "U+F1EB,"  # fa-wifi
+    "U+F111,"  # fa-circle
+    "U+F013,"  # fa-gear
+    "U+F0F3"   # fa-bell
+)
 
 FONT_URL = (
     "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.0/"

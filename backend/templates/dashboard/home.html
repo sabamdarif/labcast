@@ -31,21 +31,21 @@
         <span class="text-sm text-muted">#{{ active_class.code }}</span>
       </div>
       <div class="flex gap-1">
-        <a href="{% url 'classes:detail' active_class.code %}" class="btn btn-sm btn-outline">Manage</a>
-        <a href="{% url 'broadcast:teach' active_class.code %}" class="btn btn-sm btn-primary">Go to broadcast</a>
+        <a href="{% url 'classes:detail' active_class.code %}" class="btn btn-sm btn-outline"><i class="fa-solid fa-gear"></i> Manage</a>
+        <a href="{% url 'broadcast:teach' active_class.code %}" class="btn btn-sm btn-primary"><i class="fa-solid fa-tv"></i> Go to broadcast</a>
       </div>
     </div>
   </div>
 </section>
 {% endif %}
 
-<button id="create-class-btn" class="btn btn-primary btn-lg">+ Create class</button>
+<button id="create-class-btn" class="btn btn-primary btn-lg"><i class="fa-solid fa-plus"></i> Create class</button>
 
 <div id="class-modal" class="modal-overlay" style="display:none">
   <div class="modal">
     <div class="modal-header">
       <h3>New Classroom Session</h3>
-      <button class="modal-close" onclick="closeClassModal()">&times;</button>
+      <button class="modal-close" onclick="closeClassModal()"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="modal-body">
       <div class="card mb-2" style="background: var(--surface-container-low); border: 1.5px solid var(--surface-container-highest); text-align: center; padding: 1.25rem;">
@@ -58,12 +58,12 @@
         <label class="form-label" for="join-url">Numeric Direct URL</label>
         <div class="url-copy-box">
           <input type="text" id="join-url" readonly class="url-copy-input" onclick="this.select()">
-          <button type="button" class="btn btn-outline btn-sm" id="copy-btn" onclick="copyJoinUrl()">Copy Link</button>
+          <button type="button" class="btn btn-outline btn-sm" id="copy-btn" onclick="copyJoinUrl()"><i class="fa-solid fa-copy"></i> Copy Link</button>
         </div>
       </div>
 
       <div class="mt-2 flex gap-1 justify-between">
-        <button id="start-class-btn" class="btn btn-primary" onclick="startClass()">Start class &rarr;</button>
+        <button id="start-class-btn" class="btn btn-primary" onclick="startClass()">Start class <i class="fa-solid fa-arrow-right"></i></button>
         <button class="btn btn-outline" onclick="closeClassModal()">Close</button>
       </div>
     </div>
@@ -97,12 +97,12 @@
                 <td>
                   {% if cls.status == "PENDING" %}
                     <form method="post" action="{% url 'classes:start' cls.code %}" class="inline-form">
-                      {% csrf_token %}<button type="submit" class="btn btn-sm btn-primary">Start</button>
+                      {% csrf_token %}<button type="submit" class="btn btn-sm btn-primary">Start <i class="fa-solid fa-arrow-right"></i></button>
                     </form>
                   {% elif cls.status == "ACTIVE" %}
-                    <a href="{% url 'broadcast:teach' cls.code %}" class="btn btn-sm btn-primary">Broadcast</a>
+                    <a href="{% url 'broadcast:teach' cls.code %}" class="btn btn-sm btn-primary"><i class="fa-solid fa-tv"></i> Broadcast</a>
                   {% else %}
-                    <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-outline">View</a>
+                    <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-outline"><i class="fa-solid fa-eye"></i> View</a>
                   {% endif %}
                 </td>
               </tr>

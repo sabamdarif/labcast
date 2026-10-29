@@ -22,7 +22,7 @@
             <label class="form-label" for="detail-join-url">Numeric Direct URL</label>
             <div class="url-copy-box">
               <input type="text" id="detail-join-url" readonly value="{{ join_url }}" class="url-copy-input" onclick="this.select()">
-              <button type="button" class="btn btn-outline btn-sm" id="detail-copy-btn" onclick="copyDetailUrl()">Copy Link</button>
+              <button type="button" class="btn btn-outline btn-sm" id="detail-copy-btn" onclick="copyDetailUrl()"><i class="fa-solid fa-copy"></i> Copy Link</button>
             </div>
             <p class="form-hint" style="margin-top: 0.35rem; margin-bottom: 0;">Students can type this numeric URL directly or enter the 6-digit PIN.</p>
           </div>
@@ -44,7 +44,7 @@
     {% endif %}
     {% if lab_class.status != "ACTIVE" %}
       <form method="post" action="{% url 'classes:delete' lab_class.code %}" class="inline-form" onsubmit="return confirm('Delete this class?')">
-        {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Delete</button>
+        {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost"><i class="fa-solid fa-trash"></i> Delete</button>
       </form>
     {% endif %}
   </div>
@@ -71,7 +71,7 @@
   <div id="tab-systems" class="tab-panel active">
     <div class="flex flex-wrap gap-1 mb-1">
       <span class="text-sm text-muted">Joined systems</span>
-      <button class="btn btn-sm btn-ghost" onclick="fetchRoster()">&#x21bb; Fetch latest</button>
+      <button class="btn btn-sm btn-ghost" onclick="fetchRoster()"><i class="fa-solid fa-rotate-right"></i> Fetch latest</button>
     </div>
     <div class="card">
       <div class="table-wrap" id="roster-table">
@@ -108,7 +108,7 @@
   <div id="tab-requests" class="tab-panel">
     <div class="flex flex-wrap gap-1 mb-1">
       <span class="text-sm text-muted">Pending 'Ask To Join' requests</span>
-      <button class="btn btn-sm btn-ghost" onclick="fetchRequests()">&#x21bb; Fetch latest</button>
+      <button class="btn btn-sm btn-ghost" onclick="fetchRequests()"><i class="fa-solid fa-rotate-right"></i> Fetch latest</button>
     </div>
     <div class="card">
       <div class="table-wrap">
@@ -140,7 +140,7 @@
   <div id="tab-blocked" class="tab-panel">
     <div class="flex flex-wrap gap-1 mb-1">
       <span class="text-sm text-muted">Blocked devices</span>
-      <button class="btn btn-sm btn-ghost" onclick="fetchBlocked()">&#x21bb; Fetch latest</button>
+      <button class="btn btn-sm btn-ghost" onclick="fetchBlocked()"><i class="fa-solid fa-rotate-right"></i> Fetch latest</button>
     </div>
     <div class="card">
       <div class="table-wrap">
@@ -165,7 +165,7 @@
     </div>
   </div>
 
-  <a href="{% url 'dashboard' %}" class="back-link mt-2">← Back to dashboard</a>
+  <a href="{% url 'dashboard' %}" class="back-link mt-2"><i class="fa-solid fa-arrow-left"></i> Back to dashboard</a>
 {% endblock %}
 {% block scripts %}
 <script>
