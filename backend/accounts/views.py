@@ -10,6 +10,8 @@ from django.views.generic import TemplateView
 from classes.models import ClassStatus, LabClass
 from devices.models import AccessRequest, AccessRequestStatus, Device, DeviceRole, DeviceStatus
 
+from .forms import UnifiedAuthenticationForm
+
 
 class TeacherRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
     """Restrict a view to authenticated teachers only."""
@@ -49,6 +51,7 @@ class UnifiedLoginView(LoginView):
     """
 
     template_name = "accounts/login.html"
+    form_class = UnifiedAuthenticationForm
     redirect_authenticated_user = True
 
     def get_context_data(self, **kwargs):  # type: ignore[override]

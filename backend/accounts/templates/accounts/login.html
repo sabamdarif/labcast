@@ -187,7 +187,23 @@
           {% if form.errors %}
             <div class="form-error-banner">
               <span class="form-error-icon">✕</span>
-              <span>Invalid username or password. Please try again.</span>
+              <div>
+                {% for error in form.non_field_errors %}
+                  <p class="form-error-text">{{ error }}</p>
+                  {% if "Host" in error %}
+                    <p class="mt-1"><a href="{% url 'host:login' %}" style="color: var(--primary-container); text-decoration: underline; font-weight: 600;">Sign in via Host Portal &rarr;</a></p>
+                  {% endif %}
+                {% empty %}
+                  {% for field in form %}
+                    {% for error in field.errors %}
+                      <p class="form-error-text">{{ error }}</p>
+                    {% endfor %}
+                  {% endfor %}
+                  {% if not form.non_field_errors and not form.errors.username and not form.errors.password %}
+                    <p class="form-error-text">Invalid username or password. Please try again.</p>
+                  {% endif %}
+                {% endfor %}
+              </div>
             </div>
           {% endif %}
 
@@ -214,6 +230,7 @@
       <div class="portal-footer__links">
         <a href="#help" id="help-link">Help</a>
         <a href="#report" id="report-link">Report Issue</a>
+        <a href="{% url 'host:login' %}" id="host-link">Host Login</a>
       </div>
     </div>
   </footer>

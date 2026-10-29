@@ -51,7 +51,11 @@
               <div class="user-avatar">{{ user.username|slice:":1"|upper }}</div>
               <span>{{ user.username }}</span>
             </div>
-            <a href="{% url 'accounts:logout' %}" class="logout-link">Log out</a>
+            {% if user.is_superuser %}
+              <a href="{% url 'host:logout' %}" class="logout-link">Log out</a>
+            {% else %}
+              <a href="{% url 'accounts:logout' %}" class="logout-link">Log out</a>
+            {% endif %}
           </nav>
         {% endif %}
       </header>

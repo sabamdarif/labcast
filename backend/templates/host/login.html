@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Host Sign In — LabCast Control Station{% endblock %}
+{% block body_class %}unified-portal-body host-portal-body{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{% static 'css/landing.css' %}">
+{% endblock %}
+
+{% block layout %}
+  <!-- Top Host Portal Navigation -->
+  <header class="portal-nav">
+    <div class="portal-nav__inner">
+      <a href="{% url 'host:login' %}" class="portal-brand">
+        <span class="portal-brand__icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <rect width="24" height="24" rx="6" fill="#1e293b"/>
+            <rect x="4" y="5" width="16" height="5" rx="1" stroke="#ffffff" stroke-width="1.6"/>
+            <rect x="4" y="14" width="16" height="5" rx="1" stroke="#ffffff" stroke-width="1.6"/>
+            <circle cx="7" cy="7.5" r="1" fill="#60a5fa"/>
+            <circle cx="7" cy="16.5" r="1" fill="#60a5fa"/>
+          </svg>
+        </span>
+        <span class="portal-brand__text">LabCast <span style="font-weight: 500; font-size: 0.95rem; opacity: 0.85;">Host</span></span>
+      </a>
+
+      <div class="portal-nav__actions">
+        <button type="button" class="theme-toggle portal-theme-btn" aria-label="Toggle theme" title="Toggle theme">
+          <span class="theme-toggle__icon">🌙</span>
+        </button>
+        <a href="{% url 'accounts:login' %}" class="portal-nav-link">
+          Classroom Portal &rarr;
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Flash Toast Notifications -->
+  {% if messages %}
+    <div class="toast-container" id="toast-container">
+      {% for message in messages %}
+        <div class="toast toast--{{ message.tags|default:'info' }}" role="alert">
+          <span class="toast__icon">
+            {% if message.tags == 'success' %}✓
+            {% elif message.tags == 'error' %}✕
+            {% elif message.tags == 'warning' %}⚠
+            {% else %}ℹ{% endif %}
+          </span>
+          <div class="toast__content">
+            <p class="toast__message">{{ message }}</p>
+          </div>
+          <button class="toast__dismiss" aria-label="Dismiss notification">×</button>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Main Centered Authentication Portal -->
+  <main class="portal-wrapper">
+    <div class="portal-card-container">
+      <div class="auth-card" id="host-auth">
+        
+        <!-- Server / Host Icon Badge -->
+        <div class="auth-card__icon-badge host-icon-badge">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+            <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+            <line x1="6" y1="6" x2="6.01" y2="6"></line>
+            <line x1="6" y1="18" x2="6.01" y2="18"></line>
+            <line x1="10" y1="6" x2="18" y2="6"></line>
+            <line x1="10" y1="18" x2="18" y2="18"></line>
+          </svg>
+        </div>
+
+        <!-- Host Header -->
+        <div class="auth-card__header">
+          <div class="host-pill">
+            <span class="host-pill-dot"></span>
+            Host Control Station
+          </div>
+          <h1 class="auth-card__title">Host Sign In</h1>
+          <p class="auth-card__subtitle">
+            Administrative access to manage teacher devices, laboratory infrastructure, and security audit logs
+          </p>
+        </div>
+
+        {% if is_swapping_role %}
+          <div class="form-info-banner">
+            <span>ℹ</span>
+            <span>Currently signed in as <strong>{{ request.user.username }}</strong>. Enter host administrator credentials to switch accounts.</span>
+          </div>
+        {% endif %}
+
+        <!-- ── HOST SIGN IN FORM ── -->
+        <form class="auth-form active" id="host-form" method="POST" action="{% url 'host:login' %}">
+          {% csrf_token %}
+          {% if request.GET.next %}
+            <input type="hidden" name="next" value="{{ request.GET.next }}">
+          {% endif %}
+
+          <div class="form-group">
+            <label class="form-label" for="host-username">Host Username</label>
+            <input class="form-input" type="text" id="host-username" name="username"
+                   placeholder="Enter host administrator username" required autocomplete="username" autofocus>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="host-password">Password</label>
+            <input class="form-input" type="password" id="host-password" name="password"
+                   placeholder="Enter host password" required autocomplete="current-password">
+          </div>
+
+          {% if form.errors %}
+            <div class="form-error-banner">
+              <span class="form-error-icon">✕</span>
+              <div>
+                {% for error in form.non_field_errors %}
+                  <p class="form-error-text">{{ error }}</p>
+                {% empty %}
+                  {% for field in form %}
+                    {% for error in field.errors %}
+                      <p class="form-error-text">{{ error }}</p>
+                    {% endfor %}
+                  {% endfor %}
+                  {% if not form.non_field_errors and not form.errors.username and not form.errors.password %}
+                    <p class="form-error-text">Invalid username or password. Please try again.</p>
+                  {% endif %}
+                {% endfor %}
+              </div>
+            </div>
+          {% endif %}
+
+          <button type="submit" class="btn btn-primary btn-full btn-lg mt-1">
+            <span>Sign In to Host Panel</span>
+            <span class="btn-arrow">&rarr;</span>
+          </button>
+
+          <p class="form-caption">
+            Restricted administrative system. Host accounts are authorized by lab infrastructure administrators.
+          </p>
+
+          <div class="mt-2 text-center" style="padding-top: 0.5rem; border-top: 1px solid var(--surface-container-high);">
+            <a href="{% url 'accounts:login' %}" class="back-to-portal-link">
+              &larr; Return to Classroom Portal
+            </a>
+          </div>
+        </form>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Bottom Footer -->
+  <footer class="portal-footer">
+    <div class="portal-footer__inner">
+      <div class="portal-footer__brand">
+        LabCast &bull; Host Control Station &bull; Lab Infrastructure
+      </div>
+      <div class="portal-footer__links">
+        <a href="{% url 'accounts:login' %}">Classroom Portal</a>
+        <a href="#help" id="help-link">Help</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Help Modal Dialog -->
+  <div id="help-modal" class="modal-overlay">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>Host Administrator Help</h3>
+        <button class="modal-close" onclick="closeHelpModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p><strong>Host Accounts:</strong> The Host panel is reserved for lab administrators to authorize teacher workstations, view network security events, and manage lab infrastructure.</p>
+        <p class="mt-2"><strong>Teachers &amp; Students:</strong> Instructors and students should sign in via the <a href="{% url 'accounts:login' %}">Classroom Portal</a>.</p>
+        <p class="mt-2 text-sm text-muted">To provision or reset host administrator credentials, use the <code>python manage.py add_host</code> management command on the host server.</p>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      // Toast dismissal
+      document.querySelectorAll('.toast').forEach(function (toast) {
+        var dismissBtn = toast.querySelector('.toast__dismiss');
+        if (dismissBtn) {
+          dismissBtn.addEventListener('click', function () {
+            toast.remove();
+          });
+        }
+        setTimeout(function () {
+          if (toast.parentNode) {
+            toast.remove();
+          }
+        }, 5000);
+      });
+
+      // Help modal
+      var helpLink = document.getElementById('help-link');
+      var helpModal = document.getElementById('help-modal');
+
+      if (helpLink && helpModal) {
+        helpLink.addEventListener('click', function (e) {
+          e.preventDefault();
+          helpModal.style.display = 'flex';
+        });
+      }
+
+      window.closeHelpModal = function () {
+        if (helpModal) helpModal.style.display = 'none';
+      };
+
+      window.addEventListener('click', function (e) {
+        if (e.target === helpModal) closeHelpModal();
+      });
+    });
+  </script>
+{% endblock %}

@@ -51,7 +51,9 @@ def test_class_create_returns_numeric_url(client):
 def test_class_detail_and_broadcast_show_numeric_url_and_pin(client):
     """Class detail and teacher broadcast surfaces display numeric URL and PIN."""
     teacher = User.objects.create_user("prof_broadcast", password="password", is_teacher=True)
-    cls = LabClass.objects.create(teacher=teacher, name="Data Structures", status=ClassStatus.ACTIVE)
+    cls = LabClass.objects.create(
+        teacher=teacher, name="Data Structures", status=ClassStatus.ACTIVE
+    )
 
     device = Device.objects.create(
         last_seen_ip="10.10.1.1",
@@ -72,7 +74,9 @@ def test_class_detail_and_broadcast_show_numeric_url_and_pin(client):
     assert f"/{cls.code}/" in content
 
     # Check broadcast page
-    broadcast_resp = client.get(reverse("broadcast:teach", kwargs={"code": cls.code}), REMOTE_ADDR="10.10.1.1")
+    broadcast_resp = client.get(
+        reverse("broadcast:teach", kwargs={"code": cls.code}), REMOTE_ADDR="10.10.1.1"
+    )
     assert broadcast_resp.status_code == 200
     b_content = broadcast_resp.content.decode()
     assert cls.code in b_content

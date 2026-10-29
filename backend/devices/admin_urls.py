@@ -7,6 +7,8 @@ app_name = "host"
 
 urlpatterns = [
     path("", admin_views.AdminPanelHomeView.as_view(), name="home"),
+    path("login/", admin_views.HostLoginView.as_view(), name="login"),
+    path("logout/", admin_views.HostLogoutView.as_view(), name="logout"),
     path(
         "teacher-devices/",
         admin_views.TeacherDeviceListView.as_view(),

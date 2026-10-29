@@ -1,9 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.contrib.auth.views import LoginView, LogoutView
 from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
 from django.views.generic import ListView, TemplateView, View
 
+from accounts.forms import HostAuthenticationForm
 from accounts.models import User
 from devices.models import Device, DeviceRole, DeviceStatus, DeviceToken
 from security.models import SecurityEvent
@@ -12,8 +15,44 @@ from security.models import SecurityEvent
 class AdminRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
     """Restrict to superusers only (admin plane)."""
 
+    login_url = "host:login"
+
     def test_func(self) -> bool:
         return self.request.user.is_superuser  # type: ignore[attr-defined]
+
+
+class HostLoginView(LoginView):
+    """
+    Dedicated host / administrator login view.
+    Only allows superuser (host) accounts to authenticate.
+    """
+
+    template_name = "host/login.html"
+    form_class = HostAuthenticationForm
+    redirect_authenticated_user = False
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated and getattr(request.user, "is_superuser", False):
+            return redirect(self.get_success_url())
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):  # type: ignore[override]
+        ctx = super().get_context_data(**kwargs)
+        ctx["is_swapping_role"] = (
+            self.request.user.is_authenticated
+            and not getattr(self.request.user, "is_superuser", False)
+        )
+        return ctx
+
+    def get_success_url(self) -> str:
+        redirect_to = self.get_redirect_url()
+        return redirect_to or reverse("host:home")
+
+
+class HostLogoutView(LogoutView):
+    """Host logout view redirecting to host login."""
+
+    next_page = "host:login"
 
 
 class AdminPanelHomeView(AdminRequiredMixin, TemplateView):
