@@ -108,7 +108,7 @@ def test_student_join_unapproved_device_submits_access_request(client):
         },
     )
     assert response.status_code == 302
-    assert f"/class/{cls.code}/" in response["Location"]
+    assert f"/{cls.code}/" in response["Location"]
     assert "labcast_pat" in response.cookies
 
     # Verify device and access request
@@ -153,7 +153,7 @@ def test_student_join_approved_device_enters_class_immediately(client):
         },
     )
     assert response.status_code == 302
-    assert f"/class/{cls.code}/" in response["Location"]
+    assert f"/{cls.code}/" in response["Location"]
 
     # Verify Attendance was created immediately
     attendance = Attendance.objects.filter(lab_class=cls, name="Charlie").first()

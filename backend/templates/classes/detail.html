@@ -7,12 +7,26 @@
 
   <section class="mb-3">
     <div class="section-heading">
-      <h2>Class URL</h2>
+      <h2>Class Access &amp; Broadcast URL</h2>
     </div>
-    <div class="card">
+    <div class="card class-access-card">
       <div class="card-body">
-        <p class="text-sm text-muted">Share this link with students:</p>
-        <input type="text" readonly value="{{ join_url }}" class="join-url" onclick="this.select()">
+        <div class="pin-display-group">
+          <div>
+            <span class="stat-label">CLASS PIN (FOR PROJECTOR)</span>
+            <div class="pin-code-large mt-1">
+              <span class="pin-code-digits">{{ lab_class.code }}</span>
+            </div>
+          </div>
+          <div style="flex: 1; min-width: 280px;">
+            <label class="form-label" for="detail-join-url">Numeric Direct URL</label>
+            <div class="url-copy-box">
+              <input type="text" id="detail-join-url" readonly value="{{ join_url }}" class="url-copy-input" onclick="this.select()">
+              <button type="button" class="btn btn-outline btn-sm" id="detail-copy-btn" onclick="copyDetailUrl()">Copy Link</button>
+            </div>
+            <p class="form-hint" style="margin-top: 0.35rem; margin-bottom: 0;">Students can type this numeric URL directly or enter the 6-digit PIN.</p>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -157,6 +171,25 @@
 <script>
 const ROOM_ID = "{{ lab_class.code }}";
 const CSRF = "{{ csrf_token }}";
+
+function copyDetailUrl() {
+  const input = document.getElementById('detail-join-url');
+  if (!input || !input.value) return;
+  navigator.clipboard.writeText(input.value).then(() => {
+    const btn = document.getElementById('detail-copy-btn');
+    if (btn) {
+      const orig = btn.textContent;
+      btn.textContent = 'Copied!';
+      btn.classList.add('btn-primary');
+      btn.classList.remove('btn-outline');
+      setTimeout(() => {
+        btn.textContent = orig;
+        btn.classList.remove('btn-primary');
+        btn.classList.add('btn-outline');
+      }, 2000);
+    }
+  });
+}
 </script>
 <script src="{% static 'js/teacher.js' %}"></script>
 {% endblock %}

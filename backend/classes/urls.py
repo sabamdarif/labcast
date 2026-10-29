@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-from django.urls import path
+from django.urls import path, re_path
 
 from . import views
 
@@ -51,8 +51,16 @@ urlpatterns = [
         views.RejectRequestAPI.as_view(),
         name="reject-request-api",
     ),
-    # Student join page + Ask To Join
-    path("class/<code>/", views.ClassJoinView.as_view(), name="join"),
+    # Numeric class URLs: based purely on numbers (e.g. /123456/ and /123456)
+    re_path(r"^(?P<code>\d+)/$", views.ClassJoinView.as_view(), name="join"),
+    re_path(r"^(?P<code>\d+)$", views.ClassJoinView.as_view()),
+    re_path(r"^(?P<code>\d+)/leave/$", views.ClassLeaveView.as_view(), name="numeric-leave"),
+    re_path(r"^(?P<code>\d+)/leave$", views.ClassLeaveView.as_view()),
+    re_path(r"^(?P<code>\d+)/ask/$", views.AskToJoinView.as_view(), name="numeric-ask"),
+    re_path(r"^(?P<code>\d+)/ask$", views.AskToJoinView.as_view()),
+    # Legacy aliases: /class/<code>/ kept for compatibility
+    re_path(r"^class/(?P<code>\d+)/$", views.ClassJoinView.as_view(), name="legacy-join"),
+    re_path(r"^class/(?P<code>\d+)$", views.ClassJoinView.as_view()),
     path("class/<code>/leave/", views.ClassLeaveView.as_view(), name="leave"),
     path("class/<code>/ask/", views.AskToJoinView.as_view(), name="ask-to-join"),
 ]

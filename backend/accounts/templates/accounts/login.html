@@ -1,41 +1,41 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}LabCast — Real-Time Classroom Broadcast{% endblock %}
-{% block body_class %}landing-body{% endblock %}
+{% block title %}LabCast — Unified Classroom Portal{% endblock %}
+{% block body_class %}unified-portal-body{% endblock %}
 
 {% block extra_css %}
   <link rel="stylesheet" href="{% static 'css/landing.css' %}">
 {% endblock %}
 
 {% block layout %}
-  <!-- Top Navigation Bar -->
-  <nav class="landing-nav" id="landing-nav">
-    <div class="landing-nav__container">
-      <a href="#" class="landing-nav__logo">
-        <span class="landing-nav__logo-icon">LC</span>
-        <span>LabCast</span>
+  <!-- Top Minimal Navigation -->
+  <header class="portal-nav">
+    <div class="portal-nav__inner">
+      <a href="{% url 'accounts:login' %}" class="portal-brand">
+        <span class="portal-brand__icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <rect width="24" height="24" rx="6" fill="#2563eb"/>
+            <rect x="5" y="5.5" width="14" height="9.5" rx="1.5" stroke="#ffffff" stroke-width="1.8"/>
+            <line x1="8" y1="18.5" x2="16" y2="18.5" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+            <line x1="12" y1="15" x2="12" y2="18.5" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="portal-brand__text">LabCast</span>
       </a>
-      <button class="landing-nav__toggle" aria-label="Toggle navigation" aria-expanded="false">
-        <span></span>
-        <span></span>
-        <span></span>
-      </button>
-      <ul class="landing-nav__links">
-        <li><a href="#" class="landing-nav__link">Home</a></li>
-        <li><a href="#aim" class="landing-nav__link">Why LabCast</a></li>
-        <li>
-          <button type="button" class="theme-toggle" aria-label="Toggle theme">
-            <span class="theme-toggle__icon">🌙</span>
-            <span class="theme-toggle__text">Dark</span>
-          </button>
-        </li>
-        <li><a href="#auth" class="landing-nav__cta">Access Portal</a></li>
-      </ul>
-    </div>
-  </nav>
 
-  <!-- Toast Notification Alerts -->
+      <div class="portal-nav__actions">
+        <button type="button" class="theme-toggle portal-theme-btn" aria-label="Toggle theme" title="Toggle theme">
+          <span class="theme-toggle__icon">🌙</span>
+        </button>
+        <button type="button" class="portal-nav-link" id="nav-role-toggle">
+          {% if active_role == 'teacher' %}Student Access{% else %}Teacher Sign In{% endif %}
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Flash Toast Notifications -->
   {% if messages %}
     <div class="toast-container" id="toast-container">
       {% for message in messages %}
@@ -50,168 +50,207 @@
             <p class="toast__message">{{ message }}</p>
           </div>
           <button class="toast__dismiss" aria-label="Dismiss notification">×</button>
-          <div class="toast__progress">
-            <div class="toast__progress-bar"></div>
-          </div>
         </div>
       {% endfor %}
     </div>
   {% endif %}
 
-  <!-- Hero Section with Unified Student / Teacher Access Panel -->
-  <section class="hero" id="hero">
-    <div class="hero__container">
-      <!-- Left: Auth Panel -->
-      <div class="auth-panel" id="auth" data-active-role="{{ active_role|default:'student' }}">
-        <div class="auth-panel__header">
-          <h1 class="auth-panel__title">Welcome to LabCast</h1>
-          <p class="auth-panel__subtitle">Classroom screen broadcast & lab management</p>
+  <!-- Main Centered Authentication Portal -->
+  <main class="portal-wrapper">
+    <div class="portal-card-container">
+      <div class="auth-card" id="auth" data-active-role="{{ active_role|default:'student' }}">
+        
+        <!-- Video Camera Icon Badge -->
+        <div class="auth-card__icon-badge">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="23 7 16 12 23 17 23 7"></polygon>
+            <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+          </svg>
         </div>
 
-        <!-- Role Slider Toggle: Student / Teacher -->
+        <!-- Dynamic Header (Student / Teacher) -->
+        <div class="auth-card__header">
+          <h1 class="auth-card__title" id="portal-title">
+            {% if active_role == 'teacher' %}Teacher Sign In{% else %}Join Classroom Broadcast{% endif %}
+          </h1>
+          <p class="auth-card__subtitle" id="portal-subtitle">
+            {% if active_role == 'teacher' %}
+              Sign in with your instructor account to broadcast and manage classes
+            {% else %}
+              Enter your 6-digit class PIN to start viewing
+            {% endif %}
+          </p>
+        </div>
+
+        <!-- Role Slider Tabs: Student Access / Teacher Sign In -->
         <div class="role-slider" id="role-slider">
           <div class="role-slider__track">
-            <div class="role-slider__indicator" id="role-indicator"></div>
-            <button class="role-slider__option active" data-role="student" type="button">
-              Student
+            <button class="role-slider__option {% if active_role != 'teacher' %}active{% endif %}" data-role="student" type="button">
+              <span class="role-slider__icon">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </span>
+              <span>Student Access</span>
             </button>
-            <button class="role-slider__option" data-role="teacher" type="button">
-              Teacher
+            <button class="role-slider__option {% if active_role == 'teacher' %}active{% endif %}" data-role="teacher" type="button">
+              <span class="role-slider__icon">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+              </span>
+              <span>Teacher Sign In</span>
             </button>
           </div>
         </div>
 
-        <!-- Student Join Form -->
-        <form class="auth-form active" id="student-form" data-role="student" method="POST" action="{% url 'classes:join-by-code' %}">
+        <!-- ── STUDENT ACCESS FORM ── -->
+        <form class="auth-form {% if active_role != 'teacher' %}active{% endif %}" id="student-form" data-role="student" method="POST" action="{% url 'classes:join-by-code' %}">
           {% csrf_token %}
-          <div class="form-group">
-            <label class="form-label" for="student-code">Class Code</label>
-            <input class="form-input code-input" type="text" id="student-code" name="code"
-                   placeholder="e.g. 123456" maxlength="6" required autocomplete="off"
-                   value="{{ request.GET.code|default:'' }}">
-            <p class="form-hint">Enter the 6-character code from your teacher</p>
+          
+          <!-- Class PIN Section with 6 Digit Boxes -->
+          <div class="form-group mb-2">
+            <div class="form-row-header">
+              <label class="form-label" for="pin-digit-0">Class PIN</label>
+              <span class="form-sublabel">Shown on classroom projector</span>
+            </div>
+            
+            <div class="pin-inputs" id="pin-inputs">
+              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" data-index="0" id="pin-digit-0" autocomplete="off" autofocus aria-label="PIN digit 1">
+              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" data-index="1" autocomplete="off" aria-label="PIN digit 2">
+              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" data-index="2" autocomplete="off" aria-label="PIN digit 3">
+              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" data-index="3" autocomplete="off" aria-label="PIN digit 4">
+              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" data-index="4" autocomplete="off" aria-label="PIN digit 5">
+              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" data-index="5" autocomplete="off" aria-label="PIN digit 6">
+            </div>
+            
+            <!-- Hidden mirrored code input for standard form submission and test compatibility -->
+            <input type="hidden" name="code" id="student-code" value="{{ initial_code|default:'' }}" required>
           </div>
+
+          <!-- Full Name -->
           <div class="form-group">
             <label class="form-label" for="student-name">Full Name</label>
             <input class="form-input" type="text" id="student-name" name="name"
-                   placeholder="Enter your full name" required autocomplete="name"
+                   placeholder="Alex Rivera" required autocomplete="name"
                    value="{{ student_name|default:'' }}">
           </div>
-          <div class="form-group">
-            <label class="form-label" for="student-roll">Roll Number</label>
-            <input class="form-input" type="text" id="student-roll" name="roll_number"
-                   placeholder="e.g. 21BCS045" required autocomplete="off"
-                   value="{{ student_roll|default:'' }}">
+
+          <!-- Roll / Student ID & Workstation / PC # (Two Columns) -->
+          <div class="form-row-2col">
+            <div class="form-group">
+              <label class="form-label" for="student-roll">Roll / Student ID</label>
+              <input class="form-input" type="text" id="student-roll" name="roll_number"
+                     placeholder="21BCS045" required autocomplete="off"
+                     value="{{ student_roll|default:'' }}">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="student-machine">Workstation / PC #</label>
+              <input class="form-input" type="text" id="student-machine" name="machine_number"
+                     placeholder="PC-14" required autocomplete="off"
+                     value="{{ student_machine|default:'' }}">
+            </div>
           </div>
-          <div class="form-group">
-            <label class="form-label" for="student-machine">Lab Machine / PC Number</label>
-            <input class="form-input" type="text" id="student-machine" name="machine_number"
-                   placeholder="e.g. PC-12" required autocomplete="off"
-                   value="{{ student_machine|default:'' }}">
-            <p class="form-hint">Identifier marked on your lab computer workstation</p>
-          </div>
+
           <input type="hidden" name="os" value="">
-          <button type="submit" class="btn btn-primary btn-full btn-lg">Join Class Session</button>
+          
+          <button type="submit" class="btn btn-primary btn-full btn-lg mt-1">
+            <span>Join Class Broadcast</span>
+            <span class="btn-arrow">&rarr;</span>
+          </button>
+          
+          <p class="form-caption">
+            No registration needed. Connects directly over local lab network.
+          </p>
         </form>
 
-        <!-- Teacher Login Form -->
-        <form class="auth-form" id="teacher-form" data-role="teacher" method="POST" action="{% url 'accounts:login' %}">
+        <!-- ── TEACHER SIGN IN FORM ── -->
+        <form class="auth-form {% if active_role == 'teacher' %}active{% endif %}" id="teacher-form" data-role="teacher" method="POST" action="{% url 'accounts:login' %}">
           {% csrf_token %}
           {% if request.GET.next %}
             <input type="hidden" name="next" value="{{ request.GET.next }}">
           {% endif %}
+
           <div class="form-group">
             <label class="form-label" for="teacher-username">Username</label>
             <input class="form-input" type="text" id="teacher-username" name="username"
                    placeholder="Enter instructor username" required autocomplete="username">
           </div>
+
           <div class="form-group">
             <label class="form-label" for="teacher-password">Password</label>
             <input class="form-input" type="password" id="teacher-password" name="password"
                    placeholder="Enter your password" required autocomplete="current-password">
           </div>
+
           {% if form.errors %}
             <div class="form-error-banner">
-              Invalid username or password. Please try again.
+              <span class="form-error-icon">✕</span>
+              <span>Invalid username or password. Please try again.</span>
             </div>
           {% endif %}
-          <button type="submit" class="btn btn-primary btn-full btn-lg">Sign In as Teacher</button>
-          <p class="form-hint" style="text-align: center; margin-top: var(--space-4);">
+
+          <button type="submit" class="btn btn-primary btn-full btn-lg mt-1">
+            <span>Sign In as Teacher</span>
+            <span class="btn-arrow">&rarr;</span>
+          </button>
+
+          <p class="form-caption">
             Teacher accounts are managed by your lab administrator.
           </p>
         </form>
-      </div>
 
-      <!-- Right: Hero Visual -->
-      <div class="hero__visual">
-        <div>
-          <img src="{% static 'images/hero.png' %}" alt="Students collaborating in modern computer laboratory"
-               class="hero__image">
-          <div class="hero__tagline">
-            <h2>Your Lab, Broadcasted</h2>
-            <p>Stream instructor displays directly to student workstations in real time. Zero lag, instant code walkthroughs, and automated lab attendance.</p>
-          </div>
-        </div>
       </div>
     </div>
-  </section>
+  </main>
 
-  <!-- Why LabCast / Features Section -->
-  <section class="aim-section" id="aim">
-    <div class="aim-section__container">
-      <span class="aim-section__badge">Built for Computer Labs</span>
-      <h2>Designed for Interactive Instruction</h2>
-      <p class="aim-section__text">
-        LabCast simplifies college and institutional computer labs by streaming instructor screens directly to student monitors in sub-second WebRTC time. Say goodbye to dim projectors, awkward angles, and complex workstation configurations.
-      </p>
-
-      <div class="aim-section__features">
-        <div class="aim-feature">
-          <div class="aim-feature__icon">📺</div>
-          <h3>Real-Time Screen Broadcast</h3>
-          <p>Ultra-low latency streaming powered by LiveKit WebRTC delivers crisp 60fps screen shares directly to each lab station.</p>
-        </div>
-        <div class="aim-feature">
-          <div class="aim-feature__icon">⚡</div>
-          <h3>One-Step Lab Access</h3>
-          <p>Students join instantly with a 6-digit class code and workstation ID—no complicated accounts or passwords required.</p>
-        </div>
-        <div class="aim-feature">
-          <div class="aim-feature__icon">🛡️</div>
-          <h3>Instructor Control & Roster</h3>
-          <p>Monitor live student connections, log verified lab attendance, and protect the session with one-click kick and block tools.</p>
-        </div>
+  <!-- Clean Bottom Footer -->
+  <footer class="portal-footer">
+    <div class="portal-footer__inner">
+      <div class="portal-footer__brand">
+        LabCast &bull; Real-Time Classroom Screen Broadcast
       </div>
-    </div>
-  </section>
-
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="footer__container">
-      <div class="footer__brand">
-        <h3>LabCast</h3>
-        <p>A high-performance classroom screen broadcast platform engineered for interactive college computer laboratories.</p>
+      <div class="portal-footer__links">
+        <a href="#help" id="help-link">Help</a>
+        <a href="#report" id="report-link">Report Issue</a>
       </div>
-      <div class="footer__section">
-        <h4>Navigation</h4>
-        <ul class="footer__links">
-          <li><a href="#" class="footer__link">Home</a></li>
-          <li><a href="#aim" class="footer__link">Why LabCast</a></li>
-          <li><a href="#auth" class="footer__link">Access Portal</a></li>
-        </ul>
-      </div>
-      <div class="footer__section">
-        <h4>Platform</h4>
-        <ul class="footer__links">
-          <li><a href="#auth" class="footer__link" onclick="document.querySelector('[data-role=student]').click()">Student Portal</a></li>
-          <li><a href="#auth" class="footer__link" onclick="document.querySelector('[data-role=teacher]').click()">Teacher Portal</a></li>
-        </ul>
-      </div>
-    </div>
-    <div class="footer__bottom">
-      <p>&copy; 2026 LabCast. All rights reserved.</p>
     </div>
   </footer>
+
+  <!-- Help Modal Dialog -->
+  <div id="help-modal" class="modal-overlay">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>Classroom Access Help</h3>
+        <button class="modal-close" onclick="closeHelpModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p><strong>Students:</strong> Look at your teacher's classroom projector or whiteboard for the 6-digit PIN code. Enter your name and workstation number to view the broadcast.</p>
+        <p class="mt-2"><strong>Teachers:</strong> Switch to Teacher Sign In and enter your credentials. Once signed in, you can start a session and share the numeric PIN or URL with your class.</p>
+        <p class="mt-2 text-sm text-muted">Zero internet connection is required; all video feeds are served directly through the high-speed local laboratory switch.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Report Issue Modal Dialog -->
+  <div id="report-modal" class="modal-overlay">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>Report Technical Issue</h3>
+        <button class="modal-close" onclick="closeReportModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p>If your screen is not loading or you cannot connect, check that:</p>
+        <ul style="margin: 0.75rem 0 1rem 1.25rem; font-size: 0.875rem; color: var(--foreground);">
+          <li>Your workstation Ethernet cable is securely connected to the lab wall port.</li>
+          <li>The 6-digit class PIN matches the current active class.</li>
+          <li>Your browser is Chrome, Firefox, or Edge.</li>
+        </ul>
+        <p class="text-sm text-muted">Please notify your laboratory assistant or course instructor if connectivity problems persist.</p>
+      </div>
+    </div>
+  </div>
 {% endblock %}
 
 {% block scripts %}

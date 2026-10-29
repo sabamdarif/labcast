@@ -1,32 +1,32 @@
 /* SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com> */
-/* LabCast — Unified Landing & Authentication UX Logic */
+/* LabCast — Unified Access Portal Logic */
 
 document.addEventListener('DOMContentLoaded', function () {
-  // ===== 1. Role Slider & Form Switching =====
+  var authCard = document.getElementById('auth');
   var roleOptions = document.querySelectorAll('.role-slider__option');
-  var roleIndicator = document.getElementById('role-indicator');
   var allAuthForms = document.querySelectorAll('.auth-form');
-  var authPanel = document.querySelector('.auth-panel');
+  var portalTitle = document.getElementById('portal-title');
+  var portalSubtitle = document.getElementById('portal-subtitle');
+  var navRoleToggle = document.getElementById('nav-role-toggle');
 
-  // Determine initial role from dataset, URL param, hash, or default to 'student'
+  // ── 1. Determine Initial Active Role ──
   var urlParams = new URLSearchParams(window.location.search);
   var roleParam = urlParams.get('role');
-  var hash = window.location.hash.toLowerCase();
-
   var currentRole = 'student';
-  if (authPanel && authPanel.dataset.activeRole) {
-    currentRole = authPanel.dataset.activeRole;
-  } else if (roleParam === 'teacher' || hash === '#teacher') {
+
+  if (authCard && authCard.dataset.activeRole) {
+    currentRole = authCard.dataset.activeRole;
+  } else if (roleParam === 'teacher' || window.location.hash === '#teacher') {
     currentRole = 'teacher';
-  } else if (roleParam === 'student' || hash === '#student') {
-    currentRole = 'student';
   }
 
-  function showActiveForm() {
+  function setRole(newRole) {
+    currentRole = newRole;
+
+    // Toggle forms
     allAuthForms.forEach(function (form) {
       if (form.dataset.role === currentRole) {
         form.classList.add('active');
-        // Autofocus primary field
         var focusInput = form.querySelector('input:not([type="hidden"]):not([disabled])');
         if (focusInput && document.activeElement && document.activeElement.tagName !== 'INPUT') {
           focusInput.focus();
@@ -36,32 +36,120 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     });
 
-    roleOptions.forEach(function (opt) {
-      opt.classList.toggle('active', opt.dataset.role === currentRole);
+    // Toggle role tab buttons
+    roleOptions.forEach(function (btn) {
+      btn.classList.toggle('active', btn.dataset.role === currentRole);
     });
 
-    if (roleIndicator) {
-      if (currentRole === 'teacher') {
-        roleIndicator.classList.add('teacher');
-      } else {
-        roleIndicator.classList.remove('teacher');
-      }
+    // Update Titles and Nav Button
+    if (currentRole === 'teacher') {
+      if (portalTitle) portalTitle.textContent = 'Teacher Sign In';
+      if (portalSubtitle) portalSubtitle.textContent = 'Sign in with your instructor account to broadcast and manage classes';
+      if (navRoleToggle) navRoleToggle.textContent = 'Student Access';
+    } else {
+      if (portalTitle) portalTitle.textContent = 'Join Classroom Broadcast';
+      if (portalSubtitle) portalSubtitle.textContent = 'Enter your 6-digit class PIN to start viewing';
+      if (navRoleToggle) navRoleToggle.textContent = 'Teacher Sign In';
     }
   }
 
-  // Initialize role
-  showActiveForm();
-
-  roleOptions.forEach(function (option) {
-    option.addEventListener('click', function () {
-      var newRole = this.dataset.role;
-      if (newRole === currentRole) return;
-      currentRole = newRole;
-      showActiveForm();
+  // Bind role switcher buttons
+  roleOptions.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      setRole(this.dataset.role);
     });
   });
 
-  // ===== 2. OS Auto-Detection for Student Join =====
+  // Bind top navbar toggle
+  if (navRoleToggle) {
+    navRoleToggle.addEventListener('click', function () {
+      setRole(currentRole === 'student' ? 'teacher' : 'student');
+    });
+  }
+
+  // Apply initial role
+  setRole(currentRole);
+
+  // ── 2. PIN 6-Digit Box Handling ──
+  var pinContainer = document.getElementById('pin-inputs');
+  var hiddenCodeInput = document.getElementById('student-code');
+
+  if (pinContainer && hiddenCodeInput) {
+    var pinDigits = Array.from(pinContainer.querySelectorAll('.pin-digit'));
+
+    function syncHiddenCode() {
+      var code = pinDigits.map(function (d) { return d.value.trim(); }).join('');
+      hiddenCodeInput.value = code;
+    }
+
+    // Pre-populate if code was passed in URL or initial value
+    if (hiddenCodeInput.value) {
+      var initialCode = hiddenCodeInput.value.replace(/[^0-9a-zA-Z]/g, '').slice(0, 6);
+      initialCode.split('').forEach(function (ch, idx) {
+        if (pinDigits[idx]) pinDigits[idx].value = ch;
+      });
+    }
+
+    pinDigits.forEach(function (digit, index) {
+      // Single character input & auto-advance
+      digit.addEventListener('input', function () {
+        var clean = digit.value.replace(/[^0-9a-zA-Z]/g, '');
+        digit.value = clean ? clean[clean.length - 1] : '';
+        syncHiddenCode();
+
+        if (digit.value && index < pinDigits.length - 1) {
+          pinDigits[index + 1].focus();
+          pinDigits[index + 1].select();
+        }
+      });
+
+      // Backspace and arrow navigation
+      digit.addEventListener('keydown', function (e) {
+        if (e.key === 'Backspace') {
+          if (!digit.value && index > 0) {
+            pinDigits[index - 1].focus();
+            pinDigits[index - 1].value = '';
+            syncHiddenCode();
+          }
+        } else if (e.key === 'ArrowLeft' && index > 0) {
+          pinDigits[index - 1].focus();
+        } else if (e.key === 'ArrowRight' && index < pinDigits.length - 1) {
+          pinDigits[index + 1].focus();
+        }
+      });
+
+      // Paste handling
+      digit.addEventListener('paste', function (e) {
+        e.preventDefault();
+        var paste = (e.clipboardData || window.clipboardData).getData('text');
+        var clean = paste.replace(/[^0-9a-zA-Z]/g, '').slice(0, 6);
+        if (!clean) return;
+
+        clean.split('').forEach(function (char, i) {
+          if (pinDigits[i]) pinDigits[i].value = char;
+        });
+        syncHiddenCode();
+
+        var focusTarget = Math.min(clean.length, pinDigits.length - 1);
+        pinDigits[focusTarget].focus();
+      });
+
+      // Select text on focus
+      digit.addEventListener('focus', function () {
+        digit.select();
+      });
+    });
+
+    // Make sure code is synced before form submit
+    var studentForm = document.getElementById('student-form');
+    if (studentForm) {
+      studentForm.addEventListener('submit', function () {
+        syncHiddenCode();
+      });
+    }
+  }
+
+  // ── 3. OS Detection for Student Attendance ──
   function detectOS() {
     var p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
     if (p.indexOf('Win') !== -1) return 'Windows';
@@ -74,124 +162,56 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   var osFields = document.querySelectorAll('input[name="os"]');
-  var detected = detectOS();
+  var detectedOS = detectOS();
   osFields.forEach(function (field) {
-    field.value = detected;
+    field.value = detectedOS;
   });
 
-  // ===== 3. Theme Toggle System =====
-  function getPreferredTheme() {
-    var stored = localStorage.getItem('labcast_theme') || localStorage.getItem('labsphere_theme');
-    if (stored) return stored;
-    return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
-  }
-
-  function applyTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('labcast_theme', theme);
-
-    var toggles = document.querySelectorAll('.theme-toggle');
-    toggles.forEach(function (btn) {
-      btn.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
-      var icon = btn.querySelector('.theme-toggle__icon');
-      if (icon) {
-        icon.textContent = theme === 'dark' ? '☀️' : '🌙';
-      }
-      var text = btn.querySelector('.theme-toggle__text');
-      if (text) {
-        text.textContent = theme === 'dark' ? 'Light' : 'Dark';
-      }
-    });
-  }
-
-  applyTheme(getPreferredTheme());
-
-  document.addEventListener('click', function (e) {
-    var toggleBtn = e.target.closest('.theme-toggle');
-    if (toggleBtn) {
-      var current = document.documentElement.getAttribute('data-theme') || 'light';
-      var next = current === 'dark' ? 'light' : 'dark';
-      applyTheme(next);
-    }
-  });
-
-  if (window.matchMedia) {
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function (e) {
-      if (!localStorage.getItem('labcast_theme')) {
-        applyTheme(e.matches ? 'dark' : 'light');
-      }
-    });
-  }
-
-  // ===== 4. Toast Notifications =====
-  function dismissToast(toast) {
-    if (!toast || !toast.isConnected) return;
-    toast.classList.add('dismissing');
-    toast.addEventListener('animationend', function () {
-      toast.remove();
-    }, { once: true });
-    setTimeout(function () {
-      if (toast.isConnected) {
-        toast.remove();
-      }
-    }, 350);
-  }
-
+  // ── 4. Toast Dismissal ──
   document.querySelectorAll('.toast').forEach(function (toast) {
     var dismissBtn = toast.querySelector('.toast__dismiss');
     if (dismissBtn) {
       dismissBtn.addEventListener('click', function () {
-        dismissToast(toast);
+        toast.remove();
       });
     }
     setTimeout(function () {
       if (toast.parentNode) {
-        dismissToast(toast);
+        toast.remove();
       }
     }, 5000);
   });
 
-  // ===== 5. Navigation Scroll Effect & Mobile Menu =====
-  var nav = document.querySelector('.landing-nav');
-  if (nav) {
-    window.addEventListener('scroll', function () {
-      nav.classList.toggle('scrolled', window.scrollY > 10);
+  // ── 5. Help & Report Issue Modals ──
+  var helpLink = document.getElementById('help-link');
+  var reportLink = document.getElementById('report-link');
+  var helpModal = document.getElementById('help-modal');
+  var reportModal = document.getElementById('report-modal');
+
+  if (helpLink && helpModal) {
+    helpLink.addEventListener('click', function (e) {
+      e.preventDefault();
+      helpModal.style.display = 'flex';
     });
   }
 
-  var navToggle = document.querySelector('.landing-nav__toggle');
-  var navLinks = document.querySelector('.landing-nav__links');
-  if (navToggle && navLinks) {
-    navToggle.addEventListener('click', function () {
-      navLinks.classList.toggle('open');
-      var isOpen = navLinks.classList.contains('open');
-      navToggle.setAttribute('aria-expanded', isOpen);
-    });
-
-    navLinks.querySelectorAll('a').forEach(function (link) {
-      link.addEventListener('click', function () {
-        navLinks.classList.remove('open');
-        navToggle.setAttribute('aria-expanded', 'false');
-      });
+  if (reportLink && reportModal) {
+    reportLink.addEventListener('click', function (e) {
+      e.preventDefault();
+      reportModal.style.display = 'flex';
     });
   }
 
-  // ===== 6. Smooth Scroll for In-Page Anchors =====
-  document.querySelectorAll('a[href^="#"]').forEach(function (anchor) {
-    anchor.addEventListener('click', function (e) {
-      var targetId = this.getAttribute('href');
-      if (targetId === '#') return;
-      var target = document.querySelector(targetId);
-      if (target) {
-        e.preventDefault();
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        if (targetId === '#auth' && authPanel) {
-          authPanel.style.boxShadow = '0 0 0 3px rgba(37, 99, 235, 0.25), ' + getComputedStyle(authPanel).boxShadow;
-          setTimeout(function () {
-            authPanel.style.boxShadow = '';
-          }, 1500);
-        }
-      }
-    });
+  window.closeHelpModal = function () {
+    if (helpModal) helpModal.style.display = 'none';
+  };
+
+  window.closeReportModal = function () {
+    if (reportModal) reportModal.style.display = 'none';
+  };
+
+  window.addEventListener('click', function (e) {
+    if (e.target === helpModal) closeHelpModal();
+    if (e.target === reportModal) closeReportModal();
   });
 });

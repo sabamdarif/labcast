@@ -58,6 +58,7 @@ class UnifiedLoginView(LoginView):
         ctx["student_name"] = device.name if device else ""
         ctx["student_roll"] = device.roll_number if device else ""
         ctx["student_machine"] = device.machine_number if device else ""
+        ctx["initial_code"] = self.request.GET.get("code", "")
 
         # Preserve role tab state on validation error or query param
         if ctx.get("form") and ctx["form"].errors:

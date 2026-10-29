@@ -23,19 +23,26 @@
     </div>
   </div>
 {% elif state == "ask" %}
-  <div class="card" style="max-width:480px">
+  <div class="card" style="max-width:520px; margin: 1.5rem auto;">
     <div class="card-body">
-      <p>Your device isn't enrolled in this class yet. Ask your teacher to let you in.</p>
+      <h3>Request Access to Class</h3>
+      <p class="text-sm text-muted">Your device isn't enrolled in this class yet. Fill in your lab information to request entry from the instructor.</p>
       <form method="post" action="{% url 'classes:ask-to-join' lab_class.code %}" id="ask-form" class="mt-2">
         {% csrf_token %}
-        <label>Name</label>
-        <input type="text" name="name" maxlength="200" required>
-        <label>Roll number</label>
-        <input type="text" name="roll_number" maxlength="50" required>
-        <label>Machine number</label>
-        <input type="text" name="machine_number" maxlength="50" required>
+        <div class="form-group">
+          <label class="form-label">Full Name</label>
+          <input type="text" name="name" maxlength="200" required class="form-input" placeholder="e.g. Alex Rivera">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Roll Number</label>
+          <input type="text" name="roll_number" maxlength="50" required class="form-input" placeholder="e.g. 21BCS045">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Workstation / Machine #</label>
+          <input type="text" name="machine_number" maxlength="50" required class="form-input" placeholder="e.g. PC-14">
+        </div>
         <input type="hidden" name="os" value="">
-        <button type="submit" class="btn btn-primary mt-2">Ask To Join</button>
+        <button type="submit" class="btn btn-primary btn-full mt-2">Ask To Join &rarr;</button>
       </form>
     </div>
   </div>
