@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 import pytest
+from django.http import HttpResponse
 from django.test import RequestFactory
 
 from accounts.models import User
@@ -12,6 +13,8 @@ from devices.models import (
     DeviceRole,
     DeviceStatus,
 )
+
+PAT = "labcast_pat"
 
 # ---------------------------------------------------------------------------
 # get_client_ip helper
@@ -29,6 +32,95 @@ def test_get_client_ip_empty_when_missing():
     request = factory.get("/")
     request.META.pop("REMOTE_ADDR", None)
     assert get_client_ip(request) == ""
+
+
+# Django only ever sees Caddy's bridge address; these pin the forwarding rules
+# that keep every LAN client from collapsing onto one identity.
+CADDY = "172.28.0.5"
+
+
+def test_get_client_ip_uses_forwarded_for_behind_caddy():
+    request = RequestFactory().get(
+        "/", REMOTE_ADDR=CADDY, HTTP_X_FORWARDED_FOR="192.168.1.50"
+    )
+    assert get_client_ip(request) == "192.168.1.50"
+
+
+def test_get_client_ip_takes_leftmost_forwarded_entry():
+    request = RequestFactory().get(
+        "/", REMOTE_ADDR=CADDY, HTTP_X_FORWARDED_FOR="192.168.1.50, 10.0.0.9"
+    )
+    assert get_client_ip(request) == "192.168.1.50"
+
+
+def test_get_client_ip_ignores_forwarded_for_from_untrusted_peer():
+    """A direct request must not be able to name its own address."""
+    request = RequestFactory().get(
+        "/", REMOTE_ADDR="192.168.1.99", HTTP_X_FORWARDED_FOR="10.0.0.1"
+    )
+    assert get_client_ip(request) == "192.168.1.99"
+
+
+def test_get_client_ip_trusts_loopback_proxy():
+    request = RequestFactory().get(
+        "/", REMOTE_ADDR="127.0.0.1", HTTP_X_FORWARDED_FOR="192.168.1.77"
+    )
+    assert get_client_ip(request) == "192.168.1.77"
+
+
+def test_get_client_ip_falls_back_when_forwarded_for_blank():
+    request = RequestFactory().get("/", REMOTE_ADDR=CADDY, HTTP_X_FORWARDED_FOR="  ")
+    assert get_client_ip(request) == CADDY
+
+
+@pytest.mark.django_db
+def test_middleware_issues_pat_for_teacher_device_behind_caddy():
+    """The bug behind 'Share Screen' answering 403: no PAT ever got issued."""
+    from devices.models import DeviceToken
+
+    device = Device.objects.create(
+        last_seen_ip="192.168.1.50",
+        role=DeviceRole.TEACHER,
+        status=DeviceStatus.APPROVED,
+    )
+    request = RequestFactory().get(
+        "/", REMOTE_ADDR=CADDY, HTTP_X_FORWARDED_FOR="192.168.1.50"
+    )
+    seen = {}
+
+    def get_response(req):
+        from django.http import HttpResponse
+
+        seen["device"] = req.device
+        return HttpResponse()
+
+    response = DeviceDetectionMiddleware(get_response)(request)
+
+    assert seen["device"] == device
+    assert response.cookies[PAT].value
+    assert DeviceToken.objects.filter(device=device).exists()
+    device.delete()
+
+
+@pytest.mark.django_db
+def test_middleware_refreshes_last_seen_ip_after_roaming():
+    from devices.models import DeviceToken
+
+    device = Device.objects.create(
+        last_seen_ip="192.168.1.50",
+        role=DeviceRole.STUDENT,
+        status=DeviceStatus.APPROVED,
+    )
+    raw = DeviceToken.issue(device, "192.168.1.50")
+    request = RequestFactory().get(
+        "/", REMOTE_ADDR=CADDY, HTTP_X_FORWARDED_FOR="192.168.1.77"
+    )
+    request.COOKIES[PAT] = raw
+
+    DeviceDetectionMiddleware(lambda req: HttpResponse())(request)
+
+    device.refresh_from_db()
+    assert device.last_seen_ip == "192.168.1.77"
 
 
 # ---------------------------------------------------------------------------

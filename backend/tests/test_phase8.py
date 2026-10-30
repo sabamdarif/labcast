@@ -157,6 +157,43 @@ def test_broadcast_view_rejects_student_pat(client):
 
 
 @pytest.mark.django_db
+def test_broadcast_view_ok_for_teacher_behind_caddy(client):
+    """
+    The deployed topology: Django only ever sees Caddy's bridge address, so the
+    teacher's real IP must come from X-Forwarded-For. Before this was handled,
+    the teacher device never matched, no PAT was issued, and the broadcast page
+    answered 403 on every attempt.
+    """
+    teacher = _teacher("p8_caddy_teacher")
+    cls = _active_class(teacher)
+    Device.objects.create(
+        last_seen_ip="192.168.1.50",
+        role=DeviceRole.TEACHER,
+        status=DeviceStatus.APPROVED,
+        user=teacher,
+    )
+    client.login(username="p8_caddy_teacher", password="pass")
+
+    # A PAT is minted on the way out of a request, so the teacher's first page
+    # load (the dashboard, which is where the broadcast link lives) is what
+    # enrols the device. This mirrors real usage: log in, land on the dashboard,
+    # then open the broadcast page.
+    first = client.get(
+        "/dashboard/", REMOTE_ADDR="172.28.0.5", HTTP_X_FORWARDED_FOR="192.168.1.50"
+    )
+    assert first.status_code == 200
+    assert PAT in client.cookies, "dashboard visit should enrol the teacher device"
+
+    response = client.get(
+        f"/broadcast/{cls.code}/teach/",
+        REMOTE_ADDR="172.28.0.5",
+        HTTP_X_FORWARDED_FOR="192.168.1.50",
+    )
+    assert response.status_code == 200
+    assert b"LIVEKIT_TOKEN" in response.content
+
+
+@pytest.mark.django_db
 def test_broadcast_view_ok_for_teacher_with_pat(client):
     teacher = _teacher()
     cls = _active_class(teacher)

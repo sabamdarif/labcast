@@ -115,6 +115,13 @@ PAT_LIFETIME_DAYS = 365  # R9: PATs expire and rotate yearly
 # silently instead of protecting anything.
 PAT_COOKIE_SECURE = not DEBUG
 
+# Proxy hops whose X-Forwarded-For may be believed when resolving the client IP
+# (devices/middleware.py). Django sees only Caddy's bridge address, so without
+# this every browser looks like the same machine — see TRUSTED_PROXY_NETS below.
+# Caddy is the sole hop and lives on the fixed bridge subnet from
+# docker-compose.yml; the loopback entry covers running Django itself on the host.
+TRUSTED_PROXY_NETS = ["127.0.0.0/8", "::1/128", "172.28.0.0/24"]
+
 # Anti-spam enrollment (master_plan.md §4) — a device that creates more requests
 # than ENROLL_RATE_LIMIT inside the window is blocked instead.
 ENROLL_RATE_LIMIT = 3
