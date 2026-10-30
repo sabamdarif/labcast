@@ -7,16 +7,19 @@ from django.utils import timezone
 
 class Attendance(models.Model):
     """
-    A device's presence in a class, captured from the per-join identity form (R6).
+    One student's presence in one class — the row a teacher browses afterwards.
 
-    `left_at IS NULL` means the device is currently in the class — the teacher's
-    live roster is exactly this filter (§5). The identity tuple (name/roll/machine)
-    is collected on every join and never prefilled; there is no persistent student↔
-    device link (master_plan.md §8).
+    `left_at IS NULL` means the student is currently in the class, so the live
+    roster is exactly this filter.
+
+    `name` and `roll_number` are copied from the roster at join time rather than
+    read through the FK. That is deliberate: this row records who was in the room
+    on that day, and must not change if the teacher later renames a student or
+    drops them from the batch.
     """
 
-    device = models.ForeignKey(
-        "devices.Device",
+    student = models.ForeignKey(
+        "classes.BatchStudent",
         on_delete=models.CASCADE,
         related_name="attendance",
     )
@@ -27,7 +30,7 @@ class Attendance(models.Model):
     )
     name = models.CharField(max_length=200)
     roll_number = models.CharField(max_length=50)
-    machine_number = models.CharField(max_length=50)
+    machine_number = models.CharField(max_length=50, blank=True, default="")
     os = models.CharField(max_length=32, blank=True, default="")
     joined_at = models.DateTimeField(auto_now_add=True)
     left_at = models.DateTimeField(null=True, blank=True)

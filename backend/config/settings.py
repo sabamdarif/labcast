@@ -23,7 +23,6 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # LabCast apps
     "accounts",
-    "devices",
     "classes",
     "attendance",
     "security",
@@ -38,7 +37,6 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
-    "devices.middleware.DeviceDetectionMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -107,25 +105,10 @@ LIVEKIT_API_SECRET = os.environ.get("LIVEKIT_API_SECRET", "devsecret")
 # If unset, each view derives it from the request's Host header.
 LIVEKIT_PUBLIC_URL = os.environ.get("LIVEKIT_PUBLIC_URL", "")
 
-# PAT — persistent device identity (master_plan.md §9, R16)
-PAT_COOKIE_NAME = "labcast_pat"
-PAT_LIFETIME_DAYS = 365  # R9: PATs expire and rotate yearly
-# Secure is mandatory in production. Left off under DEBUG because a browser never
-# sends a Secure cookie over plain HTTP — enabling it in dev breaks enrollment
-# silently instead of protecting anything.
-PAT_COOKIE_SECURE = not DEBUG
-
-# Proxy hops whose X-Forwarded-For may be believed when resolving the client IP
-# (devices/middleware.py). Django sees only Caddy's bridge address, so without
-# this every browser looks like the same machine — see TRUSTED_PROXY_NETS below.
-# Caddy is the sole hop and lives on the fixed bridge subnet from
-# docker-compose.yml; the loopback entry covers running Django itself on the host.
-TRUSTED_PROXY_NETS = ["127.0.0.0/8", "::1/128", "172.28.0.0/24"]
-
-# Anti-spam enrollment (master_plan.md §4) — a device that creates more requests
-# than ENROLL_RATE_LIMIT inside the window is blocked instead.
-ENROLL_RATE_LIMIT = 3
-ENROLL_RATE_WINDOW_MINUTES = 10
+# Rosters are uploaded as CSV by the teacher. Limits are enforced before parsing
+# so a stray large file cannot tie up a worker.
+ROSTER_MAX_BYTES = 2 * 1024 * 1024
+ROSTER_MAX_ROWS = 5000
 
 # Cloudflare TURN — optional cross-network relay (master_plan.md §2). When unset,
 # broadcast/turn.py returns [] and browsers fall back to default STUN, so plain

@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}{{ batch.name }} — LabCast{% endblock %}
+{% block content %}
+<h1>{{ batch.name }}</h1>
+<a href="{% url 'batch-list' %}" class="back-link"><i class="fa-solid fa-arrow-left"></i> All batches</a>
+
+<div class="card mb-3">
+  <div class="card-body flex flex-wrap gap-1" style="align-items:center;justify-content:space-between;">
+    <div>
+      <strong>{{ students|length }}</strong> student{{ students|length|pluralize }} on the roster
+    </div>
+    <form method="post" class="inline-form">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-primary"><i class="fa-solid fa-plus"></i> New class</button>
+    </form>
+  </div>
+</div>
+
+<section class="mb-3">
+  <div class="section-heading"><h2>Classes</h2></div>
+  {% if classes %}
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>CLASS</th><th>CODE</th><th>STATUS</th><th>ATTENDED</th><th>WHEN</th><th></th></tr></thead>
+          <tbody>
+            {% for cls in classes %}
+              <tr>
+                <td><a href="{% url 'classes:detail' cls.code %}">{{ cls.name }}</a></td>
+                <td class="mono">{{ cls.code }}</td>
+                <td><span class="badge badge-{{ cls.status|lower }}">{{ cls.get_status_display }}</span></td>
+                <td class="text-sm text-muted">{{ cls.present_count }}</td>
+                <td class="text-sm text-muted">{{ cls.created_at|date:"Y-m-d H:i" }}</td>
+                <td>
+                  {% if cls.status == "PENDING" %}
+                    <form method="post" action="{% url 'classes:start' cls.code %}" class="inline-form">
+                      {% csrf_token %}<button type="submit" class="btn btn-sm btn-primary">Start</button>
+                    </form>
+                  {% elif cls.status == "ACTIVE" %}
+                    <a href="{% url 'broadcast:teach' cls.code %}" class="btn btn-sm btn-primary"><i class="fa-solid fa-tv"></i> Broadcast</a>
+                  {% else %}
+                    <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-outline">Attendance</a>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% else %}
+    <div class="card"><div class="empty-state"><p>No classes in this batch yet.</p></div></div>
+  {% endif %}
+</section>
+
+<section class="mb-3">
+  <div class="section-heading"><h2>Student list</h2></div>
+  <div class="card mb-2" style="max-width:560px">
+    <div class="card-body">
+      <form method="post" action="{% url 'batch-roster-upload' batch.pk %}" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="form-group">
+          <label class="form-label" for="{{ upload_form.roster.id_for_label }}">Upload CSV</label>
+          {{ upload_form.roster }}
+          <p class="form-hint">Rows are added or updated by roll number; existing students are kept.</p>
+        </div>
+        <button type="submit" class="btn btn-outline btn-sm">Upload</button>
+      </form>
+    </div>
+  </div>
+
+  {% if students %}
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ROLL</th><th>NAME</th><th>BANNED</th><th></th></tr></thead>
+          <tbody>
+            {% for student in students %}
+              <tr>
+                <td class="mono">{{ student.roll_number }}</td>
+                <td>{{ student.name }}</td>
+                <td>
+                  {% if student.roll_number in banned_rolls %}<span class="badge badge-blocked">Banned</span>{% endif %}
+                </td>
+                <td class="flex gap-1">
+                  <form method="post" action="{% url 'batch-ban' batch.pk %}" class="inline-form" onsubmit="return confirm('Ban {{ student.roll_number }} from this batch?')">
+                    {% csrf_token %}
+                    <input type="hidden" name="roll_number" value="{{ student.roll_number }}">
+                    <input type="hidden" name="reason" value="Banned from batch">
+                    <button type="submit" class="btn btn-sm btn-ghost">Ban</button>
+                  </form>
+                  <form method="post" action="{% url 'batch-student-delete' batch.pk student.pk %}" class="inline-form" onsubmit="return confirm('Remove {{ student.roll_number }} from the roster?')">
+                    {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Remove</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% else %}
+    <div class="card"><div class="empty-state"><p>The roster is empty. Upload a CSV above.</p></div></div>
+  {% endif %}
+</section>
+
+{% if bans %}
+<section class="mb-3">
+  <div class="section-heading"><h2>Banned rolls</h2></div>
+  <div class="card">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>ROLL</th><th>REASON</th><th>WHEN</th><th></th></tr></thead>
+        <tbody>
+          {% for ban in bans %}
+            <tr>
+              <td class="mono">{{ ban.roll_number }}</td>
+              <td class="text-sm">{{ ban.reason|default:"—" }}</td>
+              <td class="text-sm text-muted">{{ ban.created_at|date:"Y-m-d H:i" }}</td>
+              <td>
+                <form method="post" action="{% url 'batch-unban' batch.pk ban.roll_number %}" class="inline-form">
+                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline">Unban</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

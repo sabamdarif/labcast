@@ -7,8 +7,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from django.views.generic import TemplateView
 
-from classes.models import ClassStatus, LabClass
-from devices.models import AccessRequest, AccessRequestStatus, Device, DeviceRole, DeviceStatus
+from classes.models import Batch, BatchStudent, ClassStatus, LabClass
 
 from .forms import UnifiedAuthenticationForm
 
@@ -20,27 +19,10 @@ class TeacherRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
         return self.request.user.is_teacher  # type: ignore[attr-defined]
 
 
-class TeacherDeviceRequiredMixin(TeacherRequiredMixin):
-    """
-    Require a Django login **and** a valid teacher device PAT (identity = PAT).
-    """
-
-    def test_func(self) -> bool:
-        token = getattr(self.request, "device_token", None)  # type: ignore[attr-defined]
-        return bool(
-            super().test_func()
-            and token is not None
-            and token.device.role == DeviceRole.TEACHER
-            and token.device.is_authorized
-        )
-
-
 class RootRedirectView(LoginRequiredMixin, TemplateView):
-    """Role-based landing at '/': teachers -> dashboard, admins -> /host/."""
+    """Landing at '/': signed-in teachers go to their dashboard."""
 
     def get(self, request):  # type: ignore[override]
-        if request.user.is_superuser:  # type: ignore[attr-defined]
-            return redirect("host:home")
         return redirect("dashboard")
 
 
@@ -56,11 +38,6 @@ class UnifiedLoginView(LoginView):
 
     def get_context_data(self, **kwargs):  # type: ignore[override]
         ctx = super().get_context_data(**kwargs)
-        device = getattr(self.request, "device", None)
-        ctx["device"] = device
-        ctx["student_name"] = device.name if device else ""
-        ctx["student_roll"] = device.roll_number if device else ""
-        ctx["student_machine"] = device.machine_number if device else ""
         ctx["initial_code"] = self.request.GET.get("code", "")
 
         # Preserve role tab state on validation error or query param
@@ -73,8 +50,6 @@ class UnifiedLoginView(LoginView):
         return ctx
 
     def get_success_url(self) -> str:
-        if self.request.user.is_superuser:  # type: ignore[attr-defined]
-            return reverse("host:home")
         return reverse("dashboard")
 
 
@@ -86,20 +61,22 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):  # type: ignore[override]
         ctx = super().get_context_data(**kwargs)
         user = self.request.user
+        ctx["batches"] = (
+            Batch.objects.filter(teacher=user)
+            .annotate(student_count=Count("students", distinct=True))
+            .order_by("-created_at")
+        )
         ctx["student_count"] = (
-            Device.objects.filter(attendance__isnull=False).distinct().count()
+            BatchStudent.objects.filter(batch__teacher=user).count()
         )
         ctx["active_class"] = (
-            LabClass.objects.filter(teacher=user, status=ClassStatus.ACTIVE).first()
+            LabClass.objects.filter(teacher=user, status=ClassStatus.ACTIVE)
+            .select_related("batch")
+            .first()
         )
-        ctx["blocked_device_count"] = Device.objects.filter(
-            status=DeviceStatus.BLOCKED
-        ).count()
-        ctx["pending_request_count"] = AccessRequest.objects.filter(
-            status=AccessRequestStatus.PENDING
-        ).count()
         ctx["classes"] = (
             LabClass.objects.filter(teacher=user)
+            .select_related("batch")
             .annotate(joined_count=Count("attendance"))
             .order_by("-created_at")[:50]
         )

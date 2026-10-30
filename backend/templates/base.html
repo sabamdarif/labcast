@@ -40,9 +40,7 @@
         {% if user.is_authenticated %}
           <nav>
             <a href="{% url 'dashboard' %}">Dashboard</a>
-            {% if user.is_superuser %}
-              <a href="{% url 'host:home' %}">Host</a>
-            {% endif %}
+            <a href="{% url 'batch-list' %}">Batches</a>
             <button type="button" class="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
               <span class="theme-toggle__icon"><i class="fa-solid fa-moon"></i></span>
             </button>
@@ -50,11 +48,7 @@
               <div class="user-avatar">{{ user.username|slice:":1"|upper }}</div>
               <span>{{ user.username }}</span>
             </div>
-            {% if user.is_superuser %}
-              <a href="{% url 'host:logout' %}" class="logout-link"><i class="fa-solid fa-right-from-bracket"></i>Log out</a>
-            {% else %}
-              <a href="{% url 'accounts:logout' %}" class="logout-link"><i class="fa-solid fa-right-from-bracket"></i>Log out</a>
-            {% endif %}
+            <a href="{% url 'accounts:logout' %}" class="logout-link"><i class="fa-solid fa-right-from-bracket"></i>Log out</a>
           </nav>
         {% endif %}
       </header>

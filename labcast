@@ -35,8 +35,7 @@ Commands:
   cert-force  Regenerate cert unconditionally
   hosts       Ensure /etc/hosts has the domain entry
   urls        Print all accessible URLs
-  add-teacher Create or update a teacher account (and optionally register their device)
-  add-host    Create or update a host (superuser) account for the admin panel
+  add-teacher Create or update a teacher account
   tunnel      Start a Cloudflare quick tunnel and wire CSRF_TRUSTED_ORIGINS
   tunnel-stop Stop the tunnel started by 'tunnel'
 
@@ -56,10 +55,8 @@ Examples:
   NODE_IP=203.0.113.9 ${SCRIPT_NAME} up   # pin a public server address
   ${SCRIPT_NAME} tunnel
   TUNNEL_TOKEN=<tok> ${SCRIPT_NAME} tunnel
-  ${SCRIPT_NAME} add-teacher --username alice --password s3cr3t --ip 192.168.1.50 --label "Alice's PC"
-  ${SCRIPT_NAME} add-host --username admin --password s3cr3t --email admin@example.com
+  ${SCRIPT_NAME} add-teacher --username alice --password s3cr3t
   ${SCRIPT_NAME} add-teacher --help
-  ${SCRIPT_NAME} add-host --help
 EOF
 }
 
@@ -596,22 +593,14 @@ Teachers & Students (over LAN)
   https://${DOMAIN}
 
   Teacher pages
-  /dashboard/              -- Class Overview (stats, live class, history)
-  /dashboard/requests/     -- Approve/reject 'Ask To Join' requests
-  /dashboard/blocked/      -- View & unblock devices
-  /dashboard/enroll/       -- Enroll lab devices by IP
-  /classes/<code>/         -- Class control surface (roster, requests, actions)
+  /dashboard/              -- Overview: batches, live class, history
+  /dashboard/batches/      -- Batches; upload each cohort's student CSV here
+  /classes/<code>/         -- One class: live roster or attendance
   /broadcast/<code>/teach/ -- Share screen (LiveKit)
 
   Student pages
-  /join/                   -- Enter a 6-digit class code to join
-  /class/<code>/           -- Join a class (Ask To Join / identity / watch)
-
-Host System Admin
------------------
-
-  /host/                   -- Register teacher devices, security-event log
-    (served on the main host, auth-gated to superusers; no :8443, no Django admin)
+  /join/                   -- Enter the class code and your roll number
+  /<code>/                 -- The class itself (waiting room / broadcast)
 
 Infrastructure
 --------------
@@ -662,69 +651,24 @@ cmd_add_teacher() {
 
     _at_username=""
     _at_password=""
-    _at_ip=""
-    _at_label=""
 
     while [ "$#" -gt 0 ]; do
         case "$1" in
             --username) _at_username="$2"; shift 2 ;;
             --password) _at_password="$2"; shift 2 ;;
-            --ip)       _at_ip="$2";       shift 2 ;;
-            --label)    _at_label="$2";    shift 2 ;;
             *) echo "${SCRIPT_NAME} add-teacher: unknown option: $1"; exit 1 ;;
         esac
     done
 
     if [ -z "$_at_username" ] || [ -z "$_at_password" ]; then
-        echo "Usage: ${SCRIPT_NAME} add-teacher --username <name> --password <pass> [--ip <ip>] [--label <label>]"
+        echo "Usage: ${SCRIPT_NAME} add-teacher --username <name> --password <pass>"
         exit 1
     fi
 
     _at_args=()
     _at_args+=(--username="${_at_username}" --password="${_at_password}")
-    [ -n "$_at_ip" ]    && _at_args+=(--ip="${_at_ip}")
-    [ -n "$_at_label" ] && _at_args+=(--label="${_at_label}")
 
     _manage add_teacher "${_at_args[@]}"
-}
-
-
-# ---------------------------------------------------------------------------
-# Add host
-# ---------------------------------------------------------------------------
-
-cmd_add_host() {
-    # Forward --help to the management command so it shows its own usage.
-    for arg in "$@"; do
-        if [ "$arg" = "--help" ] || [ "$arg" = "-h" ]; then
-            (cd backend && uv run manage.py add_host --help)
-            return
-        fi
-    done
-
-    _ah_username=""
-    _ah_password=""
-    _ah_email=""
-
-    while [ "$#" -gt 0 ]; do
-        case "$1" in
-            --username) _ah_username="$2"; shift 2 ;;
-            --password) _ah_password="$2"; shift 2 ;;
-            --email)    _ah_email="$2";    shift 2 ;;
-            *) echo "${SCRIPT_NAME} add-host: unknown option: $1"; exit 1 ;;
-        esac
-    done
-
-    if [ -z "$_ah_username" ] || [ -z "$_ah_password" ]; then
-        echo "Usage: ${SCRIPT_NAME} add-host --username <name> --password <pass> [--email <email>]"
-        exit 1
-    fi
-
-    _ah_args=()
-    _ah_args+=(--username="${_ah_username}" --password="${_ah_password}")
-    [ -n "$_ah_email" ] && _ah_args+=(--email="${_ah_email}")
-
-    _manage add_host "${_ah_args[@]}"
 }
 
 
@@ -1000,7 +944,6 @@ case "$COMMAND" in
     hosts)       cmd_hosts ;;
     urls)        cmd_urls ;;
     add-teacher) shift; cmd_add_teacher "$@" ;;
-    add-host)    shift; cmd_add_host "$@" ;;
     tunnel)      cmd_tunnel ;;
     tunnel-stop) cmd_tunnel_stop ;;
     help|--help|-h) cmd_help ;;

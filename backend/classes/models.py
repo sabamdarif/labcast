@@ -13,6 +13,53 @@ class ClassStatus(models.TextChoices):
     ENDED = "ENDED", "Ended"
 
 
+class Batch(models.Model):
+    """
+    A student cohort a teacher teaches, e.g. "2025-29".
+
+    A batch owns its roster (`BatchStudent`) and every class the teacher runs for
+    that cohort. The roster is uploaded once and reused by each class, so the
+    teacher does not re-enter the same students every session.
+    """
+
+    teacher = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="batches",
+    )
+    name = models.CharField(max_length=100, help_text='e.g. "2025-29"')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name_plural = "batches"
+        constraints = [
+            models.UniqueConstraint(fields=["teacher", "name"], name="unique_batch_per_teacher"),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class BatchStudent(models.Model):
+    """One student on a batch roster. Roll number is unique within the batch."""
+
+    batch = models.ForeignKey(Batch, on_delete=models.CASCADE, related_name="students")
+    roll_number = models.CharField(max_length=50)
+    name = models.CharField(max_length=200)
+
+    class Meta:
+        ordering = ["roll_number"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["batch", "roll_number"], name="unique_roll_per_batch"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.roll_number} — {self.name}"
+
+
 def generate_class_code() -> str:
     """
     A random 6-digit code, 000000-999999, returned as a zero-padded string.
@@ -52,6 +99,12 @@ class LabClass(models.Model):
         on_delete=models.PROTECT,
         related_name="classes",
         limit_choices_to={"is_teacher": True},
+    )
+    batch = models.ForeignKey(
+        Batch,
+        on_delete=models.CASCADE,
+        related_name="classes",
+        help_text="The cohort this session belongs to; its roster decides who may join.",
     )
     code = models.CharField(
         max_length=6,

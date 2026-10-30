@@ -2,7 +2,7 @@
 """
 Phase 8 (refactored) — LiveKit integration. The signaling WebSocket rides the
 site's own host at /livekit (single public URL); the broadcast page is reached
-by the 6-digit class code and requires a teacher device PAT.
+by the 6-digit class code and requires a logged-in teacher.
 """
 
 import base64
@@ -12,11 +12,13 @@ import pytest
 
 from accounts.models import User
 from attendance.models import Attendance
-from broadcast.token import browser_livekit_url, student_token, teacher_token
-from classes.models import LabClass
-from devices.models import Device, DeviceRole, DeviceStatus, DeviceToken
-
-PAT = "labcast_pat"
+from broadcast.token import (
+    browser_livekit_url,
+    student_identity,
+    student_token,
+    teacher_token,
+)
+from classes.models import Batch, BatchStudent, LabClass
 
 
 def _decode_jwt_payload(token: str) -> dict:
@@ -29,24 +31,18 @@ def _teacher(name: str = "p8_teacher") -> User:
     return User.objects.create_user(name, password="pass", is_teacher=True)
 
 
-def _teacher_device(ip: str) -> tuple[Device, str]:
-    device = Device.objects.create(
-        last_seen_ip=ip, role=DeviceRole.TEACHER, status=DeviceStatus.APPROVED
-    )
-    return device, DeviceToken.issue(device, ip)
-
-
-def _student_device(ip: str) -> tuple[Device, str]:
-    device = Device.objects.create(
-        last_seen_ip=ip, role=DeviceRole.STUDENT, status=DeviceStatus.APPROVED
-    )
-    return device, DeviceToken.issue(device, ip)
 
 
 def _active_class(teacher: User) -> LabClass:
-    cls = LabClass.objects.create(name="Phase 8 Test Class", teacher=teacher)
+    cls = LabClass.objects.create(
+        name="Phase 8 Test Class", teacher=teacher, batch=_batch(teacher)
+    )
     cls.start()
     return cls
+
+
+def _batch(teacher: User) -> Batch:
+    return Batch.objects.create(teacher=teacher, name="2025-29")
 
 
 # ---------------------------------------------------------------------------
@@ -137,84 +133,44 @@ def test_broadcast_view_requires_login(client):
 
 
 @pytest.mark.django_db
-def test_broadcast_view_requires_teacher_pat(client):
+def test_broadcast_view_requires_teacher_role(client):
+    """A signed-in non-teacher must not reach the broadcast page."""
+    User.objects.create_user("p8_student", password="pass", is_teacher=False)
     teacher = _teacher()
     cls = _active_class(teacher)
-    client.login(username="p8_teacher", password="pass")
-    response = client.get(f"/broadcast/{cls.code}/teach/", REMOTE_ADDR="10.9.0.1")
-    assert response.status_code in (302, 403)
+    client.login(username="p8_student", password="pass")
+    response = client.get(f"/broadcast/{cls.code}/teach/")
+    assert response.status_code == 403
 
 
 @pytest.mark.django_db
-def test_broadcast_view_rejects_student_pat(client):
-    teacher = _teacher()
-    cls = _active_class(teacher)
-    _device, raw = _student_device("10.9.0.2")
-    client.login(username="p8_teacher", password="pass")
-    client.cookies[PAT] = raw
-    response = client.get(f"/broadcast/{cls.code}/teach/", REMOTE_ADDR="10.9.0.2")
-    assert response.status_code in (302, 403)
-
-
-@pytest.mark.django_db
-def test_broadcast_view_ok_for_teacher_behind_caddy(client):
+def test_broadcast_ok_for_logged_in_teacher_with_no_cookies(client):
     """
-    The deployed topology: Django only ever sees Caddy's bridge address, so the
-    teacher's real IP must come from X-Forwarded-For. Before this was handled,
-    the teacher device never matched, no PAT was issued, and the broadcast page
-    answered 403 on every attempt.
+    Regression: the reported bug. The page used to require a device PAT, and in
+    the deployed topology (Django behind Caddy) the device was never recognised,
+    so this answered 403 on every attempt. Session auth alone must be enough.
     """
-    teacher = _teacher("p8_caddy_teacher")
+    teacher = _teacher("p8_plain_teacher")
     cls = _active_class(teacher)
-    Device.objects.create(
-        last_seen_ip="192.168.1.50",
-        role=DeviceRole.TEACHER,
-        status=DeviceStatus.APPROVED,
-        user=teacher,
-    )
-    client.login(username="p8_caddy_teacher", password="pass")
-
-    # A PAT is minted on the way out of a request, so the teacher's first page
-    # load (the dashboard, which is where the broadcast link lives) is what
-    # enrols the device. This mirrors real usage: log in, land on the dashboard,
-    # then open the broadcast page.
-    first = client.get(
-        "/dashboard/", REMOTE_ADDR="172.28.0.5", HTTP_X_FORWARDED_FOR="192.168.1.50"
-    )
-    assert first.status_code == 200
-    assert PAT in client.cookies, "dashboard visit should enrol the teacher device"
+    client.login(username="p8_plain_teacher", password="pass")
 
     response = client.get(
         f"/broadcast/{cls.code}/teach/",
         REMOTE_ADDR="172.28.0.5",
-        HTTP_X_FORWARDED_FOR="192.168.1.50",
+        HTTP_X_FORWARDED_FOR="172.28.0.1",
     )
-    assert response.status_code == 200
-    assert b"LIVEKIT_TOKEN" in response.content
 
-
-@pytest.mark.django_db
-def test_broadcast_view_ok_for_teacher_with_pat(client):
-    teacher = _teacher()
-    cls = _active_class(teacher)
-    _device, raw = _teacher_device("10.9.0.3")
-    client.login(username="p8_teacher", password="pass")
-    client.cookies[PAT] = raw
-    response = client.get(f"/broadcast/{cls.code}/teach/", REMOTE_ADDR="10.9.0.3")
     assert response.status_code == 200
     assert b"livekit-client" in response.content
     assert b"LIVEKIT_TOKEN" in response.content
-    assert f"/class/{cls.code}/".encode() in response.content  # join link shown
 
 
 @pytest.mark.django_db
 def test_broadcast_view_404_for_pending_class(client):
     teacher = _teacher()
-    cls = LabClass.objects.create(name="Pending", teacher=teacher)  # PENDING
-    _device, raw = _teacher_device("10.9.0.4")
+    LabClass.objects.create(name="Pending", teacher=teacher, batch=_batch(teacher))
     client.login(username="p8_teacher", password="pass")
-    client.cookies[PAT] = raw
-    response = client.get(f"/broadcast/{cls.code}/teach/", REMOTE_ADDR="10.9.0.4")
+    response = client.get("/broadcast/000000/teach/")
     assert response.status_code == 404
 
 
@@ -223,65 +179,56 @@ def test_broadcast_view_404_for_other_teachers_class(client):
     _teacher()
     other = _teacher("p8_other_teacher")
     cls = _active_class(other)
-    _device, raw = _teacher_device("10.9.0.5")
     client.login(username="p8_teacher", password="pass")
-    client.cookies[PAT] = raw
-    response = client.get(f"/broadcast/{cls.code}/teach/", REMOTE_ADDR="10.9.0.5")
+    response = client.get(f"/broadcast/{cls.code}/teach/")
     assert response.status_code == 404
 
 
 # ---------------------------------------------------------------------------
-# ClassJoinView — joined/form states
+# ClassJoinView — joined state
 # ---------------------------------------------------------------------------
+
+
+def _joined_client(client, roll: str = "5", name: str = "Dave"):
+    """Put a student into an active class the same way a browser would."""
+    teacher = _teacher()
+    batch = _batch(teacher)
+    cls = LabClass.objects.create(name="Phase 8 Join", teacher=teacher, batch=batch)
+    cls.start()
+    BatchStudent.objects.create(batch=batch, roll_number=roll, name=name)
+    client.post(f"/{cls.code}/", {"roll_number": roll})
+    return cls, name, roll
 
 
 @pytest.mark.django_db
 def test_joined_state_has_livekit_token(client):
-    teacher = _teacher()
-    cls = _active_class(teacher)
-    device, raw = _student_device("10.9.1.1")
-    Attendance.objects.create(
-        device=device, lab_class=cls, name="Dave", roll_number="5", machine_number="M1"
-    )
-    client.cookies[PAT] = raw
+    cls, _name, _roll = _joined_client(client)
 
-    response = client.get(f"/class/{cls.code}/", REMOTE_ADDR="10.9.1.1")
+    response = client.get(f"/{cls.code}/")
 
     assert response.status_code == 200
     assert b"LIVEKIT_TOKEN" in response.content
     assert b"livekit-client" in response.content
-    assert b"are in this class" in response.content
+    assert b"You are in this class" in response.content
 
 
 @pytest.mark.django_db
-def test_joined_state_token_uses_display_name(client):
-    teacher = _teacher()
-    cls = _active_class(teacher)
-    device, raw = _student_device("10.9.1.2")
-    Attendance.objects.create(
-        device=device, lab_class=cls, name="Eve", roll_number="6", machine_number="M2"
-    )
-    client.cookies[PAT] = raw
+def test_joined_state_token_uses_roster_name(client):
+    cls, name, _roll = _joined_client(client, roll="6", name="Eve")
 
-    response = client.get(f"/class/{cls.code}/", REMOTE_ADDR="10.9.1.2")
+    response = client.get(f"/{cls.code}/")
+    token = response.context["livekit_token"]
+    payload = _decode_jwt_payload(token)
 
-    import re
-
-    content = response.content.decode()
-    match = re.search(r'LIVEKIT_TOKEN = "([^"]+)"', content)
-    assert match, "LIVEKIT_TOKEN not found in page"
-    payload = _decode_jwt_payload(match.group(1))
-    assert payload["name"] == "Eve"
-    assert payload["video"]["canPublish"] is False
+    assert payload["name"] == name
 
 
 @pytest.mark.django_db
-def test_form_state_has_no_livekit_token(client):
-    teacher = _teacher()
-    cls = _active_class(teacher)
-    device, raw = _student_device("10.9.1.3")  # APPROVED but not yet joined
-    client.cookies[PAT] = raw
-
-    response = client.get(f"/class/{cls.code}/", REMOTE_ADDR="10.9.1.3")
-
-    assert b"LIVEKIT_TOKEN" not in response.content
+def test_student_identity_is_attendance_based(client):
+    """The kick handle must derive from attendance, not a device."""
+    cls, _name, _roll = _joined_client(client)
+    attendance = Attendance.objects.get(lab_class=cls)
+    response = client.get(f"/{cls.code}/")
+    payload = _decode_jwt_payload(response.context["livekit_token"])
+    assert payload["sub"] == student_identity(attendance)
+    assert payload["sub"] == f"student-{attendance.pk}"

@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 """
-LiveKit token generation + a small admin helper to disconnect participants.
+LiveKit token generation + a helper to disconnect participants.
 
-PAT  = long-term device identity (devices.DeviceToken).
-This = short-lived LiveKit JWT, issued when a session starts.
+Every identity here is short-lived and derived from the Django session or the
+LiveKit JWT itself; nothing is stored on the client as a long-term credential.
 """
 
 import asyncio
@@ -39,6 +39,17 @@ def student_token(room_id: str, identity: str, display_name: str) -> str:
         )
         .to_jwt()
     )
+
+
+def student_identity(attendance) -> str:  # noqa: ANN001
+    """
+    The LiveKit identity for one student in one class.
+
+    Single source of truth: the join view issues the token with this string and
+    the kick paths disconnect by it. If the two ever drift apart, kicking
+    silently stops working — a student stays in the room with a dead session.
+    """
+    return f"student-{attendance.pk}"
 
 
 def browser_livekit_url(request):  # noqa: ANN001

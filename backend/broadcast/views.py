@@ -3,16 +3,19 @@ from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.views.generic import View
 
-from accounts.views import TeacherDeviceRequiredMixin
+from accounts.views import TeacherRequiredMixin
 from broadcast.token import browser_livekit_url, teacher_token
 from broadcast.turn import get_cloudflare_turn_credentials
 from classes.models import ClassStatus, LabClass
 
 
-class TeacherBroadcastView(TeacherDeviceRequiredMixin, View):
+class TeacherBroadcastView(TeacherRequiredMixin, View):
     """
-    Teacher screen-share page. Requires a teacher device PAT + Django login.
-    Auto-starts the share in the template/JS. Only available while ACTIVE.
+    Teacher screen-share page. Requires Django login as a teacher.
+
+    Device identity is gone, so this is a plain session-auth gate: a teacher who
+    is signed in can publish. Auto-starts the share in the template/JS, and is
+    only available while the class is ACTIVE.
     """
 
     def get(self, request, code):  # type: ignore[override]

@@ -1,0 +1,196 @@
+# SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+"""
+Batch management: cohorts, their CSV rosters, and roll-number bans.
+
+A batch is a teacher's student group (e.g. "2025-29"). Its roster is uploaded
+once and every class in the batch draws from it, so the teacher does not
+re-enter the same students each session.
+"""
+
+from django.contrib import messages
+from django.db import transaction
+from django.db.models import Count, QuerySet
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.generic import View
+
+from accounts.views import TeacherRequiredMixin
+from classes.forms import BatchForm, RosterUploadForm
+from classes.models import Batch, BatchStudent, ClassStatus, LabClass
+from classes.roster import parse_roster
+from security.models import BannedRoll
+
+
+def _teacher_batch(request, pk: int) -> Batch:
+    return get_object_or_404(Batch, pk=pk, teacher=request.user)
+
+
+def _batch_list(user) -> QuerySet[Batch]:
+    """A teacher's batches with the counts the list template renders."""
+    return (
+        Batch.objects.filter(teacher=user)
+        .annotate(
+            student_count=Count("students", distinct=True),
+            class_count=Count("classes", distinct=True),
+        )
+        .order_by("-created_at")
+    )
+
+
+def _ingest(batch: Batch, upload) -> tuple[int, list[str], str]:
+    """
+    Read an UploadedFile into the batch roster.
+
+    Returns (saved_count, warnings, error). Upserts on (batch, roll_number) so
+    re-uploading a corrected file updates names without duplicating rows.
+    """
+    parsed = parse_roster(upload.read())
+    if not parsed.ok:
+        return 0, parsed.warnings, parsed.error
+
+    with transaction.atomic():
+        for row in parsed.rows:
+            BatchStudent.objects.update_or_create(
+                batch=batch,
+                roll_number=row["roll_number"],
+                defaults={"name": row["name"]},
+            )
+    return len(parsed.rows), parsed.warnings, ""
+
+
+class BatchListView(TeacherRequiredMixin, View):
+    """All of a teacher's batches, with student and class counts."""
+
+    template_name = "classes/batch_list.html"
+
+    def get(self, request):  # type: ignore[override]
+        return render(
+            request,
+            self.template_name,
+            {"batches": _batch_list(request.user), "form": BatchForm()},
+        )
+
+    def post(self, request):  # type: ignore[override]
+        form = BatchForm(request.POST, request.FILES)
+        if not form.is_valid():
+            return render(
+                request,
+                self.template_name,
+                {"batches": _batch_list(request.user), "form": form},
+            )
+
+        name = form.cleaned_data["name"].strip()
+        if Batch.objects.filter(teacher=request.user, name=name).exists():
+            form.add_error("name", "You already have a batch with that name.")
+            return render(
+                request,
+                self.template_name,
+                {"batches": _batch_list(request.user), "form": form},
+            )
+
+        batch = Batch.objects.create(teacher=request.user, name=name)
+
+        upload = form.cleaned_data.get("roster")
+        if upload:
+            saved, warnings, error = _ingest(batch, upload)
+            if error:
+                # Keep the batch — the teacher can fix the file and re-upload
+                # from the batch page rather than losing the name they typed.
+                messages.error(request, f"Roster not imported: {error}")
+            else:
+                messages.success(request, f"Imported {saved} students into “{name}”.")
+            for warning in warnings:
+                messages.warning(request, warning)
+
+        return redirect("batch-detail", pk=batch.pk)
+
+
+class BatchDetailView(TeacherRequiredMixin, View):
+    """One batch: roster, its classes, and their attendance."""
+
+    template_name = "classes/batch_detail.html"
+
+    def get(self, request, pk):  # type: ignore[override]
+        batch = _teacher_batch(request, pk)
+        return render(
+            request,
+            self.template_name,
+            {
+                "batch": batch,
+                "students": batch.students.all(),
+                "classes": batch.classes.annotate(
+                    present_count=Count("attendance", distinct=True)
+                ).order_by("-created_at"),
+                "bans": batch.bans.all(),
+                "banned_rolls": set(batch.bans.values_list("roll_number", flat=True)),
+                "upload_form": RosterUploadForm(),
+            },
+        )
+
+    def post(self, request, pk):  # type: ignore[override]
+        """Create a new class inside this batch."""
+        batch = _teacher_batch(request, pk)
+        now = timezone.now()
+        LabClass.objects.create(
+            teacher=request.user,
+            batch=batch,
+            name=now.strftime("%b %d, %H:%M"),
+            status=ClassStatus.PENDING,
+        )
+        messages.success(request, "Class created. Start it to get a join code.")
+        return redirect("batch-detail", pk=batch.pk)
+
+
+class BatchRosterUploadView(TeacherRequiredMixin, View):
+    """Replace or extend a batch roster from a CSV."""
+
+    def post(self, request, pk):  # type: ignore[override]
+        batch = _teacher_batch(request, pk)
+        form = RosterUploadForm(request.POST, request.FILES)
+        if not form.is_valid():
+            messages.error(request, "Choose a CSV file to upload.")
+            return redirect("batch-detail", pk=batch.pk)
+
+        saved, warnings, error = _ingest(batch, form.cleaned_data["roster"])
+        if error:
+            messages.error(request, f"Roster not imported: {error}")
+        else:
+            messages.success(request, f"Imported {saved} students.")
+        for warning in warnings:
+            messages.warning(request, warning)
+        return redirect("batch-detail", pk=batch.pk)
+
+
+class BatchStudentDeleteView(TeacherRequiredMixin, View):
+    """Remove a single roll from the batch roster."""
+
+    def post(self, request, pk, student_id):  # type: ignore[override]
+        batch = _teacher_batch(request, pk)
+        BatchStudent.objects.filter(batch=batch, pk=student_id).delete()
+        messages.success(request, "Student removed from the batch.")
+        return redirect("batch-detail", pk=batch.pk)
+
+
+class BanRollView(TeacherRequiredMixin, View):
+    """Ban a roll number from this batch."""
+
+    def post(self, request, pk):  # type: ignore[override]
+        batch = _teacher_batch(request, pk)
+        roll = request.POST.get("roll_number", "").strip()
+        reason = request.POST.get("reason", "").strip()
+        if not roll:
+            messages.error(request, "Enter a roll number to ban.")
+            return redirect("batch-detail", pk=batch.pk)
+        BannedRoll.ban(batch, roll, reason=reason, created_by=request.user)
+        messages.success(request, f"{roll} is banned from “{batch.name}”.")
+        return redirect("batch-detail", pk=batch.pk)
+
+
+class UnbanRollView(TeacherRequiredMixin, View):
+    """Lift a ban."""
+
+    def post(self, request, pk, roll_number):  # type: ignore[override]
+        batch = _teacher_batch(request, pk)
+        BannedRoll.unban(batch, roll_number)
+        messages.success(request, f"{roll_number} may join again.")
+        return redirect("batch-detail", pk=batch.pk)

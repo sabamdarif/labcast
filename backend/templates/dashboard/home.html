@@ -1,24 +1,24 @@
 {% extends "base.html" %}
-{% block title %}Class Overview — LabCast{% endblock %}
+{% block title %}Dashboard — LabCast{% endblock %}
 {% block content %}
-<h1>Class Overview</h1>
+<h1>Dashboard</h1>
 
 <section class="stats-grid mb-3">
-  <a href="{% url 'enroll-devices' %}" class="stat-card stat-link">
+  <a href="{% url 'batch-list' %}" class="stat-card stat-link">
+    <h3>Batches</h3>
+    <span class="stat-value">{{ batches|length }}</span>
+    <span class="stat-label">YOUR COHORTS</span>
+  </a>
+  <div class="stat-card">
     <h3>Total Students</h3>
     <span class="stat-value">{{ student_count }}</span>
-    <span class="stat-label">APPROVED DEVICES</span>
-  </a>
-  <a href="{% url 'blocked-devices' %}" class="stat-card stat-link">
-    <h3>Blocked Devices</h3>
-    <span class="stat-value">{{ blocked_device_count }}</span>
-    <span class="stat-label">BLOCKED</span>
-  </a>
-  <a href="{% url 'pending-requests' %}" class="stat-card stat-link">
-    <h3>Pending Requests</h3>
-    <span class="stat-value">{{ pending_request_count }}</span>
-    <span class="stat-label">PENDING</span>
-  </a>
+    <span class="stat-label">ON YOUR ROSTERS</span>
+  </div>
+  <div class="stat-card">
+    <h3>Classes</h3>
+    <span class="stat-value">{{ classes|length }}</span>
+    <span class="stat-label">RUN SO FAR</span>
+  </div>
 </section>
 
 {% if active_class %}
@@ -29,6 +29,7 @@
         <span class="badge badge-active">Live now</span>
         <strong>{{ active_class.name }}</strong>
         <span class="text-sm text-muted">#{{ active_class.code }}</span>
+        <span class="text-sm text-muted">· {{ active_class.batch.name }}</span>
       </div>
       <div class="flex gap-1">
         <a href="{% url 'classes:detail' active_class.code %}" class="btn btn-sm btn-outline"><i class="fa-solid fa-gear"></i> Manage</a>
@@ -39,36 +40,39 @@
 </section>
 {% endif %}
 
-<button id="create-class-btn" class="btn btn-primary btn-lg"><i class="fa-solid fa-plus"></i> Create class</button>
-
-<div id="class-modal" class="modal-overlay" style="display:none">
-  <div class="modal">
-    <div class="modal-header">
-      <h3>New Classroom Session</h3>
-      <button class="modal-close" onclick="closeClassModal()"><i class="fa-solid fa-xmark"></i></button>
-    </div>
-    <div class="modal-body">
-      <div class="card mb-2" style="background: var(--surface-container-low); border: 1.5px solid var(--surface-container-highest); text-align: center; padding: 1.25rem;">
-        <span class="stat-label">CLASS PIN (SHOWN TO STUDENTS)</span>
-        <div id="modal-class-pin" class="pin-code-digits" style="font-size: 2.25rem; margin: 0.5rem 0; letter-spacing: 0.2em;">------</div>
-        <p class="text-sm text-muted" style="margin: 0;">Students can enter this 6-digit PIN on the LabCast home page.</p>
-      </div>
-
-      <div class="form-group mb-2">
-        <label class="form-label" for="join-url">Numeric Direct URL</label>
-        <div class="url-copy-box">
-          <input type="text" id="join-url" readonly class="url-copy-input" onclick="this.select()">
-          <button type="button" class="btn btn-outline btn-sm" id="copy-btn" onclick="copyJoinUrl()"><i class="fa-solid fa-copy"></i> Copy Link</button>
-        </div>
-      </div>
-
-      <div class="mt-2 flex gap-1 justify-between">
-        <button id="start-class-btn" class="btn btn-primary" onclick="startClass()">Start class <i class="fa-solid fa-arrow-right"></i></button>
-        <button class="btn btn-outline" onclick="closeClassModal()">Close</button>
-      </div>
-    </div>
+<section class="mb-3">
+  <div class="section-heading flex flex-wrap gap-1" style="justify-content:space-between;align-items:center;">
+    <h2>Your batches</h2>
+    <a href="{% url 'batch-list' %}" class="btn btn-primary"><i class="fa-solid fa-plus"></i> Add batch</a>
   </div>
-</div>
+  {% if batches %}
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>BATCH</th><th>STUDENTS</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for batch in batches %}
+              <tr>
+                <td><a href="{% url 'batch-detail' batch.pk %}">{{ batch.name }}</a></td>
+                <td class="text-sm text-muted">{{ batch.student_count }}</td>
+                <td><a href="{% url 'batch-detail' batch.pk %}" class="btn btn-sm btn-outline">Open</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% else %}
+    <div class="card">
+      <div class="empty-state">
+        <p>No batches yet.</p>
+        <p class="hint">Create a batch (e.g. “2025-29”), upload its student list, then run classes from it.</p>
+      </div>
+    </div>
+  {% endif %}
+</section>
 
 <section class="mt-3 mb-3">
   <div class="section-heading">
@@ -81,6 +85,7 @@
           <thead>
             <tr>
               <th>NAME</th>
+              <th>BATCH</th>
               <th>CODE</th>
               <th>STATUS</th>
               <th>JOINED</th>
@@ -91,14 +96,13 @@
             {% for cls in classes %}
               <tr>
                 <td><a href="{% url 'classes:detail' cls.code %}">{{ cls.name }}</a></td>
+                <td class="text-sm text-muted">{{ cls.batch.name }}</td>
                 <td class="mono">{{ cls.code }}</td>
                 <td><span class="badge badge-{{ cls.status|lower }}">{{ cls.get_status_display }}</span></td>
                 <td class="text-sm text-muted">{{ cls.joined_count }}</td>
                 <td>
                   {% if cls.status == "PENDING" %}
-                    <form method="post" action="{% url 'classes:start' cls.code %}" class="inline-form">
-                      {% csrf_token %}<button type="submit" class="btn btn-sm btn-primary">Start <i class="fa-solid fa-arrow-right"></i></button>
-                    </form>
+                    <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-primary">Start <i class="fa-solid fa-arrow-right"></i></a>
                   {% elif cls.status == "ACTIVE" %}
                     <a href="{% url 'broadcast:teach' cls.code %}" class="btn btn-sm btn-primary"><i class="fa-solid fa-tv"></i> Broadcast</a>
                   {% else %}
@@ -115,60 +119,9 @@
     <div class="card">
       <div class="empty-state">
         <p>No classes yet.</p>
-        <p class="hint">Create a class to start broadcasting.</p>
+        <p class="hint">Open a batch and create a class to start broadcasting.</p>
       </div>
     </div>
   {% endif %}
 </section>
-{% endblock %}
-{% block scripts %}
-<script>
-const csrf = '{{ csrf_token }}';
-let _code = null;
-
-document.getElementById('create-class-btn').addEventListener('click', async () => {
-  const r = await fetch('{% url "classes:create" %}', {method: 'POST', headers: {'X-CSRFToken': csrf}});
-  const data = await r.json();
-  _code = data.code;
-  document.getElementById('modal-class-pin').textContent = data.code;
-  document.getElementById('join-url').value = data.join_url;
-  document.getElementById('class-modal').style.display = 'flex';
-});
-
-function copyJoinUrl() {
-  const input = document.getElementById('join-url');
-  if (!input || !input.value) return;
-  navigator.clipboard.writeText(input.value).then(() => {
-    const btn = document.getElementById('copy-btn');
-    if (btn) {
-      const orig = btn.textContent;
-      btn.textContent = 'Copied!';
-      btn.classList.add('btn-primary');
-      btn.classList.remove('btn-outline');
-      setTimeout(() => {
-        btn.textContent = orig;
-        btn.classList.remove('btn-primary');
-        btn.classList.add('btn-outline');
-      }, 2000);
-    }
-  });
-}
-
-function closeClassModal() {
-  document.getElementById('class-modal').style.display = 'none';
-  _code = null;
-}
-
-function startClass() {
-  if (!_code) return;
-  const f = document.createElement('form');
-  f.method = 'POST';
-  f.action = '{% url "classes:start" "__code__" %}'.replace('__code__', _code);
-  const i = document.createElement('input');
-  i.type = 'hidden'; i.name = 'csrfmiddlewaretoken'; i.value = csrf;
-  f.appendChild(i);
-  document.body.appendChild(f);
-  f.submit();
-}
-</script>
 {% endblock %}
