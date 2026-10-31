@@ -43,7 +43,7 @@
 <section class="mb-3">
   <div class="section-heading flex flex-wrap gap-1" style="justify-content:space-between;align-items:center;">
     <h2>Your batches</h2>
-    <a href="{% url 'batch-list' %}" class="btn btn-primary"><i class="fa-solid fa-plus"></i> Add batch</a>
+    <button type="button" class="btn btn-primary" onclick="openAddBatchModal()"><i class="fa-solid fa-plus"></i> Add batch</button>
   </div>
   {% if batches %}
     <div class="card">
@@ -133,4 +133,67 @@
     </div>
   {% endif %}
 </section>
+
+<div id="add-batch-modal" class="modal-overlay"{% if show_batch_modal %} style="display:flex;"{% endif %}>
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <h3>New batch</h3>
+      <button type="button" class="modal-close" onclick="closeAddBatchModal()" aria-label="Close modal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <form method="post" action="{% url 'dashboard' %}" enctype="multipart/form-data">
+        {% csrf_token %}
+        {{ batch_form.non_field_errors }}
+        <div class="form-group">
+          <label class="form-label">Batch name (year range)</label>
+          <div class="flex gap-1 items-center">
+            <div style="flex: 1;">
+              {{ batch_form.start_year }}
+            </div>
+            <span class="text-muted" style="font-weight: 600;">to</span>
+            <div style="flex: 1;">
+              {{ batch_form.end_year }}
+            </div>
+          </div>
+          {{ batch_form.start_year.errors }}
+          {{ batch_form.end_year.errors }}
+          {{ batch_form.name.errors }}
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="{{ batch_form.roster.id_for_label }}">{{ batch_form.roster.label }}</label>
+          {{ batch_form.roster }}
+          {{ batch_form.roster.errors }}
+        </div>
+        <div class="flex gap-1" style="justify-content: flex-end; margin-top: 1.25rem;">
+          <button type="button" class="btn btn-outline" onclick="closeAddBatchModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create batch</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+function openAddBatchModal() {
+  var modal = document.getElementById('add-batch-modal');
+  if (modal) modal.style.display = 'flex';
+}
+function closeAddBatchModal() {
+  var modal = document.getElementById('add-batch-modal');
+  if (modal) modal.style.display = 'none';
+}
+document.addEventListener('DOMContentLoaded', function() {
+  var modal = document.getElementById('add-batch-modal');
+  if (modal) {
+    modal.addEventListener('click', function(e) {
+      if (e.target === modal) closeAddBatchModal();
+    });
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape' && modal.style.display === 'flex') {
+        closeAddBatchModal();
+      }
+    });
+  }
+});
+</script>
 {% endblock %}

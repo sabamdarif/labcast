@@ -39,8 +39,6 @@
         </a>
         {% if user.is_authenticated %}
           <nav>
-            <a href="{% url 'dashboard' %}">Dashboard</a>
-            <a href="{% url 'batch-list' %}">Batches</a>
             <button type="button" class="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
               <span class="theme-toggle__icon"><i class="fa-solid fa-moon"></i></span>
             </button>

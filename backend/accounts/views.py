@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
+from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.auth.views import LoginView
 from django.db.models import Count
@@ -7,6 +8,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from django.views.generic import TemplateView
 
+from classes.forms import BatchForm
 from classes.models import Batch, BatchStudent, ClassStatus, LabClass
 
 from .forms import UnifiedAuthenticationForm
@@ -80,4 +82,28 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
             .annotate(joined_count=Count("attendance"))
             .order_by("-created_at")[:50]
         )
+        if "batch_form" not in ctx:
+            ctx["batch_form"] = BatchForm(teacher=user)
         return ctx
+
+    def post(self, request, *args, **kwargs):  # type: ignore[override]
+        form = BatchForm(request.POST, request.FILES, teacher=request.user)
+        if not form.is_valid():
+            ctx = self.get_context_data(batch_form=form, show_batch_modal=True)
+            return self.render_to_response(ctx)
+
+        name = form.cleaned_data["name"].strip()
+        batch = Batch.objects.create(teacher=request.user, name=name)
+        upload = form.cleaned_data.get("roster")
+        if upload:
+            from classes.batch_views import _ingest
+
+            saved, warnings, error = _ingest(batch, upload)
+            if error:
+                messages.error(request, f"Roster not imported: {error}")
+            else:
+                messages.success(request, f"Imported {saved} students into “{name}”.")
+            for warning in warnings:
+                messages.warning(request, warning)
+
+        return redirect("batch-detail", pk=batch.pk)

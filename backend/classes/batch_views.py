@@ -59,43 +59,52 @@ def _ingest(batch: Batch, upload) -> tuple[int, list[str], str]:
 
 
 class BatchListView(TeacherRequiredMixin, View):
-    """All of a teacher's batches, with student and class counts."""
-
-    template_name = "classes/batch_list.html"
+    """Redirect to dashboard or handle batch creation."""
 
     def get(self, request):  # type: ignore[override]
-        return render(
-            request,
-            self.template_name,
-            {"batches": _batch_list(request.user), "form": BatchForm(teacher=request.user)},
-        )
+        return redirect("dashboard")
 
     def post(self, request):  # type: ignore[override]
         form = BatchForm(request.POST, request.FILES, teacher=request.user)
         if not form.is_valid():
+            user = request.user
+            batches = (
+                Batch.objects.filter(teacher=user)
+                .annotate(student_count=Count("students", distinct=True))
+                .order_by("-created_at")
+            )
+            student_count = BatchStudent.objects.filter(batch__teacher=user).count()
+            active_class = (
+                LabClass.objects.filter(teacher=user, status=ClassStatus.ACTIVE)
+                .select_related("batch")
+                .first()
+            )
+            classes = (
+                LabClass.objects.filter(teacher=user)
+                .select_related("batch")
+                .annotate(joined_count=Count("attendance"))
+                .order_by("-created_at")[:50]
+            )
             return render(
                 request,
-                self.template_name,
-                {"batches": _batch_list(request.user), "form": form},
+                "dashboard/home.html",
+                {
+                    "batches": batches,
+                    "student_count": student_count,
+                    "active_class": active_class,
+                    "classes": classes,
+                    "batch_form": form,
+                    "show_batch_modal": True,
+                },
             )
 
         name = form.cleaned_data["name"].strip()
-        if Batch.objects.filter(teacher=request.user, name=name).exists():
-            form.add_error("name", "You already have a batch with that name.")
-            return render(
-                request,
-                self.template_name,
-                {"batches": _batch_list(request.user), "form": form},
-            )
-
         batch = Batch.objects.create(teacher=request.user, name=name)
 
         upload = form.cleaned_data.get("roster")
         if upload:
             saved, warnings, error = _ingest(batch, upload)
             if error:
-                # Keep the batch: the teacher can fix the file and re-upload
-                # from the batch page rather than losing the name they typed.
                 messages.error(request, f"Roster not imported: {error}")
             else:
                 messages.success(request, f"Imported {saved} students into “{name}”.")

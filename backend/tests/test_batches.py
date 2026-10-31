@@ -147,11 +147,35 @@ def test_batch_dropdown_has_start_and_end_year_selectors(client):
     teacher = _teacher()
     client.login(username=teacher.username, password="pass")
 
-    response = client.get(reverse("batch-list"))
+    response = client.get(reverse("dashboard"))
     assert response.status_code == 200
     content = response.content.decode()
     assert 'name="start_year"' in content
     assert 'name="end_year"' in content
+
+
+@pytest.mark.django_db
+def test_batch_list_url_redirects_to_dashboard(client):
+    teacher = _teacher()
+    client.login(username=teacher.username, password="pass")
+
+    response = client.get(reverse("batch-list"))
+    assert response.status_code == 302
+    assert response.url == reverse("dashboard")
+
+
+@pytest.mark.django_db
+def test_create_batch_on_dashboard(client):
+    teacher = _teacher()
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(
+        reverse("dashboard"),
+        {"start_year": "2025", "end_year": "2029"},
+        follow=True,
+    )
+    assert response.status_code == 200
+    assert Batch.objects.filter(teacher=teacher, name="2025-29").exists()
 
 
 @pytest.mark.django_db

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ batch.name }} — LabCast{% endblock %}
 {% block content %}
-<a href="{% url 'batch-list' %}" class="back-link"><i class="fa-solid fa-arrow-left"></i> All batches</a>
+<a href="{% url 'dashboard' %}" class="back-link"><i class="fa-solid fa-arrow-left"></i> All batches</a>
 <h1>{{ batch.name }}</h1>
 
 <div class="card mb-3">
