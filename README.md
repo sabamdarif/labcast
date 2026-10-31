@@ -461,8 +461,7 @@ labcast/
 ├── docker-compose.yml
 ├── scripts/            — Download helpers (LiveKit client, icons)
 ├── data/               — SQLite database (local SSD only)
-├── master_plan.md      — Full architecture and governance
-└── master_tasks.md     — Live roadmap
+└── labcast             — Management script (check, start, tunnel, accounts)
 ```
 
 ## Security model

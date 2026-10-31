@@ -95,7 +95,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# LiveKit — media plane (master_plan.md §2). LIVEKIT_URL is the server-side
+# LiveKit — media plane. LIVEKIT_URL is the server-side
 # SDK URL (container-to-container). LIVEKIT_PUBLIC_URL is the WebSocket address
 # browsers use; leave empty to derive from the HTTP Host header at request time.
 LIVEKIT_URL = os.environ.get("LIVEKIT_URL", "ws://livekit:7880")
@@ -110,7 +110,7 @@ LIVEKIT_PUBLIC_URL = os.environ.get("LIVEKIT_PUBLIC_URL", "")
 ROSTER_MAX_BYTES = 2 * 1024 * 1024
 ROSTER_MAX_ROWS = 5000
 
-# Cloudflare TURN — optional cross-network relay (master_plan.md §2). When unset,
+# Cloudflare TURN — optional cross-network relay. When unset,
 # broadcast/turn.py returns [] and browsers fall back to default STUN, so plain
 # LAN usage is unaffected.
 CLOUDFLARE_TURN_KEY_ID = os.environ.get("CLOUDFLARE_TURN_KEY_ID", "")
