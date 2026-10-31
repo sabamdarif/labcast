@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-# LabCast management script — system check, cert generation, start, URLs, logs
+# LabCast management script: system check, cert generation, start, URLs, logs
 
 set -euo pipefail
 
@@ -343,8 +343,9 @@ _sync_allowed_hosts() {
     want+=("localhost" "127.0.0.1" "$DOMAIN")
     # Native mode exposes the site on HOST_HTTP_PORT, and a browser there sends
     # "Host: <ip>:8080", which a bare IP entry does not match.
-    if [ -n "$NO_DOCKER" ] && [ -n "$ip" ]; then
-        want+=("${ip}:${HOST_HTTP_PORT}" "localhost:${HOST_HTTP_PORT}")
+    if [ -n "$NO_DOCKER" ]; then
+        [ -n "$ip" ] && want+=("${ip}:${HOST_HTTP_PORT}")
+        want+=("localhost:${HOST_HTTP_PORT}" "127.0.0.1:${HOST_HTTP_PORT}")
     fi
 
     local have added=""
@@ -1249,36 +1250,38 @@ cmd_urls() {
     cat <<EOF
 
 ===============================================================
-  LabCast -- Accessible URLs
+  LabCast: Accessible URLs
 ===============================================================
 
 Teachers & Students (over LAN)
 -------------------------------
 
-  Main app -- HTTP
+  Main app (HTTP)
+  http://127.0.0.1${hp}
   http://localhost${hp}
   http://${IP}${hp}
   http://${DOMAIN}${hp}
     Teacher dashboard, classes, student join pages
 
-  Main app -- HTTPS (self-signed cert)
+  Main app (HTTPS, self-signed cert)
+  https://127.0.0.1${sp}
   https://localhost${sp}
   https://${DOMAIN}${sp}
 
   Teacher pages
-  /dashboard/              -- Overview: batches, live class, history
-  /dashboard/batches/      -- Batches; upload each cohort's student CSV here
-  /classes/<code>/         -- One class: live roster or attendance
-  /broadcast/<code>/teach/ -- Share screen (LiveKit)
+  /dashboard/              : Overview (batches, live class, history)
+  /dashboard/batches/      : Batches (upload cohort student CSV)
+  /classes/<code>/         : One class (live roster or attendance)
+  /broadcast/<code>/teach/ : Share screen (LiveKit)
 
   Student pages
-  /join/                   -- Enter the class code and your roll number
-  /<code>/                 -- The class itself (waiting room / broadcast)
+  /join/                   : Enter class code and roll number
+  /<code>/                 : Live class (waiting room or broadcast)
 
 Infrastructure
 --------------
 
-  http://localhost:${HOST_LIVEKIT_PORT}    -- LiveKit dashboard (media server)
+  http://localhost:${HOST_LIVEKIT_PORT}    : LiveKit dashboard (media server)
 
 EOF
 }
@@ -1624,6 +1627,8 @@ cmd_up_native() {
         return 1
     fi
 
+    _sync_allowed_hosts
+
     # Port-qualified hostnames are added by _sync_allowed_hosts (run inside
     # cmd_check) because it knows the mode. The site is served on plain http and
     # https in native mode, so no forced redirect is wanted here.
@@ -1674,12 +1679,16 @@ cmd_up_native() {
         return 1
     }
 
+    cmd_urls
+
     # Django is the foreground process: it prints request logs like runserver
     # and its exit stops the stack.
     echo "  Starting django..."
+    echo "  ! Note: Access LabCast via Caddy at http://127.0.0.1:${HOST_HTTP_PORT}/ (do not open Django port ${HOST_DJANGO_PORT} directly)."
+    echo ""
     trap '_native_stop; exit 0' INT TERM
     (cd "$SCRIPT_DIR/backend" && UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" \
-        uv run manage.py runserver "0.0.0.0:${HOST_DJANGO_PORT}" --noreload)
+        uv run manage.py runserver "127.0.0.1:${HOST_DJANGO_PORT}" --noreload)
     local rc=$?
     trap - INT TERM
     _native_stop
