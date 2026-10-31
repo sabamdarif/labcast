@@ -312,17 +312,31 @@ main.container {
   border-color: var(--border-hover);
 }
 
+.logout-btn,
 .logout-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   color: var(--muted-foreground);
-  font-size: 0.875rem;
-  padding: 0.25rem 0.5rem;
-  border-radius: var(--radius-sm);
-  transition: background 0.15s;
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-container-low);
+  cursor: pointer;
+  text-decoration: none;
+  line-height: 1;
+  transition: all 0.15s ease;
 }
 
+.logout-btn:hover,
 .logout-link:hover {
-  background: var(--surface-container-low);
+  background: var(--surface-container);
+  border-color: var(--border-hover);
   color: var(--destructive);
+  text-decoration: none;
 }
 
 /* ── Typography Hierarchy ── */
@@ -370,6 +384,23 @@ code, .mono {
   color: var(--muted-foreground);
   margin-bottom: 1.75rem;
   font-weight: 400;
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--on-surface-variant);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  margin-bottom: 0.75rem;
+  transition: color 0.15s ease;
+}
+
+.back-link:hover {
+  color: var(--primary-container);
+  text-decoration: none;
 }
 
 /* ── Section Heading Rule ── */
@@ -489,6 +520,19 @@ code, .mono {
 
 .btn-danger-outlined:hover {
   background: var(--error-container);
+  color: var(--on-error-container);
+}
+
+.btn-outline-danger {
+  background: var(--card);
+  border-color: var(--border);
+  color: var(--error);
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-outline-danger:hover {
+  background: var(--error-container);
+  border-color: #fca5a5;
   color: var(--on-error-container);
 }
 
@@ -781,6 +825,34 @@ input[type="email"] {
   color: var(--foreground);
   transition: border-color 0.15s, box-shadow 0.15s;
   height: 2.5rem;
+}
+
+input[type="file"] {
+  height: auto;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.5rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+}
+
+input[type="file"]::file-selector-button {
+  border: 1px solid var(--border);
+  background: var(--surface-container);
+  color: var(--foreground);
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  margin-right: 0.75rem;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+input[type="file"]::file-selector-button:hover {
+  background: var(--surface-container-high);
+  border-color: var(--border-hover);
 }
 
 .form-group input:focus,

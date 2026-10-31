@@ -48,7 +48,10 @@
               <div class="user-avatar">{{ user.username|slice:":1"|upper }}</div>
               <span>{{ user.username }}</span>
             </div>
-            <a href="{% url 'accounts:logout' %}" class="logout-link"><i class="fa-solid fa-right-from-bracket"></i>Log out</a>
+            <form method="post" action="{% url 'accounts:logout' %}" class="inline-form">
+              {% csrf_token %}
+              <button type="submit" class="logout-btn"><i class="fa-solid fa-right-from-bracket"></i>Log out</button>
+            </form>
           </nav>
         {% endif %}
       </header>

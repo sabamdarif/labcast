@@ -105,10 +105,10 @@
               <td class="text-sm text-muted">{{ row.joined_at|date:"H:i" }}</td>
               <td>
                 <form method="post" action="{% url 'classes:kick' lab_class.code row.pk %}" class="inline-form">
-                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Remove</button>
+                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i class="fa-solid fa-trash"></i> Remove</button>
                 </form>
                 <form method="post" action="{% url 'classes:ban' lab_class.code row.pk %}" class="inline-form" onsubmit="return confirm('Ban {{ row.roll_number }} from this batch?')">
-                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Ban</button>
+                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i class="fa-solid fa-shield-halved"></i> Ban</button>
                 </form>
               </td>
             </tr>
