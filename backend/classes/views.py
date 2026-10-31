@@ -23,6 +23,7 @@ from broadcast.token import (
     remote_participant,
     student_identity,
     student_token,
+    teacher_token,
 )
 from broadcast.turn import get_cloudflare_turn_credentials
 from classes.forms import JoinForm
@@ -70,10 +71,10 @@ def _join_state(cls: LabClass, attendance) -> str:
     """
     What the join page should render.
 
-    pending — the teacher has not started the class yet
-    ended   — the class is over
-    joined  — this browser is in the class
-    joinable— the student may enter their roll number
+    pending: the teacher has not started the class yet
+    ended:   the class is over
+    joined:  this browser is in the class
+    joinable: the student may enter their roll number
     """
     if cls.status == ClassStatus.PENDING:
         return "pending"
@@ -108,6 +109,12 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
         ctx["join_url"] = self.request.build_absolute_uri(
             reverse("classes:join", kwargs={"code": cls.code})
         )
+        if cls.status == ClassStatus.ACTIVE:
+            ctx["livekit_token"] = teacher_token(
+                str(cls.room_id), f"teacher-{self.request.user.pk}"
+            )
+            ctx["livekit_url"] = browser_livekit_url(self.request)
+            ctx["turn_ice_servers"] = get_cloudflare_turn_credentials()
         # After the class ends, show the full picture: everyone on the roster and
         # whether they turned up, so the teacher can take attendance away.
         if cls.status == ClassStatus.ENDED:
@@ -142,7 +149,7 @@ class ClassStartView(TeacherRequiredMixin, View):
             )
             return redirect("classes:detail", code=code)
         cls.start()
-        return redirect("broadcast:teach", code=code)
+        return redirect("classes:detail", code=code)
 
 
 class ClassStopView(TeacherRequiredMixin, View):
@@ -178,7 +185,7 @@ class ClassDeleteView(TeacherRequiredMixin, View):
 
 
 class KickStudentView(TeacherRequiredMixin, View):
-    """POST — end a student's attendance and disconnect them from the room."""
+    """POST: end a student's attendance and disconnect them from the room."""
 
     def post(self, request, code, attendance_id):  # type: ignore[override]
         cls = _teacher_class(request, code)
@@ -191,7 +198,7 @@ class KickStudentView(TeacherRequiredMixin, View):
 
 
 class BanStudentView(TeacherRequiredMixin, View):
-    """POST — ban this student's roll from the batch and remove them now."""
+    """POST: ban this student's roll from the batch and remove them now."""
 
     def post(self, request, code, attendance_id):  # type: ignore[override]
         cls = _teacher_class(request, code)
@@ -215,7 +222,7 @@ class BanStudentView(TeacherRequiredMixin, View):
 
 
 class ClassStatusAPI(View):
-    """GET — JSON class status for student polling."""
+    """GET: JSON class status for student polling."""
 
     def get(self, request, code):  # type: ignore[override]
         cls = get_object_or_404(LabClass, code=code)
@@ -223,7 +230,7 @@ class ClassStatusAPI(View):
 
 
 class ClassRosterAPI(TeacherRequiredMixin, View):
-    """GET — JSON roster of currently joined students."""
+    """GET: JSON roster of currently joined students."""
 
     def get(self, request, code):  # type: ignore[override]
         cls = _teacher_class(request, code)
@@ -244,7 +251,7 @@ class JoinByCodeView(View):
 
     POST `code` + `roll_number`. The roll must exist on the class's batch
     roster; the display name comes from that roster, so a student cannot choose
-    their own identity. Join is immediate — the teacher does not approve.
+    their own identity. Join is immediate: the teacher does not approve.
     """
 
     def get(self, request):  # type: ignore[override]
@@ -369,7 +376,7 @@ class ClassJoinView(View):
 
 
 class ClassLeaveView(View):
-    """POST — leave the class and clear the student's session."""
+    """POST: leave the class and clear the student's session."""
 
     def post(self, request, code):  # type: ignore[override]
         cls = get_object_or_404(LabClass, code=code)

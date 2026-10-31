@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
+# SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """
-Phase 8 (refactored) — LiveKit integration. The signaling WebSocket rides the
+Phase 8 (refactored): LiveKit integration. The signaling WebSocket rides the
 site's own host at /livekit (single public URL); the broadcast page is reached
 by the 6-digit class code and requires a logged-in teacher.
 """
@@ -120,7 +121,7 @@ def test_browser_livekit_url_uses_wss_for_https(settings):
 
 
 # ---------------------------------------------------------------------------
-# TeacherBroadcastView — access control (by class code)
+# TeacherBroadcastView: access control (by class code)
 # ---------------------------------------------------------------------------
 
 
@@ -158,6 +159,7 @@ def test_broadcast_ok_for_logged_in_teacher_with_no_cookies(client):
         f"/broadcast/{cls.code}/teach/",
         REMOTE_ADDR="172.28.0.5",
         HTTP_X_FORWARDED_FOR="172.28.0.1",
+        follow=True,
     )
 
     assert response.status_code == 200
@@ -184,8 +186,57 @@ def test_broadcast_view_404_for_other_teachers_class(client):
     assert response.status_code == 404
 
 
+@pytest.mark.django_db
+def test_broadcast_view_redirects_to_class_detail(client):
+    teacher = _teacher("p8_redir_teacher")
+    cls = _active_class(teacher)
+    client.login(username="p8_redir_teacher", password="pass")
+    response = client.get(f"/broadcast/{cls.code}/teach/")
+    assert response.status_code == 302
+    assert response.headers["Location"] == f"/classes/{cls.code}/"
+
+
+@pytest.mark.django_db
+def test_active_class_detail_combines_broadcast_and_roster(client):
+    teacher = _teacher("p8_unified_teacher")
+    cls = _active_class(teacher)
+    client.login(username="p8_unified_teacher", password="pass")
+    response = client.get(f"/classes/{cls.code}/")
+    assert response.status_code == 200
+    content = response.content
+    assert b"livekit-client" in content
+    assert b"LIVEKIT_TOKEN" in content
+    assert b"start-btn" in content
+    assert b"stop-btn" in content
+    assert b"In class now" in content
+    assert b"roster-body" in content
+
+
+@pytest.mark.django_db
+def test_class_start_redirects_to_class_detail(client):
+    teacher = _teacher("p8_start_teacher")
+    batch = _batch(teacher)
+    cls = LabClass.objects.create(name="Pending", teacher=teacher, batch=batch)
+    client.login(username="p8_start_teacher", password="pass")
+    response = client.post(f"/classes/{cls.code}/start/")
+    assert response.status_code == 302
+    assert response.headers["Location"] == f"/classes/{cls.code}/"
+
+
+@pytest.mark.django_db
+def test_dashboard_active_class_has_single_broadcast_button(client):
+    teacher = _teacher("p8_dash_teacher")
+    cls = _active_class(teacher)
+    client.login(username="p8_dash_teacher", password="pass")
+    response = client.get("/dashboard/")
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert f"/classes/{cls.code}/" in html
+    assert f"/broadcast/{cls.code}/teach/" not in html
+
+
 # ---------------------------------------------------------------------------
-# ClassJoinView — joined state
+# ClassJoinView: joined state
 # ---------------------------------------------------------------------------
 
 

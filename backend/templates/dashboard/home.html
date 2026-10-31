@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Dashboard — LabCast{% endblock %}
+{% block title %}Dashboard | LabCast{% endblock %}
 {% block content %}
 <h1>Dashboard</h1>
 
@@ -31,9 +31,8 @@
         <span class="text-sm text-muted">#{{ active_class.code }}</span>
         <span class="text-sm text-muted">· {{ active_class.batch.name }}</span>
       </div>
-      <div class="flex gap-1">
-        <a href="{% url 'classes:detail' active_class.code %}" class="btn btn-sm btn-outline"><i class="fa-solid fa-gear"></i> Manage</a>
-        <a href="{% url 'broadcast:teach' active_class.code %}" class="btn btn-sm btn-primary"><i class="fa-solid fa-tv"></i> Go to broadcast</a>
+      <div>
+        <a href="{% url 'classes:detail' active_class.code %}" class="btn btn-sm btn-primary"><i class="fa-solid fa-tv"></i> Broadcast</a>
       </div>
     </div>
   </div>
@@ -105,7 +104,7 @@
                     {% if cls.status == "PENDING" %}
                       <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-primary">Start <i class="fa-solid fa-arrow-right"></i></a>
                     {% elif cls.status == "ACTIVE" %}
-                      <a href="{% url 'broadcast:teach' cls.code %}" class="btn btn-sm btn-primary"><i class="fa-solid fa-tv"></i> Broadcast</a>
+                      <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-primary"><i class="fa-solid fa-tv"></i> Broadcast</a>
                     {% else %}
                       <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-outline"><i class="fa-solid fa-eye"></i> View</a>
                     {% endif %}

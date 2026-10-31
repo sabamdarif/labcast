@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}{{ lab_class.name }} — LabCast{% endblock %}
+{% block title %}{{ lab_class.name }} | LabCast{% endblock %}
 {% block content %}
   <a href="{% url 'batch-detail' lab_class.batch.pk %}" class="back-link"><i class="fa-solid fa-arrow-left"></i> {{ lab_class.batch.name }}</a>
   <h1>{{ lab_class.name }} <span class="mono text-sm text-muted">#{{ lab_class.code }}</span></h1>
@@ -22,31 +22,49 @@
   </div>
 
   {% if lab_class.status == "ACTIVE" %}
-  <section class="mb-3">
-    <div class="section-heading">
-      <h2>Class access</h2>
-    </div>
-    <div class="card class-access-card">
-      <div class="card-body">
-        <div class="pin-display-group">
-          <div>
-            <span class="stat-label">CLASS PIN (FOR PROJECTOR)</span>
-            <div class="pin-code-large mt-1">
-              <span class="pin-code-digits">{{ lab_class.code }}</span>
-            </div>
-          </div>
-          <div style="flex: 1; min-width: 280px;">
-            <label class="form-label" for="detail-join-url">Direct URL</label>
-            <div class="url-copy-box">
-              <input type="text" id="detail-join-url" readonly value="{{ join_url }}" class="url-copy-input" onclick="this.select()">
-              <button type="button" class="btn btn-outline btn-sm" id="detail-copy-btn" onclick="copyDetailUrl()"><i class="fa-solid fa-copy"></i> Copy Link</button>
-            </div>
-            <p class="form-hint" style="margin-top: 0.35rem; margin-bottom: 0;">Students enter the code and their roll number. Only students on this batch's roster can join.</p>
-          </div>
+  <div class="card mb-2">
+    <div class="card-body">
+      <div class="broadcast-bar">
+        <div class="broadcast-status">
+          <span class="dot" id="status-dot"></span>
+          <span style="color: var(--muted-foreground); font-size: 0.875rem;">Status:</span>
+          <strong id="status">Ready</strong>
+        </div>
+        <div class="broadcast-status">
+          <span style="color: var(--muted-foreground); font-size: 0.875rem;">Viewers:</span>
+          <strong id="viewer-count">0</strong>
+        </div>
+        <div class="broadcast-actions">
+          <button id="start-btn" class="btn btn-primary" onclick="startBroadcast()"><i class="fa-solid fa-tv"></i> Share Screen</button>
+          <button id="stop-btn" class="btn btn-danger" disabled>Stop</button>
         </div>
       </div>
     </div>
-  </section>
+  </div>
+
+  <div class="card mb-2" style="background: var(--surface-container-low); border: 1.5px solid var(--surface-container-highest);">
+    <div class="card-body">
+      <div class="pin-display-group">
+        <div>
+          <span class="stat-label">CLASS PIN (PROJECTOR)</span>
+          <div class="pin-code-large mt-1">
+            <span class="pin-code-digits">{{ lab_class.code }}</span>
+          </div>
+        </div>
+        <div style="flex: 1; min-width: 280px;">
+          <label class="form-label" for="detail-join-url">Numeric Broadcast URL</label>
+          <div class="url-copy-box">
+            <input type="text" id="detail-join-url" readonly value="{{ join_url }}" class="url-copy-input" onclick="this.select()">
+            <button type="button" class="btn btn-outline btn-sm" id="detail-copy-btn" onclick="copyDetailUrl()"><i class="fa-solid fa-copy"></i> Copy Link</button>
+          </div>
+          <p class="form-hint" style="margin-top: 0.35rem; margin-bottom: 0;">Students can open this link directly or enter PIN {{ lab_class.code }} on the home page.</p>
+        </div>
+      </div>
+      <span class="sr-only" data-legacy-url="/class/{{ lab_class.code }}/" style="display:none">/class/{{ lab_class.code }}/</span>
+    </div>
+  </div>
+
+  <video id="preview" muted playsinline style="display:none;max-width:800px;width:100%;border-radius:var(--radius-lg);border:1px solid var(--border);margin-bottom:1rem;"></video>
   {% endif %}
 
   <div class="flex flex-wrap items-center gap-1 mb-3">
@@ -55,10 +73,9 @@
         {% csrf_token %}<button type="submit" class="btn btn-primary">Start class</button>
       </form>
     {% elif lab_class.status == "ACTIVE" %}
-      <form method="post" action="{% url 'classes:stop' lab_class.code %}" class="inline-form">
+      <form method="post" action="{% url 'classes:stop' lab_class.code %}" class="inline-form" onsubmit="return confirm('End this class?')">
         {% csrf_token %}<button type="submit" class="btn btn-danger">Stop class</button>
       </form>
-      <a href="{% url 'broadcast:teach' lab_class.code %}" class="btn btn-primary"><i class="fa-solid fa-tv"></i> Go to broadcast</a>
     {% endif %}
     {% if lab_class.status != "ACTIVE" %}
       <form method="post" action="{% url 'classes:delete' lab_class.code %}" class="inline-form" onsubmit="return confirm('Delete this class?')">
@@ -68,7 +85,6 @@
   </div>
 
   {% if lab_class.status == "ENDED" %}
-    {# After the class: who turned up, and who didn't. #}
     <div class="stats-grid mb-3">
       <div class="stat-card">
         <h3>Attended</h3>
@@ -82,7 +98,7 @@
       </div>
     </div>
 
-    <div class="section-heading"><h2>Attendance — {{ lab_class.ended_at|date:"Y-m-d" }}</h2></div>
+    <div class="section-heading"><h2>Attendance: {{ lab_class.ended_at|date:"Y-m-d" }}</h2></div>
     <div class="card mb-3">
       <div class="table-wrap">
         <table>
@@ -135,6 +151,18 @@
   <a href="{% url 'dashboard' %}" class="back-link mt-2"><i class="fa-solid fa-arrow-left"></i> Back to dashboard</a>
 {% endblock %}
 {% block scripts %}
+{% if lab_class.status == "ACTIVE" %}
+<script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
+{{ turn_ice_servers|json_script:"turn-ice-servers" }}
+<script>
+const LIVEKIT_URL = "{{ livekit_url }}";
+const LIVEKIT_TOKEN = "{{ livekit_token }}";
+const ROOM_ID = "{{ lab_class.code }}";
+const CSRF = "{{ csrf_token }}";
+const TURN_ICE_SERVERS = JSON.parse(document.getElementById("turn-ice-servers").textContent);
+</script>
+<script src="{% static 'js/teacher.js' %}"></script>
+{% endif %}
 <script>
 const CODE = "{{ lab_class.code }}";
 
@@ -165,13 +193,23 @@ function fetchRoster() {
     .then(data => {
       const tbody = document.getElementById("roster-body");
       if (!tbody || !data.students) return;
+      const csrf = "{{ csrf_token }}";
       tbody.innerHTML = data.students.length
         ? data.students.map(s => `
           <tr>
             <td class="mono">${s.roll_number}</td>
             <td>${s.name}</td>
             <td class="text-sm text-muted">${new Date(s.joined_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</td>
-            <td><button class="btn btn-sm btn-ghost" disabled>—</button></td>
+            <td>
+              <form method="post" action="/classes/${CODE}/joined/${s.id}/kick/" class="inline-form">
+                <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
+                <button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i class="fa-solid fa-trash"></i> Remove</button>
+              </form>
+              <form method="post" action="/classes/${CODE}/joined/${s.id}/ban/" class="inline-form" onsubmit="return confirm('Ban ${s.roll_number} from this batch?')">
+                <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
+                <button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i class="fa-solid fa-shield-halved"></i> Ban</button>
+              </form>
+            </td>
           </tr>`).join("")
         : '<tr><td colspan="4" class="text-sm text-muted">No students have joined yet.</td></tr>';
     })

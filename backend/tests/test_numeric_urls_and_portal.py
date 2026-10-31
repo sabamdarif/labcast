@@ -45,7 +45,7 @@ def test_class_detail_and_broadcast_show_numeric_url_and_pin(client):
     assert cls.code in content
     assert f"/{cls.code}/" in content
 
-    broadcast_resp = client.get(reverse("broadcast:teach", kwargs={"code": cls.code}))
+    broadcast_resp = client.get(reverse("broadcast:teach", kwargs={"code": cls.code}), follow=True)
     assert broadcast_resp.status_code == 200
     b_content = broadcast_resp.content.decode()
     assert cls.code in b_content

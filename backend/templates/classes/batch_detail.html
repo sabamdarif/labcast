@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ batch.name }} — LabCast{% endblock %}
+{% block title %}{{ batch.name }} | LabCast{% endblock %}
 {% block content %}
 <a href="{% url 'dashboard' %}" class="back-link"><i class="fa-solid fa-arrow-left"></i> All batches</a>
 <h1>{{ batch.name }}</h1>
@@ -10,7 +10,7 @@
       <strong>{{ students|length }}</strong> student{{ students|length|pluralize }} on the roster
     </div>
     {% if active_class %}
-      <a href="{% url 'broadcast:teach' active_class.code %}" class="btn btn-primary"><i class="fa-solid fa-tv"></i> Broadcast active class</a>
+      <a href="{% url 'classes:detail' active_class.code %}" class="btn btn-primary"><i class="fa-solid fa-tv"></i> Broadcast active class</a>
     {% elif pending_class %}
       <form method="post" action="{% url 'classes:start' pending_class.code %}" class="inline-form">
         {% csrf_token %}<button type="submit" class="btn btn-primary">Start class <i class="fa-solid fa-arrow-right"></i></button>
@@ -54,7 +54,7 @@
                       </form>
                     </div>
                   {% elif cls.status == "ACTIVE" %}
-                    <a href="{% url 'broadcast:teach' cls.code %}" class="btn btn-sm btn-primary btn-fixed-action"><i class="fa-solid fa-tv"></i> Broadcast</a>
+                    <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-primary btn-fixed-action"><i class="fa-solid fa-tv"></i> Broadcast</a>
                   {% else %}
                     <div class="flex gap-1 items-center">
                       <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-outline btn-fixed-action">Attendance</a>

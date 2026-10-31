@@ -268,14 +268,13 @@ and re-uploading a corrected file updates names without creating duplicates.
 ### Teacher flow
 
 1. **Log in** at `http://<server-ip>/accounts/login/` (teacher tab).
-2. **Create a batch** at `http://<server-ip>/dashboard/batches/` — one per cohort,
+2. **Create a batch** at `http://<server-ip>/dashboard/batches/`, one per cohort,
    with its student list uploaded once.
 3. **Create a class** from the batch page. Each class gets a fresh 6-digit code.
-4. **Start the class**, then **broadcast** at
-   `/broadcast/<code>/teach/`, which asks the browser for screen-sharing
-   permission. Only the teacher publishes.
-5. **Monitor** from the class page: the live roster with roll numbers.
-6. **Stop the class**. Afterwards the class page shows who attended, on what
+4. **Start the class** to broadcast and manage at `/classes/<code>/`. The page
+   prompts for screen-sharing permission, displays projector details, and shows
+   the live roster with kick and ban controls. Only the teacher publishes.
+5. **Stop the class**. Afterwards the class page shows who attended, on what
    date, and who was absent.
 
 ### Student flow
@@ -307,13 +306,13 @@ roster marked present or absent, the class date, and the present/total count.
 | `/dashboard/batches/<pk>/` | Teacher | Batch roster, classes, bans; create a class |
 | `/dashboard/batches/<pk>/roster/` | Teacher | Upload/replace the roster CSV |
 | `/dashboard/batches/<pk>/ban/` | Teacher | Ban a roll number |
-| `/classes/<code>/` | Teacher | Class detail / live roster / attendance |
+| `/classes/<code>/` | Teacher | Unified class broadcast, live roster, attendance |
 | `/classes/<code>/start/` | Teacher | Start a class |
 | `/classes/<code>/stop/` | Teacher | Stop a class |
 | `/classes/<code>/roster/` | Teacher | Live roster (JSON) |
 | `/classes/<code>/joined/<pk>/kick/` | Teacher | Remove a student |
 | `/classes/<code>/joined/<pk>/ban/` | Teacher | Ban and remove a student |
-| `/broadcast/<code>/teach/` | Teacher | Screen share UI |
+| `/broadcast/<code>/teach/` | Teacher | Screen share redirect (to `/classes/<code>/`) |
 | `/<code>/` | Student | Join/watch a class |
 | `/join/` | Student | Enter class code + roll number |
 | `/class/<code>/leave/` | Student | Leave a class |
