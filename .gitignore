@@ -25,3 +25,6 @@ labcast.crt
 
 # Build artifacts
 backend/staticfiles/
+
+# Native (NO_DOCKER) runtime state: vendored binaries, logs, pid files
+.labcast/

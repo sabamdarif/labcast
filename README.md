@@ -31,7 +31,8 @@ Central Switch
 ## Prerequisites
 
 - Linux server with **wired 1 Gbps Ethernet**, static IP, sleep disabled
-- Docker + Docker Compose
+- Either **Docker + Docker Compose** (default) or nothing but `uv` for the
+  native run mode — see [Running without Docker](#running-without-docker)
 - A central switch with all classrooms and the server home-run to it
 - Students and server on the same LAN, no NAT between them
 - Chrome/Edge/Firefox on teacher and student machines
@@ -180,6 +181,67 @@ The two historical culprits on a fresh install: LiveKit API key/secret must be
 set in both `.env` **and** `livekit/config/livekit.yaml` (same key name, and
 the key format is `devkey: devsecret` with a space after the colon), and the
 LiveKit browser client must have been downloaded (`scripts/download_livekit_client.py`).
+
+## Running without Docker
+
+`NO_DOCKER=1` runs Caddy, LiveKit, and Django as ordinary processes on this
+machine. You do not need to install anything first: `up` checks for each
+dependency and installs what is missing after asking.
+
+```bash
+NO_DOCKER=1 ./labcast up
+```
+
+What it looks for, and what it does when a tool is absent:
+
+| Dependency | Used for | If missing |
+|---|---|---|
+| `uv` | installs the Python deps from `uv.lock` | installs via the standalone installer, then the OS package manager |
+| `caddy` | TLS + proxies `/livekit` to LiveKit | OS package manager, else downloads the official release into `.labcast/bin/` |
+| `livekit-server` | screen-share media + signaling | downloads the pinned release into `.labcast/bin/` |
+| `certutil` | trusting the self-signed cert in browsers | OS package manager; otherwise import `labcast.crt` by hand (optional) |
+
+Every check is idempotent — a tool already on `PATH`, or already vendored in
+`.labcast/bin/`, is used as-is and nothing is re-downloaded. A vendored
+`livekit-server` is version-pinned, so an older copy is replaced.
+
+Answers to the prompts can be pre-granted for unattended setup:
+
+```bash
+NO_DOCKER=1 ASSUME_YES=1 ./labcast up
+```
+
+**Ports.** Binding `:80`/`:443` needs root, so the native run uses ports above
+1024. Override any of them:
+
+| What | Default | Variable |
+|---|---|---|
+| HTTP | 8080 | `HOST_HTTP_PORT` |
+| HTTPS | 8443 | `HOST_HTTPS_PORT` |
+| Tunnel listener | 8081 | `HOST_TUNNEL_PORT` |
+| Django | 8000 | `HOST_DJANGO_PORT` |
+| LiveKit | 7880 | `HOST_LIVEKIT_PORT` |
+
+```bash
+NO_DOCKER=1 HOST_HTTP_PORT=9000 ./labcast up
+```
+
+**Native layout.** Everything the run generates lives in `.labcast/`
+(gitignored): vendored binaries in `bin/`, its own Python venv in `venv/`, pid
+files in `run/`, and logs in `log/`. The venv is deliberately separate from
+`backend/.venv` — Docker populates that one as root, so sharing it would break
+whichever mode ran second. `./labcast logs` tails the native logs;
+`Ctrl+C` stops everything.
+
+**The database is not shared with Docker.** Docker keeps SQLite on the `data`
+volume at `/data/labcast.db`; the native run uses `backend/data/labcast.db`.
+Two SQLite writers on one file corrupt it, so each mode has its own. To move
+data across, copy the file while the other mode is stopped.
+
+**`SECURE_SSL_REDIRECT` / `SECURE_COOKIES`** are honoured from `.env` in both
+modes. They already default to `False` in `.env.example`, which is what keeps
+the plain-http port usable; set them to `True` when the site is only reachable
+over HTTPS.
 
 ## First-time configuration
 

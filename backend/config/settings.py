@@ -131,14 +131,24 @@ for _origin in CSRF_TRUSTED_ORIGINS:
         ALLOWED_HOSTS.append(_host)
 
 # Security headers (hardened in production)
+#
+# These can be switched off with environment variables because the native
+# (NO_DOCKER) deployment deliberately exposes a plain-http port on 8080: an
+# unconditional redirect there would bounce every LAN client to :8443, and a
+# student typing the advertised http:// URL would never reach the app. The
+# defaults stay hardened — only an explicit env value relaxes them.
+def _env_bool(name: str, default: bool) -> bool:
+    return os.environ.get(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+
+
 if not DEBUG:
     # Caddy terminates TLS and forwards plain HTTP to this app; trust its
     # X-Forwarded-Proto so SECURE_SSL_REDIRECT doesn't loop on the HTTPS path.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-    SECURE_SSL_REDIRECT = True
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = _env_bool("SECURE_SSL_REDIRECT", True)
+    SESSION_COOKIE_SECURE = _env_bool("SECURE_COOKIES", True)
+    CSRF_COOKIE_SECURE = _env_bool("SECURE_COOKIES", True)
     CSRF_COOKIE_HTTPONLY = True
     SESSION_COOKIE_HTTPONLY = True
-    SECURE_HSTS_SECONDS = 31536000
-    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_SECONDS = 31536000 if _env_bool("SECURE_SSL_REDIRECT", True) else 0
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
