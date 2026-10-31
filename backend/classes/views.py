@@ -169,6 +169,9 @@ class ClassDeleteView(TeacherRequiredMixin, View):
         if cls.status != ClassStatus.ACTIVE:
             cls.delete()
             messages.success(request, "Class deleted.")
+        next_url = request.POST.get("next")
+        if next_url and next_url.startswith("/"):
+            return redirect(next_url)
         if batch:
             return redirect("batch-detail", pk=batch.pk)
         return redirect("dashboard")

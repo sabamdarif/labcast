@@ -143,6 +143,18 @@ def test_delete_class(client):
 
 
 @pytest.mark.django_db
+def test_delete_class_with_next_redirects_to_next(client):
+    teacher = _teacher()
+    cls = _class(teacher)
+    _login_as_teacher(client, teacher)
+
+    response = client.post(f"/classes/{cls.code}/delete/", {"next": "/dashboard/"})
+    assert response.status_code == 302
+    assert response.url == "/dashboard/"
+    assert not LabClass.objects.filter(pk=cls.pk).exists()
+
+
+@pytest.mark.django_db
 def test_delete_refuses_active_class(client):
     teacher = _teacher()
     cls = _class(teacher)
@@ -152,6 +164,27 @@ def test_delete_refuses_active_class(client):
     client.post(f"/classes/{cls.code}/delete/")
 
     assert LabClass.objects.filter(pk=cls.pk).exists()
+
+
+@pytest.mark.django_db
+def test_dashboard_shows_delete_button_for_non_active_classes(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    pending_cls = _class(teacher, batch, name="Pending Class")
+    active_cls = _class(teacher, batch, name="Active Class")
+    active_cls.start()
+    ended_cls = _class(teacher, batch, name="Ended Class")
+    ended_cls.start()
+    ended_cls.end()
+
+    _login_as_teacher(client, teacher)
+    response = client.get("/dashboard/")
+    assert response.status_code == 200
+    content = response.content.decode()
+
+    assert f'/classes/{pending_cls.code}/delete/' in content
+    assert f'/classes/{ended_cls.code}/delete/' in content
+    assert f'/classes/{active_cls.code}/delete/' not in content
 
 
 # ---------------------------------------------------------------------------
