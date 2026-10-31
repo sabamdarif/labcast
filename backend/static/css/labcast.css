@@ -653,6 +653,11 @@ code, .mono {
   width: 100%;
 }
 
+.btn-fixed-action {
+  min-width: 6.75rem;
+  justify-content: center;
+}
+
 /* ── Cards & Panels ── */
 .card {
   background: var(--card);
