@@ -57,7 +57,7 @@ class BatchStudent(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"{self.roll_number} — {self.name}"
+        return f"{self.roll_number} - {self.name}"
 
 
 def generate_class_code() -> str:

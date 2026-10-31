@@ -332,3 +332,53 @@ def test_ended_class_shows_present_and_absent(client):
     assert response.context["absent_count"] == 1
     rows = {r["roll_number"]: r["present"] for r in response.context["attendance_rows"]}
     assert rows == {"21CS014": True, "21CS015": False}
+
+
+@pytest.mark.django_db
+def test_edit_student_name_and_roll(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    student = BatchStudent.objects.create(batch=batch, roll_number="101", name="Old Name")
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(
+        reverse("batch-student-edit", kwargs={"pk": batch.pk, "student_id": student.pk}),
+        {"roll_number": "101-A", "name": "New Name"},
+    )
+    assert response.status_code == 302
+    assert response.url == reverse("batch-detail", kwargs={"pk": batch.pk})
+    student.refresh_from_db()
+    assert student.roll_number == "101-A"
+    assert student.name == "New Name"
+
+
+@pytest.mark.django_db
+def test_edit_student_duplicate_roll_rejected(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    BatchStudent.objects.create(batch=batch, roll_number="101", name="Student One")
+    student2 = BatchStudent.objects.create(batch=batch, roll_number="102", name="Student Two")
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(
+        reverse("batch-student-edit", kwargs={"pk": batch.pk, "student_id": student2.pk}),
+        {"roll_number": "101", "name": "Student Two Renamed"},
+    )
+    assert response.status_code == 302
+    student2.refresh_from_db()
+    assert student2.roll_number == "102"
+    assert student2.name == "Student Two"
+
+
+@pytest.mark.django_db
+def test_batch_detail_shows_edit_button_and_modal(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    BatchStudent.objects.create(batch=batch, roll_number="101", name="Aarav Sharma")
+    client.login(username=teacher.username, password="pass")
+
+    response = client.get(reverse("batch-detail", kwargs={"pk": batch.pk}))
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert "openEditStudentModal" in content
+    assert 'id="edit-student-modal"' in content

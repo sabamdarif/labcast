@@ -209,6 +209,35 @@ class BatchStudentDeleteView(TeacherRequiredMixin, View):
         return redirect("batch-detail", pk=batch.pk)
 
 
+class BatchStudentEditView(TeacherRequiredMixin, View):
+    """Update a student's roll number or name."""
+
+    def post(self, request, pk, student_id):  # type: ignore[override]
+        batch = _teacher_batch(request, pk)
+        student = get_object_or_404(BatchStudent, batch=batch, pk=student_id)
+        roll = request.POST.get("roll_number", "").strip()
+        name = request.POST.get("name", "").strip()
+
+        if not roll or not name:
+            messages.error(request, "Roll number and name are required.")
+            return redirect("batch-detail", pk=batch.pk)
+
+        if (
+            roll != student.roll_number
+            and BatchStudent.objects.filter(batch=batch, roll_number=roll)
+            .exclude(pk=student.pk)
+            .exists()
+        ):
+            messages.error(request, f"Roll number {roll} already exists in this batch.")
+            return redirect("batch-detail", pk=batch.pk)
+
+        student.roll_number = roll
+        student.name = name
+        student.save(update_fields=["roll_number", "name"])
+        messages.success(request, f"Updated student {roll}.")
+        return redirect("batch-detail", pk=batch.pk)
+
+
 class BanRollView(TeacherRequiredMixin, View):
     """Ban a roll number from this batch."""
 
