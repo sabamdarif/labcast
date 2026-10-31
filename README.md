@@ -144,7 +144,7 @@ make urls      # re-print the accessible URLs whenever you need them
 | `make hosts` | Adds `127.0.0.1 <DOMAIN>` to `/etc/hosts` so the hostname resolves locally. Needs passwordless `sudo`; otherwise it prints the line to add manually. |
 | `make urls` | Prints every URL you can reach: HTTP/HTTPS, IP-based and domain-based, LiveKit dashboard. |
 | `make down` | Stops and removes containers. The `data` volume (SQLite DB) is **kept**. |
-| `make restart` | `down` then `up` — use after editing `.env`, `docker-compose.yml`, or `caddy/Caddyfile`. |
+| `make restart` | `down` then `up` — use after editing `.env` or `docker-compose.yml`. `caddy/Caddyfile` and `livekit/config/livekit.yaml` are handled by `up` itself (see below). |
 | `make logs` | `docker compose logs -f` — live output of all three services. |
 
 The hostname is configurable:
@@ -156,6 +156,16 @@ make DOMAIN=myclass.bcrec.com up
 Crash recovery is handled by Docker itself: every service runs with
 `restart: unless-stopped`, so a crashed container comes back automatically
 (and the Django container's health check gates it). No manual babysitting.
+
+### Editing mounted config files
+
+`caddy/Caddyfile` and `livekit/config/livekit.yaml` are single-file bind mounts,
+and Docker pins a bind mount to the file's **inode**. Editors that save by
+writing a temp file and renaming it leave a new inode on the host while the
+container keeps reading the old one — the edit appears to do nothing, even
+after `caddy reload`. `./labcast up` / `./labcast check` compare the host and
+container inodes and recreate the affected service when they differ, so just
+edit the file and re-run `./labcast up`.
 
 ### First start gotcha
 
