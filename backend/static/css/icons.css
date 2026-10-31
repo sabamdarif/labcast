@@ -81,3 +81,4 @@
 .fa-trash::before, .fa-trash-can::before { content: "\f1f8"; }
 .fa-gear::before, .fa-cog::before { content: "\f013"; }
 .fa-bell::before { content: "\f0f3"; }
+.fa-pen-to-square::before, .fa-edit::before, .fa-pen::before { content: "\f044"; }

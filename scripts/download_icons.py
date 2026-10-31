@@ -49,7 +49,8 @@ UNICODES = (
     "U+F1EB,"  # fa-wifi
     "U+F111,"  # fa-circle
     "U+F013,"  # fa-gear
-    "U+F0F3"   # fa-bell
+    "U+F0F3,"  # fa-bell
+    "U+F044"   # fa-pen-to-square, fa-edit
 )
 
 FONT_URL = (
