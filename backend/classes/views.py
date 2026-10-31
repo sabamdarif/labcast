@@ -58,8 +58,11 @@ def _current_student(request, cls: LabClass):
     session = request.session.get(SESSION_KEY) or {}
     if session.get("class") != cls.code:
         return None
+    attendance_id = session.get("attendance_id")
+    if not attendance_id:
+        return None
     return cls.attendance.filter(
-        pk=session.get("attendance_id"), left_at__isnull=True
+        pk=attendance_id, left_at__isnull=True
     ).first()
 
 
@@ -123,7 +126,7 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
 
 
 class ClassStartView(TeacherRequiredMixin, View):
-    """POST — start a PENDING class. Only one ACTIVE class per teacher at a time."""
+    """POST: start a PENDING class. Only one ACTIVE class per teacher at a time."""
 
     def post(self, request, code):  # type: ignore[override]
         cls = _teacher_class(request, code)
@@ -133,13 +136,17 @@ class ClassStartView(TeacherRequiredMixin, View):
             teacher=request.user, status=ClassStatus.ACTIVE
         ).exclude(pk=cls.pk).first()
         if active is not None:
+            messages.error(
+                request,
+                f"Cannot start class: “{active.name}” is already running. Stop it first.",
+            )
             return redirect("classes:detail", code=code)
         cls.start()
         return redirect("broadcast:teach", code=code)
 
 
 class ClassStopView(TeacherRequiredMixin, View):
-    """POST — end an ACTIVE class; disconnect all students and mark them left."""
+    """POST: end an ACTIVE class; disconnect all students and mark them left."""
 
     def post(self, request, code):  # type: ignore[override]
         cls = _teacher_class(request, code)
@@ -154,12 +161,16 @@ class ClassStopView(TeacherRequiredMixin, View):
 
 
 class ClassDeleteView(TeacherRequiredMixin, View):
-    """POST — delete a PENDING or ENDED class (never an ACTIVE one)."""
+    """POST: delete a PENDING or ENDED class (never an ACTIVE one)."""
 
     def post(self, request, code):  # type: ignore[override]
         cls = _teacher_class(request, code)
+        batch = cls.batch
         if cls.status != ClassStatus.ACTIVE:
             cls.delete()
+            messages.success(request, "Class deleted.")
+        if batch:
+            return redirect("batch-detail", pk=batch.pk)
         return redirect("dashboard")
 
 
@@ -310,6 +321,7 @@ class ClassJoinView(View):
             "form": JoinForm(initial={"code": cls.code}),
         }
         if state == "joined":
+            assert attendance is not None
             context["livekit_token"] = student_token(
                 str(cls.room_id), student_identity(attendance), attendance.name
             )

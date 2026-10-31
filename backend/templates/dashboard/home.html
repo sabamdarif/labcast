@@ -4,11 +4,11 @@
 <h1>Dashboard</h1>
 
 <section class="stats-grid mb-3">
-  <a href="{% url 'batch-list' %}" class="stat-card stat-link">
+  <div class="stat-card">
     <h3>Batches</h3>
     <span class="stat-value">{{ batches|length }}</span>
     <span class="stat-label">YOUR COHORTS</span>
-  </a>
+  </div>
   <div class="stat-card">
     <h3>Total Students</h3>
     <span class="stat-value">{{ student_count }}</span>

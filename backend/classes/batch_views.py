@@ -67,11 +67,11 @@ class BatchListView(TeacherRequiredMixin, View):
         return render(
             request,
             self.template_name,
-            {"batches": _batch_list(request.user), "form": BatchForm()},
+            {"batches": _batch_list(request.user), "form": BatchForm(teacher=request.user)},
         )
 
     def post(self, request):  # type: ignore[override]
-        form = BatchForm(request.POST, request.FILES)
+        form = BatchForm(request.POST, request.FILES, teacher=request.user)
         if not form.is_valid():
             return render(
                 request,
@@ -94,7 +94,7 @@ class BatchListView(TeacherRequiredMixin, View):
         if upload:
             saved, warnings, error = _ingest(batch, upload)
             if error:
-                # Keep the batch — the teacher can fix the file and re-upload
+                # Keep the batch: the teacher can fix the file and re-upload
                 # from the batch page rather than losing the name they typed.
                 messages.error(request, f"Roster not imported: {error}")
             else:
@@ -112,6 +112,12 @@ class BatchDetailView(TeacherRequiredMixin, View):
 
     def get(self, request, pk):  # type: ignore[override]
         batch = _teacher_batch(request, pk)
+        active_class = LabClass.objects.filter(
+            teacher=request.user, status=ClassStatus.ACTIVE
+        ).first()
+        pending_class = LabClass.objects.filter(
+            teacher=request.user, status=ClassStatus.PENDING
+        ).first()
         return render(
             request,
             self.template_name,
@@ -124,12 +130,35 @@ class BatchDetailView(TeacherRequiredMixin, View):
                 "bans": batch.bans.all(),
                 "banned_rolls": set(batch.bans.values_list("roll_number", flat=True)),
                 "upload_form": RosterUploadForm(),
+                "active_class": active_class,
+                "pending_class": pending_class,
             },
         )
 
     def post(self, request, pk):  # type: ignore[override]
         """Create a new class inside this batch."""
         batch = _teacher_batch(request, pk)
+        active = LabClass.objects.filter(
+            teacher=request.user, status=ClassStatus.ACTIVE
+        ).first()
+        if active:
+            messages.error(
+                request,
+                f"Cannot create class: “{active.name}” is already running. Stop it first.",
+            )
+            return redirect("batch-detail", pk=batch.pk)
+
+        pending = LabClass.objects.filter(
+            teacher=request.user, status=ClassStatus.PENDING
+        ).first()
+        if pending:
+            messages.error(
+                request,
+                f"Cannot create class: “{pending.name}” is not started yet. "
+                "Start or delete it first.",
+            )
+            return redirect("batch-detail", pk=batch.pk)
+
         now = timezone.now()
         LabClass.objects.create(
             teacher=request.user,

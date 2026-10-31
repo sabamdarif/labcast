@@ -12,14 +12,26 @@
     <div class="section-heading"><h2>New batch</h2></div>
     <form method="post" enctype="multipart/form-data">
       {% csrf_token %}
+      {{ form.non_field_errors }}
       <div class="form-group">
-        <label class="form-label" for="{{ form.name.id_for_label }}">Batch name</label>
-        {{ form.name }}
+        <label class="form-label">Batch name (year range)</label>
+        <div class="flex gap-1 items-center">
+          <div style="flex: 1;">
+            {{ form.start_year }}
+          </div>
+          <span class="text-muted" style="font-weight: 600;">to</span>
+          <div style="flex: 1;">
+            {{ form.end_year }}
+          </div>
+        </div>
+        {{ form.start_year.errors }}
+        {{ form.end_year.errors }}
+        {{ form.name.errors }}
       </div>
       <div class="form-group">
-        <label class="form-label" for="{{ form.roster.id_for_label }}">Student list (CSV)</label>
+        <label class="form-label" for="{{ form.roster.id_for_label }}">Upload CSV (roll,name)</label>
         {{ form.roster }}
-        <p class="form-hint">Two columns: roll number, name. A header row is optional.</p>
+        {{ form.roster.errors }}
       </div>
       <button type="submit" class="btn btn-primary">Create batch</button>
     </form>

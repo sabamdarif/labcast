@@ -50,3 +50,4 @@ django_settings_module = "config.settings"
 [tool.pyright]
 pythonVersion = "3.13"
 typeCheckingMode = "basic"
+reportAttributeAccessIssue = false

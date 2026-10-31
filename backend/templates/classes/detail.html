@@ -2,12 +2,24 @@
 {% load static %}
 {% block title %}{{ lab_class.name }} — LabCast{% endblock %}
 {% block content %}
+  <a href="{% url 'batch-detail' lab_class.batch.pk %}" class="back-link"><i class="fa-solid fa-arrow-left"></i> {{ lab_class.batch.name }}</a>
   <h1>{{ lab_class.name }} <span class="mono text-sm text-muted">#{{ lab_class.code }}</span></h1>
-  <p class="text-sm text-muted mb-2">
-    Status: <span class="badge badge-{{ lab_class.status|lower }}">{{ lab_class.get_status_display }}</span>
-    · Batch: <a href="{% url 'batch-detail' lab_class.batch.pk %}">{{ lab_class.batch.name }}</a>
-    · {{ lab_class.created_at|date:"Y-m-d H:i" }}
-  </p>
+  <div class="class-meta">
+    <div class="class-meta-item">
+      <span class="meta-label">Status:</span>
+      <span class="badge badge-{{ lab_class.status|lower }}">{{ lab_class.get_status_display }}</span>
+    </div>
+    <span class="class-meta-divider">·</span>
+    <div class="class-meta-item">
+      <span class="meta-label">Batch:</span>
+      <a href="{% url 'batch-detail' lab_class.batch.pk %}">{{ lab_class.batch.name }}</a>
+    </div>
+    <span class="class-meta-divider">·</span>
+    <div class="class-meta-item">
+      <span class="meta-label">Created:</span>
+      <span class="mono">{{ lab_class.created_at|date:"Y-m-d H:i" }}</span>
+    </div>
+  </div>
 
   {% if lab_class.status == "ACTIVE" %}
   <section class="mb-3">
@@ -37,7 +49,7 @@
   </section>
   {% endif %}
 
-  <div class="flex flex-wrap gap-1 mb-3">
+  <div class="flex flex-wrap items-center gap-1 mb-3">
     {% if lab_class.status == "PENDING" %}
       <form method="post" action="{% url 'classes:start' lab_class.code %}" class="inline-form">
         {% csrf_token %}<button type="submit" class="btn btn-primary">Start class</button>
@@ -46,11 +58,11 @@
       <form method="post" action="{% url 'classes:stop' lab_class.code %}" class="inline-form">
         {% csrf_token %}<button type="submit" class="btn btn-danger">Stop class</button>
       </form>
-      <a href="{% url 'broadcast:teach' lab_class.code %}" class="btn btn-primary"><i class="fa-solid fa-tv"></i>Go to broadcast</a>
+      <a href="{% url 'broadcast:teach' lab_class.code %}" class="btn btn-primary"><i class="fa-solid fa-tv"></i> Go to broadcast</a>
     {% endif %}
     {% if lab_class.status != "ACTIVE" %}
       <form method="post" action="{% url 'classes:delete' lab_class.code %}" class="inline-form" onsubmit="return confirm('Delete this class?')">
-        {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost"><i class="fa-solid fa-trash"></i> Delete</button>
+        {% csrf_token %}<button type="submit" class="btn btn-outline btn-outline-danger"><i class="fa-solid fa-trash"></i> Delete class</button>
       </form>
     {% endif %}
   </div>

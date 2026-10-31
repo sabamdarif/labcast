@@ -210,6 +210,40 @@ main.container {
   padding: 2rem 1.5rem 3rem;
 }
 
+/* ── Alerts & Messages ── */
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.alert {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+  font-weight: 500;
+  border: 1px solid transparent;
+}
+
+.alert-success {
+  background: var(--success-bg);
+  color: var(--success-foreground);
+  border-color: var(--success-border);
+}
+
+.alert-error,
+.alert-danger {
+  background: var(--error-container);
+  color: var(--on-error-container);
+  border-color: #fca5a5;
+}
+
+.alert-warning {
+  background: var(--surface-container-high);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+
 /* ── Site Header / Navigation ── */
 .site-header {
   display: flex;
@@ -403,6 +437,44 @@ code, .mono {
   text-decoration: none;
 }
 
+/* ── Class Metadata Bar ── */
+.class-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+  margin-bottom: 1.5rem;
+}
+
+.class-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.class-meta-item .meta-label {
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.class-meta-item a {
+  color: var(--primary-container);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.class-meta-item a:hover {
+  color: var(--primary-hover);
+  text-decoration: underline;
+}
+
+.class-meta-divider {
+  color: var(--outline-variant);
+  user-select: none;
+}
+
 /* ── Section Heading Rule ── */
 .section-heading {
   display: flex;
@@ -416,13 +488,6 @@ code, .mono {
   font-size: 1rem;
   font-weight: 600;
   color: var(--muted-foreground);
-}
-
-.section-heading::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--border);
 }
 
 /* ── Buttons ── */

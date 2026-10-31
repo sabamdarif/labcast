@@ -138,6 +138,48 @@ def test_duplicate_batch_name_is_rejected(client):
     response = client.post(reverse("batch-list"), {"name": "2025-29"})
 
     assert response.status_code == 200  # re-rendered with an error
+    assert "You already have a batch with that name." in response.content.decode()
+    assert Batch.objects.filter(teacher=teacher).count() == 1
+
+
+@pytest.mark.django_db
+def test_batch_dropdown_has_start_and_end_year_selectors(client):
+    teacher = _teacher()
+    client.login(username=teacher.username, password="pass")
+
+    response = client.get(reverse("batch-list"))
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert 'name="start_year"' in content
+    assert 'name="end_year"' in content
+
+
+@pytest.mark.django_db
+def test_create_batch_with_start_and_end_years(client):
+    teacher = _teacher()
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(
+        reverse("batch-list"),
+        {"start_year": "2025", "end_year": "2029"},
+        follow=True,
+    )
+    assert response.status_code == 200
+    assert Batch.objects.filter(teacher=teacher, name="2025-29").exists()
+
+
+@pytest.mark.django_db
+def test_duplicate_batch_with_year_dropdowns_is_rejected(client):
+    teacher = _teacher()
+    _batch(teacher, "2025-29")
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(
+        reverse("batch-list"),
+        {"start_year": "2025", "end_year": "2029"},
+    )
+    assert response.status_code == 200
+    assert "You already have a batch with that name." in response.content.decode()
     assert Batch.objects.filter(teacher=teacher).count() == 1
 
 
@@ -184,6 +226,31 @@ def test_create_class_inside_batch(client):
     assert cls.teacher == teacher
     assert cls.status == ClassStatus.PENDING
     assert len(cls.code) == 6
+
+
+@pytest.mark.django_db
+def test_cannot_create_multiple_pending_or_active_classes(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    client.login(username=teacher.username, password="pass")
+
+    client.post(reverse("batch-detail", kwargs={"pk": batch.pk}))
+    assert LabClass.objects.filter(batch=batch).count() == 1
+
+    # Blocked while first is PENDING
+    response = client.post(reverse("batch-detail", kwargs={"pk": batch.pk}), follow=True)
+    assert LabClass.objects.filter(batch=batch).count() == 1
+    assert "not started yet" in response.content.decode()
+
+    # Start the class
+    cls = LabClass.objects.first()
+    assert cls is not None
+    cls.start()
+
+    # Blocked while first is ACTIVE
+    response = client.post(reverse("batch-detail", kwargs={"pk": batch.pk}), follow=True)
+    assert LabClass.objects.filter(batch=batch).count() == 1
+    assert "already running" in response.content.decode()
 
 
 # ---------------------------------------------------------------------------
