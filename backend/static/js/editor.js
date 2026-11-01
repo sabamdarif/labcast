@@ -21,6 +21,13 @@
   const gutterRestoreBtn = document.getElementById("gutter-restore-btn");
   const gutterRestoreIcon = document.getElementById("gutter-restore-icon");
 
+  const downloadOverlay = document.getElementById("compiler-download-overlay");
+  const downloadCompilerName = document.getElementById("download-compiler-name");
+  const downloadCompilerFile = document.getElementById("download-compiler-file");
+  const downloadBar = document.getElementById("compiler-download-bar");
+  const downloadPct = document.getElementById("compiler-download-pct");
+  const downloadBytes = document.getElementById("compiler-download-bytes");
+
   const STARTER_CODE = {
     python: `# Python 3\nprint("Hello from LabCast!")\n\nfor i in range(1, 6):\n    print(f"Step {i}")\n`,
     c: `#include <stdio.h>\n\nint main() {\n    printf("Hello from LabCast C!\\n");\n    for (int i = 1; i <= 5; i++) {\n        printf("Step %d\\n", i);\n    }\n    return 0;\n}\n`,
@@ -169,32 +176,14 @@
   }
 
   async function downloadCompilerWithProgress(spec, currentId) {
-    if (!consoleOutput) return false;
-
-    // Create progress panel container
-    const panel = document.createElement("div");
-    panel.className = "compiler-download-panel";
-    panel.innerHTML = `
-      <div class="compiler-download-header">
-        <span class="compiler-download-title">
-          <i class="fa-solid fa-cloud-arrow-down"></i> Downloading ${spec.name} (${spec.file})...
-        </span>
-        <span class="compiler-download-pct" id="compiler-download-pct">0%</span>
-      </div>
-      <div class="compiler-download-track">
-        <div class="compiler-download-bar" id="compiler-download-bar" style="width: 0%;"></div>
-      </div>
-      <div class="compiler-download-stats">
-        <span id="compiler-download-bytes">0 KB / ${formatBytes(spec.estimatedBytes)}</span>
-        <span class="compiler-download-badge">Offline LAN Cache</span>
-      </div>
-    `;
-    consoleOutput.appendChild(panel);
-
-    const barEl = panel.querySelector("#compiler-download-bar");
-    const pctEl = panel.querySelector("#compiler-download-pct");
-    const bytesEl = panel.querySelector("#compiler-download-bytes");
-    consoleOutput.scrollTop = consoleOutput.scrollHeight;
+    if (downloadOverlay) {
+      if (downloadCompilerName) downloadCompilerName.textContent = spec.name;
+      if (downloadCompilerFile) downloadCompilerFile.textContent = spec.file;
+      if (downloadBar) downloadBar.style.width = "0%";
+      if (downloadPct) downloadPct.textContent = "0%";
+      if (downloadBytes) downloadBytes.textContent = `0 KB / ${formatBytes(spec.estimatedBytes)}`;
+      downloadOverlay.hidden = false;
+    }
 
     try {
       const resp = await fetch(spec.url);
@@ -212,6 +201,7 @@
         while (true) {
           if (activeExecutionId !== currentId) {
             reader.cancel();
+            if (downloadOverlay) downloadOverlay.hidden = true;
             return false;
           }
           const { done, value } = await reader.read();
@@ -220,9 +210,9 @@
           loadedBytes += value.length;
 
           const pct = totalBytes > 0 ? Math.min(100, Math.round((loadedBytes / totalBytes) * 100)) : 100;
-          if (barEl) barEl.style.width = pct + "%";
-          if (pctEl) pctEl.textContent = pct + "%";
-          if (bytesEl) bytesEl.textContent = `${formatBytes(loadedBytes)} / ${formatBytes(totalBytes)} (${pct}%)`;
+          if (downloadBar) downloadBar.style.width = pct + "%";
+          if (downloadPct) downloadPct.textContent = pct + "%";
+          if (downloadBytes) downloadBytes.textContent = `${formatBytes(loadedBytes)} / ${formatBytes(totalBytes)} (${pct}%)`;
           if (runStatus) runStatus.textContent = `Downloading ${pct}%`;
         }
       } else {
@@ -231,9 +221,9 @@
         loadedBytes = blob.size;
       }
 
-      if (barEl) barEl.style.width = "100%";
-      if (pctEl) pctEl.textContent = "100%";
-      if (bytesEl) bytesEl.textContent = `${formatBytes(loadedBytes)} / ${formatBytes(loadedBytes)} (100%)`;
+      if (downloadBar) downloadBar.style.width = "100%";
+      if (downloadPct) downloadPct.textContent = "100%";
+      if (downloadBytes) downloadBytes.textContent = `${formatBytes(loadedBytes)} / ${formatBytes(loadedBytes)} (100%)`;
 
       // Save into Cache API for offline persistent storage
       const finalBlob = new Blob(chunks, { type: "application/javascript" });
@@ -253,9 +243,11 @@
         localStorage.setItem("labcast_cached_" + spec.file, "true");
       } catch (_) {}
 
-      appendOutput(`[✓] ${spec.name} downloaded successfully (${formatBytes(loadedBytes)}).\n[✓] Saved to browser cache for offline LAN use.\nInitializing runtime...\n--------------------------------------------------\n`, false);
+      // Hide overlay immediately once download is complete
+      if (downloadOverlay) downloadOverlay.hidden = true;
       return true;
     } catch (err) {
+      if (downloadOverlay) downloadOverlay.hidden = true;
       appendOutput(`Download note: ${err.message || String(err)}\nUsing fallback runtime.\n`, true);
       return false;
     }

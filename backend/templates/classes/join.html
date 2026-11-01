@@ -100,6 +100,25 @@
           </div>
         </div>
         <pre id="console-output" class="console-output" tabindex="0">Click 'Run' to execute code locally.</pre>
+
+        <!-- Compiler Download Overlay -->
+        <div id="compiler-download-overlay" class="compiler-download-overlay" hidden>
+          <div class="compiler-download-card">
+            <div class="compiler-download-header">
+              <span class="compiler-download-title">
+                <i class="fa-solid fa-cloud-arrow-down"></i> Downloading <span id="download-compiler-name">Compiler</span> (<span id="download-compiler-file">wasm</span>)...
+              </span>
+              <span class="compiler-download-pct" id="compiler-download-pct">0%</span>
+            </div>
+            <div class="compiler-download-track">
+              <div class="compiler-download-bar" id="compiler-download-bar" style="width: 0%;"></div>
+            </div>
+            <div class="compiler-download-stats">
+              <span id="compiler-download-bytes">0 KB / 0 KB</span>
+              <span class="compiler-download-badge">Offline LAN Cache</span>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   </div>
