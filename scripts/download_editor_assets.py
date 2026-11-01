@@ -37,6 +37,7 @@ MONACO_FILES = [
 BRYTHON_URL = "https://cdnjs.cloudflare.com/ajax/libs/brython/3.12.4/brython.min.js"
 BRYTHON_STDLIB_URL = "https://cdnjs.cloudflare.com/ajax/libs/brython/3.12.4/brython_stdlib.min.js"
 PICOC_URL = "https://unpkg.com/picoc-js@1.0.12/dist/bundle.umd.js"
+MARKED_URL = "https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"
 
 
 def fetch_file(url: str, dest: Path) -> None:
@@ -91,11 +92,19 @@ def download_compilers() -> None:
     print("Compilers downloaded and vendored successfully.", flush=True)
 
 
+def download_markdown() -> None:
+    print("Fetching marked.js for offline markdown preview...", flush=True)
+    marked_dest = STATIC_VENDOR / "marked" / "marked.min.js"
+    fetch_file(MARKED_URL, marked_dest)
+    print("Marked.js downloaded successfully.", flush=True)
+
+
 def main() -> None:
     STATIC_VENDOR.mkdir(parents=True, exist_ok=True)
     download_monaco()
     download_runners()
     download_compilers()
+    download_markdown()
     print("\nAll assets downloaded successfully and vendored for offline LAN use.", flush=True)
 
 

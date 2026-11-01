@@ -19,7 +19,30 @@
     <span class="stat-value">{{ classes|length }}</span>
     <span class="stat-label">RUN SO FAR</span>
   </div>
+  <div class="stat-card">
+    <h3>Exams</h3>
+    <span class="stat-value">{{ exam_count }}</span>
+    <span class="stat-label">CONDUCTED</span>
+  </div>
 </section>
+
+{% if active_exam %}
+<section class="mb-3">
+  <div class="card live-banner">
+    <div class="card-body flex flex-wrap gap-1" style="align-items:center;justify-content:space-between;">
+      <div>
+        <span class="badge badge-active">Exam live</span>
+        <strong>{{ active_exam.title }}</strong>
+        <span class="mono text-sm font-semibold">PIN: #{{ active_exam.code }}</span>
+        <span class="text-sm text-muted">· {{ active_exam.batch.name }}</span>
+      </div>
+      <div>
+        <a href="{% url 'exams:monitor' active_exam.pk %}" class="btn btn-sm btn-primary"><i class="fa-solid fa-chart-line"></i> Live Monitor</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endif %}
 
 {% if active_class %}
 <section class="mb-3">

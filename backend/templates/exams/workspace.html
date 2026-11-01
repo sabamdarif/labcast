@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ exam.title }} | LabCast Exam{% endblock %}
+
+{% block body_class %}student-workspace-active exam-workspace-active{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'vendor/monaco/vs/editor/editor.main.css' %}">
+<style>
+.exam-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+  background: var(--surface-container-high);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius) var(--radius) 0 0;
+  margin-bottom: 0.5rem;
+}
+.question-pills-row {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  align-items: center;
+}
+.q-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: var(--radius-full);
+  font-size: 0.85rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.q-pill:hover {
+  border-color: var(--border-hover);
+}
+.q-pill.active {
+  border-color: var(--primary);
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--ring);
+}
+.q-pill.passed {
+  border-color: var(--success);
+  background: var(--success-bg);
+  color: var(--success-foreground);
+}
+.q-pill.passed.active {
+  box-shadow: 0 0 0 2px var(--success-border);
+}
+.testcase-result-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-container-lowest);
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.5rem;
+  font-size: 0.85rem;
+}
+.testcase-result-card.passed {
+  border-left: 4px solid var(--success);
+}
+.testcase-result-card.failed {
+  border-left: 4px solid var(--destructive);
+}
+.markdown-body {
+  line-height: 1.6;
+}
+.markdown-body h1, .markdown-body h2, .markdown-body h3 {
+  margin-top: 1rem;
+  margin-bottom: 0.5rem;
+}
+.markdown-body pre {
+  background: var(--surface-dim);
+  padding: 0.75rem;
+  border-radius: var(--radius-sm);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+}
+.markdown-body code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Top Exam Bar with Question Navigation Pills -->
+<div class="exam-nav-bar">
+  <div class="flex items-center gap-1">
+    <strong class="text-sm">{{ exam.title }}</strong>
+    <span class="text-xs text-muted">({{ participant.roll_number }})</span>
+  </div>
+
+  <div class="question-pills-row" id="question-pills-container">
+    <!-- Rendered dynamically by exam_workspace.js -->
+  </div>
+
+  <div class="flex items-center gap-1">
+    <span class="text-xs text-muted" id="exam-progress-text">0 / {{ questions|length }} Solved</span>
+    <button type="button" class="btn btn-sm btn-primary" id="btn-submit-exam" onclick="openFinishExamModal()">
+      <i class="fa-solid fa-paper-plane"></i> Submit Exam
+    </button>
+  </div>
+</div>
+
+<!-- Main Split Workspace -->
+<div id="student-workspace" class="workspace-split">
+  <!-- Left Pane: Question Specs & Samples -->
+  <section id="workspace-video-pane" class="workspace-pane">
+    <div class="workspace-pane-header">
+      <span class="workspace-pane-title" id="pane-question-title">
+        <i class="fa-solid fa-file-lines"></i> Question
+      </span>
+      <div id="pane-question-status"></div>
+    </div>
+    <div class="p-2" style="height: calc(100% - 40px); overflow-y: auto;">
+      <div id="question-markdown-view" class="markdown-body">
+        <!-- Rendered markdown -->
+      </div>
+
+      <div class="mt-3" id="sample-cases-section">
+        <h4 class="mb-1 text-sm"><i class="fa-solid fa-flask"></i> Sample Test Cases</h4>
+        <div id="sample-cases-container"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Divider Gutter -->
+  <div id="workspace-gutter" class="workspace-gutter" title="Drag to resize">
+    <div class="gutter-handle"></div>
+  </div>
+
+  <!-- Right Pane: Monaco Editor and Test Results Console -->
+  <section id="workspace-editor-pane" class="workspace-pane">
+    <div class="workspace-pane-header editor-toolbar">
+      <div class="toolbar-left">
+        <label for="code-language" class="visually-hidden">Language</label>
+        <select id="code-language" class="form-select-sm">
+          {% for lang in allowed_languages %}
+            <option value="{{ lang }}">{{ lang|upper }}</option>
+          {% endfor %}
+        </select>
+        <button type="button" id="btn-run-code" class="btn btn-outline btn-sm" title="Quick run code">
+          <i class="fa-solid fa-play"></i> Run Code
+        </button>
+        <button type="button" id="btn-test-cases" class="btn btn-primary btn-sm" title="Run all test cases for this question">
+          <i class="fa-solid fa-check-double"></i> Run Test Cases
+        </button>
+        <span id="run-status" class="run-status-text"></span>
+      </div>
+      <div class="toolbar-right">
+        <button type="button" id="btn-reset-code" class="btn btn-outline btn-xs" title="Reset to template">
+          Reset
+        </button>
+      </div>
+    </div>
+
+    <div id="monaco-host"></div>
+
+    <!-- Console Gutter -->
+    <div id="console-gutter" class="console-gutter" title="Drag to resize console">
+      <div class="console-gutter-handle"></div>
+    </div>
+
+    <!-- Bottom Test Case / Console Drawer -->
+    <div id="console-drawer" class="console-drawer">
+      <div class="console-header" id="console-header">
+        <div class="flex gap-1 items-center">
+          <button type="button" class="btn btn-xs btn-ghost active" id="tab-btn-test-results" onclick="switchConsoleTab('results')">
+            <i class="fa-solid fa-list-check"></i> Test Results
+          </button>
+          <button type="button" class="btn btn-xs btn-ghost" id="tab-btn-raw-console" onclick="switchConsoleTab('raw')">
+            <i class="fa-solid fa-terminal"></i> Console Output
+          </button>
+        </div>
+        <div class="console-actions">
+          <button type="button" id="btn-clear-console" class="btn btn-outline btn-xs">Clear</button>
+        </div>
+      </div>
+
+      <!-- Test Results Tab -->
+      <div id="drawer-tab-results" class="p-1" style="height: calc(100% - 35px); overflow-y: auto;">
+        <div id="test-cases-summary" class="text-xs text-muted mb-1">
+          Click <strong>Run Test Cases</strong> to evaluate your code.
+        </div>
+        <div id="test-results-list"></div>
+      </div>
+
+      <!-- Raw Console Output Tab -->
+      <pre id="console-output" class="console-output" style="display: none; height: calc(100% - 35px);" tabindex="0">Click 'Run Code' or 'Run Test Cases' to view output.</pre>
+    </div>
+  </section>
+</div>
+
+<!-- Finish Exam Confirmation Modal -->
+<div id="finish-exam-modal" class="modal-overlay">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <h3>Submit Exam</h3>
+      <button type="button" class="modal-close" onclick="closeFinishExamModal()" aria-label="Close modal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="finish-exam-modal-msg">
+        <p>Are you sure you want to finish and submit your exam? You cannot modify your answers after submitting.</p>
+      </div>
+      <form method="post" action="{% url 'exams:finish' exam.code %}" id="finish-exam-form">
+        {% csrf_token %}
+        <div class="flex gap-1" style="justify-content: flex-end; margin-top: 1.25rem;">
+          <button type="button" class="btn btn-outline" onclick="closeFinishExamModal()">Continue Working</button>
+          <button type="submit" class="btn btn-primary" id="btn-confirm-finish">
+            <i class="fa-solid fa-check"></i> Yes, Submit Exam
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script src="{% static 'vendor/marked/marked.min.js' %}"></script>
+<script src="{% static 'vendor/monaco/vs/loader.js' %}"></script>
+<script>
+window.STUDENT_EXAM_DATA = {
+  examCode: "{{ exam.code }}",
+  submitApiUrl: "{% url 'exams:submit-api' exam.code %}",
+  csrfToken: "{{ csrf_token }}",
+  questions: {{ questions_json|safe }},
+  allowedLanguages: {{ allowed_languages_json|safe }}
+};
+</script>
+<script src="{% static 'js/exam_workspace.js' %}"></script>
+{% endblock %}

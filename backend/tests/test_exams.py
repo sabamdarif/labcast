@@ -1,0 +1,297 @@
+# SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+"""Tests for the coding exams feature."""
+
+import json
+
+import pytest
+from django.urls import reverse
+
+from accounts.models import User
+from classes.models import Batch, BatchStudent
+from exams.models import (
+    Exam,
+    ExamParticipant,
+    ExamQuestion,
+    ExamStatus,
+    ExamSubmission,
+    ParticipantStatus,
+    QuestionTestCase,
+)
+from security.models import BannedRoll
+
+
+@pytest.fixture
+def teacher():
+    return User.objects.create_user("prof_exam", password="password123", is_teacher=True)
+
+
+@pytest.fixture
+def other_teacher():
+    return User.objects.create_user("prof_other", password="password123", is_teacher=True)
+
+
+@pytest.fixture
+def batch(teacher):
+    b = Batch.objects.create(teacher=teacher, name="2025-29")
+    BatchStudent.objects.create(batch=b, roll_number="21BCS001", name="Alice Smith")
+    BatchStudent.objects.create(batch=b, roll_number="21BCS002", name="Bob Jones")
+    return b
+
+
+@pytest.mark.django_db
+def test_exam_creation_and_defaults(client, teacher, batch):
+    client.force_login(teacher)
+    url = reverse("exams:create", kwargs={"batch_pk": batch.pk})
+    resp = client.post(
+        url,
+        {
+            "title": "DSA Midterm Lab",
+            "semester": 3,
+            "languages": ["python", "cpp"],
+        },
+    )
+    assert resp.status_code == 302
+
+    exam = Exam.objects.filter(batch=batch).first()
+    assert exam is not None
+    assert exam.title == "DSA Midterm Lab"
+    assert exam.status == ExamStatus.DRAFT
+    assert len(exam.code) == 6
+    assert exam.allowed_languages == ["python", "cpp"]
+    assert exam.semester == 3
+
+
+@pytest.mark.django_db
+def test_author_question_and_test_cases(client, teacher, batch):
+    client.force_login(teacher)
+    exam = Exam.objects.create(
+        teacher=teacher,
+        batch=batch,
+        title="Python Quiz",
+        allowed_languages=["python"],
+    )
+
+    api_url = reverse("exams:api-question", kwargs={"pk": exam.pk})
+    payload = {
+        "title": "Reverse Array",
+        "description_markdown": "Reverse array of numbers",
+        "test_cases": [
+            {
+                "input_data": "1 2 3",
+                "expected_output": "3 2 1",
+                "is_hidden": False,
+            },
+            {
+                "input_data": "5 4",
+                "expected_output": "4 5",
+                "is_hidden": True,
+            },
+        ],
+    }
+
+    resp = client.post(
+        api_url,
+        data=json.dumps(payload),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "ok"
+    q_id = data["question"]["id"]
+
+    q = ExamQuestion.objects.get(pk=q_id)
+    assert q.title == "Reverse Array"
+    assert q.test_cases.count() == 2
+    assert q.test_cases.filter(is_hidden=True).count() == 1
+
+
+@pytest.mark.django_db
+def test_publish_validation_and_start(client, teacher, batch):
+    client.force_login(teacher)
+    exam = Exam.objects.create(teacher=teacher, batch=batch, title="Algorithm Test")
+
+    publish_url = reverse("exams:publish", kwargs={"pk": exam.pk})
+
+    # Cannot publish without questions
+    resp = client.post(publish_url)
+    assert resp.status_code == 302
+    exam.refresh_from_db()
+    assert exam.status == ExamStatus.DRAFT
+
+    # Add question without test cases
+    q = ExamQuestion.objects.create(exam=exam, title="Q1", description_markdown="Test")
+    resp = client.post(publish_url)
+    exam.refresh_from_db()
+    assert exam.status == ExamStatus.DRAFT
+
+    # Add test case and publish
+    QuestionTestCase.objects.create(question=q, order=1, expected_output="42")
+    resp = client.post(publish_url)
+    assert resp.status_code == 302
+    exam.refresh_from_db()
+    assert exam.status == ExamStatus.ACTIVE
+    assert exam.started_at is not None
+
+
+@pytest.mark.django_db
+def test_student_join_by_pin_unified(client, batch):
+    exam = Exam.objects.create(
+        teacher=batch.teacher,
+        batch=batch,
+        title="Live Exam",
+        status=ExamStatus.ACTIVE,
+    )
+
+    join_url = reverse("classes:join-by-code")
+
+    # Valid roll joins exam
+    resp = client.post(
+        join_url,
+        {"code": exam.code, "roll_number": "21BCS001"},
+    )
+    assert resp.status_code == 302
+    assert resp.url == reverse("exams:workspace", kwargs={"code": exam.code})
+
+    p = ExamParticipant.objects.filter(exam=exam, roll_number="21BCS001").first()
+    assert p is not None
+    assert p.name == "Alice Smith"
+    assert p.status == ParticipantStatus.IN_PROGRESS
+
+    # Invalid roll rejected
+    resp_invalid = client.post(
+        join_url,
+        {"code": exam.code, "roll_number": "UNKNOWN999"},
+    )
+    assert resp_invalid.status_code == 302
+    assert "role=student" in resp_invalid.url
+
+    # Banned roll rejected
+    BannedRoll.ban(batch, "21BCS002", reason="Disciplinary", created_by=batch.teacher)
+    resp_banned = client.post(
+        join_url,
+        {"code": exam.code, "roll_number": "21BCS002"},
+    )
+    assert resp_banned.status_code == 302
+    assert "role=student" in resp_banned.url
+
+
+@pytest.mark.django_db
+def test_student_submit_and_finish_exam(client, batch):
+    exam = Exam.objects.create(
+        teacher=batch.teacher,
+        batch=batch,
+        title="Live Exam",
+        status=ExamStatus.ACTIVE,
+    )
+    q1 = ExamQuestion.objects.create(exam=exam, order=1, title="Q1", description_markdown="Task 1")
+    q2 = ExamQuestion.objects.create(exam=exam, order=2, title="Q2", description_markdown="Task 2")
+    QuestionTestCase.objects.create(question=q1, order=1, expected_output="10")
+    QuestionTestCase.objects.create(question=q2, order=1, expected_output="20")
+
+    # Join exam
+    client.post(
+        reverse("classes:join-by-code"),
+        {"code": exam.code, "roll_number": "21BCS001"},
+    )
+
+    p = ExamParticipant.objects.get(exam=exam, roll_number="21BCS001")
+
+    # Submit solution for Q1 (passed)
+    submit_url = reverse("exams:submit-api", kwargs={"code": exam.code})
+    resp = client.post(
+        submit_url,
+        data=json.dumps({
+            "question_id": q1.pk,
+            "language": "python",
+            "code": "print(10)",
+            "passed": True,
+            "test_results": [{"passed": True}],
+        }),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.json()["passed"] is True
+
+    # Attempt to finish exam when only Q1 solved (Q2 unsolved)
+    finish_url = reverse("exams:finish", kwargs={"code": exam.code})
+    resp_finish_early = client.post(finish_url)
+    assert resp_finish_early.status_code == 302
+    p.refresh_from_db()
+    assert p.status == ParticipantStatus.IN_PROGRESS
+
+    # Submit solution for Q2 (passed)
+    client.post(
+        submit_url,
+        data=json.dumps({
+            "question_id": q2.pk,
+            "language": "python",
+            "code": "print(20)",
+            "passed": True,
+            "test_results": [{"passed": True}],
+        }),
+        content_type="application/json",
+    )
+
+    # Finish exam successfully
+    resp_finish = client.post(finish_url)
+    assert resp_finish.status_code == 302
+    p.refresh_from_db()
+    assert p.status == ParticipantStatus.SUBMITTED
+    assert p.submitted_at is not None
+
+
+@pytest.mark.django_db
+def test_teacher_monitoring_and_csv_export(client, teacher, batch):
+    client.force_login(teacher)
+    exam = Exam.objects.create(
+        teacher=teacher,
+        batch=batch,
+        title="Graded Exam",
+        status=ExamStatus.ACTIVE,
+    )
+    q1 = ExamQuestion.objects.create(exam=exam, order=1, title="Q1", description_markdown="Task")
+    QuestionTestCase.objects.create(question=q1, order=1, expected_output="OK")
+
+    student = batch.students.first()
+    assert student is not None
+    p = ExamParticipant.objects.create(
+        exam=exam,
+        student=student,
+        roll_number=student.roll_number,
+        name=student.name,
+    )
+    ExamSubmission.objects.create(
+        participant=p,
+        question=q1,
+        language="python",
+        code="print('OK')",
+        passed=True,
+    )
+
+    # Poll submissions API
+    poll_url = reverse("exams:api-submissions", kwargs={"pk": exam.pk})
+    resp_poll = client.get(poll_url)
+    assert resp_poll.status_code == 200
+    data = resp_poll.json()
+    assert data["joined_count"] == 1
+    assert data["participants"][0]["solved_count"] == 1
+
+    # Student detail API
+    detail_url = reverse(
+        "exams:api-student-detail",
+        kwargs={"pk": exam.pk, "participant_id": p.pk},
+    )
+    resp_detail = client.get(detail_url)
+    assert resp_detail.status_code == 200
+    detail_data = resp_detail.json()
+    assert detail_data["roll_number"] == student.roll_number
+    assert detail_data["questions"][0]["code"] == "print('OK')"
+
+    # CSV Export
+    export_url = reverse("exams:export", kwargs={"pk": exam.pk})
+    resp_csv = client.get(export_url)
+    assert resp_csv.status_code == 200
+    assert resp_csv["Content-Type"] == "text/csv"
+    content = resp_csv.content.decode("utf-8")
+    assert "Roll Number,Student Name" in content
+    assert student.roll_number in content

@@ -1,0 +1,322 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Monitor: {{ exam.title }} | LabCast{% endblock %}
+
+{% block extra_css %}
+<style>
+.pin-banner {
+  background: var(--surface-container-high);
+  border: 2px dashed var(--primary);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem 2rem;
+  text-align: center;
+  margin-bottom: 2rem;
+}
+.pin-display {
+  font-family: var(--font-mono);
+  font-size: 2.75rem;
+  font-weight: 800;
+  letter-spacing: 0.25em;
+  color: var(--primary);
+  margin: 0.25rem 0;
+}
+.submission-modal-code {
+  background: var(--surface-dim);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  max-height: 350px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+.question-pill-tab {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--card);
+  cursor: pointer;
+}
+.question-pill-tab.active {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<a href="{% url 'batch-detail' exam.batch.pk %}" class="back-link">
+  <i class="fa-solid fa-arrow-left"></i> {{ exam.batch.name }}
+</a>
+
+<div class="flex flex-wrap items-center justify-between gap-1 mb-3">
+  <div>
+    <h1 style="margin-bottom: 0.25rem;">{{ exam.title }}</h1>
+    <p class="text-sm text-muted">
+      Cohort: <strong>{{ exam.batch.name }}</strong>
+      &middot; Semester {{ exam.semester|default:"-" }}
+      &middot; Languages: <strong>{{ exam.allowed_languages|join:", "|upper }}</strong>
+      &middot; Status:
+      {% if exam.status == "ACTIVE" %}
+        <span class="badge badge-active">Live In Progress</span>
+      {% else %}
+        <span class="badge badge-ended">Ended</span>
+      {% endif %}
+    </p>
+  </div>
+  <div class="flex gap-1 items-center">
+    <a href="{% url 'exams:export' exam.pk %}" class="btn btn-outline">
+      <i class="fa-solid fa-file-csv"></i> Export CSV
+    </a>
+    {% if exam.status == "ACTIVE" %}
+      <form method="post" action="{% url 'exams:end' exam.pk %}" class="inline-form" onsubmit="return confirm('End this exam now? Students will no longer be able to submit.')">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline btn-outline-danger">
+          <i class="fa-solid fa-stop"></i> End exam
+        </button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if exam.status == "ACTIVE" %}
+<div class="pin-banner">
+  <span class="text-xs uppercase text-muted tracking-wide">Classroom PIN &middot; Project for Students</span>
+  <div class="pin-display">{{ exam.code }}</div>
+  <p class="text-xs text-muted mb-0">Students join at the home page by entering this 6-digit PIN and their roll number.</p>
+</div>
+{% endif %}
+
+<section class="stats-grid mb-3">
+  <div class="stat-card">
+    <h3>Enrolled Roster</h3>
+    <span class="stat-value">{{ total_roster }}</span>
+    <span class="stat-label">TOTAL STUDENTS</span>
+  </div>
+  <div class="stat-card">
+    <h3>Joined</h3>
+    <span class="stat-value" id="stat-joined">{{ joined_count }}</span>
+    <span class="stat-label">CONNECTED</span>
+  </div>
+  <div class="stat-card">
+    <h3>Submitted</h3>
+    <span class="stat-value" id="stat-submitted">{{ submitted_count }}</span>
+    <span class="stat-label">FINISHED EXAM</span>
+  </div>
+  <div class="stat-card">
+    <h3>Questions</h3>
+    <span class="stat-value">{{ total_questions }}</span>
+    <span class="stat-label">PROBLEMS IN EXAM</span>
+  </div>
+</section>
+
+<div class="card">
+  <div class="card-body pb-0 flex items-center justify-between">
+    <h2>Student Attendance &amp; Submissions</h2>
+    <span class="text-xs text-muted" id="poll-indicator"><i class="fa-solid fa-rotate fa-spin"></i> Live auto-refreshing</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ROLL</th>
+          <th>STUDENT NAME</th>
+          <th>STATUS</th>
+          <th>SOLVED</th>
+          <th>JOINED</th>
+          <th>SUBMITTED</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="participants-table-body">
+        {% for p in participants %}
+          <tr>
+            <td class="mono font-semibold">{{ p.roll_number }}</td>
+            <td>{{ p.name }}</td>
+            <td>
+              {% if p.status == "SUBMITTED" %}
+                <span class="badge badge-success"><i class="fa-solid fa-check"></i> Submitted</span>
+              {% else %}
+                <span class="badge badge-pending">In progress</span>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge badge-outline">
+                {{ p.submissions.all|length }} / {{ total_questions }}
+              </span>
+            </td>
+            <td class="text-sm text-muted">{{ p.joined_at|date:"H:i" }}</td>
+            <td class="text-sm text-muted">
+              {% if p.submitted_at %}{{ p.submitted_at|date:"H:i" }}{% else %}-{% endif %}
+            </td>
+            <td>
+              <button type="button" class="btn btn-xs btn-outline" onclick="openStudentModal({{ p.pk }}, '{{ p.roll_number|escapejs }}', '{{ p.name|escapejs }}')">
+                <i class="fa-solid fa-code"></i> View code
+              </button>
+            </td>
+          </tr>
+        {% empty %}
+          <tr id="empty-row">
+            <td colspan="7" class="text-center text-muted" style="padding: 2rem;">
+              No students joined this exam yet.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- View Code Modal -->
+<div id="student-code-modal" class="modal-overlay">
+  <div class="modal modal-md">
+    <div class="modal-header">
+      <div>
+        <h3 id="modal-student-title">Student Submissions</h3>
+        <span class="text-xs text-muted" id="modal-student-subtitle"></span>
+      </div>
+      <button type="button" class="modal-close" onclick="closeStudentModal()" aria-label="Close modal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="modal-question-tabs" class="flex gap-1 mb-2">
+        <!-- Rendered dynamically -->
+      </div>
+      <div id="modal-code-body">
+        <p class="text-muted">Loading submissions...</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var examId = {{ exam.pk }};
+  var pollUrl = "{% url 'exams:api-submissions' exam.pk %}";
+  var detailBaseUrl = "/dashboard/exams/" + examId + "/api/submissions/";
+  var isExamActive = {% if exam.status == "ACTIVE" %}true{% else %}false{% endif %};
+  var pollInterval = null;
+
+  var currentModalQuestions = [];
+  var activeModalQIdx = 0;
+
+  function pollSubmissions() {
+    fetch(pollUrl)
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        document.getElementById('stat-joined').textContent = data.joined_count;
+        document.getElementById('stat-submitted').textContent = data.submitted_count;
+
+        var tbody = document.getElementById('participants-table-body');
+        if (!data.participants || data.participants.length === 0) {
+          tbody.innerHTML = '<tr id="empty-row"><td colspan="7" class="text-center text-muted" style="padding: 2rem;">No students joined this exam yet.</td></tr>';
+          return;
+        }
+
+        var html = '';
+        data.participants.forEach(function(p) {
+          var statusBadge = p.status === 'SUBMITTED'
+            ? '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Submitted</span>'
+            : '<span class="badge badge-pending">In progress</span>';
+
+          html += '<tr>' +
+            '<td class="mono font-semibold">' + escapeHtml(p.roll_number) + '</td>' +
+            '<td>' + escapeHtml(p.name) + '</td>' +
+            '<td>' + statusBadge + '</td>' +
+            '<td><span class="badge badge-outline">' + p.solved_count + ' / ' + p.total_questions + '</span></td>' +
+            '<td class="text-sm text-muted">' + p.joined_at + '</td>' +
+            '<td class="text-sm text-muted">' + p.submitted_at + '</td>' +
+            '<td><button type="button" class="btn btn-xs btn-outline" onclick="openStudentModal(' + p.id + ', \'' + escapeHtml(p.roll_number) + '\', \'' + escapeHtml(p.name) + '\')"><i class="fa-solid fa-code"></i> View code</button></td>' +
+          '</tr>';
+        });
+        tbody.innerHTML = html;
+      })
+      .catch(function(_) {});
+  }
+
+  if (isExamActive) {
+    pollInterval = setInterval(pollSubmissions, 4000);
+  }
+
+  window.openStudentModal = function(participantId, roll, name) {
+    var modal = document.getElementById('student-code-modal');
+    document.getElementById('modal-student-title').textContent = name + ' (' + roll + ')';
+    document.getElementById('modal-student-subtitle').textContent = 'Submissions and test results';
+    document.getElementById('modal-question-tabs').innerHTML = '';
+    document.getElementById('modal-code-body').innerHTML = '<p class="text-muted">Loading...</p>';
+    modal.style.display = 'flex';
+
+    fetch(detailBaseUrl + participantId + '/')
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        currentModalQuestions = data.questions || [];
+        activeModalQIdx = 0;
+        renderModalQuestions();
+      })
+      .catch(function(err) {
+        document.getElementById('modal-code-body').innerHTML = '<p class="text-danger">Failed to load submissions: ' + err + '</p>';
+      });
+  };
+
+  function renderModalQuestions() {
+    var tabsEl = document.getElementById('modal-question-tabs');
+    var bodyEl = document.getElementById('modal-code-body');
+    tabsEl.innerHTML = '';
+
+    if (currentModalQuestions.length === 0) {
+      bodyEl.innerHTML = '<p class="text-muted">No questions found in this exam.</p>';
+      return;
+    }
+
+    currentModalQuestions.forEach(function(q, idx) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'question-pill-tab' + (idx === activeModalQIdx ? ' active' : '');
+      var statusIcon = q.passed ? ' ✓' : '';
+      btn.textContent = 'Q' + (idx + 1) + statusIcon;
+      btn.addEventListener('click', function() {
+        activeModalQIdx = idx;
+        renderModalQuestions();
+      });
+      tabsEl.appendChild(btn);
+    });
+
+    var activeQ = currentModalQuestions[activeModalQIdx];
+    var statusText = activeQ.passed
+      ? '<span class="badge badge-success">Passed All Test Cases</span>'
+      : '<span class="badge badge-pending">Not Passed</span>';
+
+    bodyEl.innerHTML =
+      '<div class="flex items-center justify-between mb-2">' +
+        '<h4>' + escapeHtml(activeQ.title) + '</h4>' +
+        '<div>' + statusText + ' <span class="badge badge-outline">' + escapeHtml(activeQ.language.toUpperCase()) + '</span></div>' +
+      '</div>' +
+      (activeQ.code
+        ? '<pre class="submission-modal-code"><code>' + escapeHtml(activeQ.code) + '</code></pre>'
+        : '<p class="text-muted">No code submitted for this question yet.</p>') +
+      '<div class="text-xs text-muted mt-1">Submitted at: ' + activeQ.submitted_at + '</div>';
+  }
+
+  window.closeStudentModal = function() {
+    var modal = document.getElementById('student-code-modal');
+    if (modal) modal.style.display = 'none';
+  };
+
+  document.getElementById('student-code-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeStudentModal();
+  });
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+})();
+</script>
+{% endblock %}

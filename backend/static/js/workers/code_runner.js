@@ -35,7 +35,7 @@ function loadRuntime(lang, customUrl) {
 // ---------------------------------------------------------------------------
 // Python Runner (via Brython WebAssembly / JS engine)
 // ---------------------------------------------------------------------------
-function runPython(code, emitStdout, emitStderr, runtimeUrl) {
+function runPython(code, emitStdout, emitStderr, runtimeUrl, stdinText) {
   loadRuntime('python', runtimeUrl);
 
   if (self.__BRYTHON__) {
@@ -78,8 +78,12 @@ function runPython(code, emitStdout, emitStderr, runtimeUrl) {
   }
 
   try {
+    let scriptToRun = code;
+    if (stdinText) {
+      scriptToRun = `import sys, io\nsys.stdin = io.StringIO(${JSON.stringify(stdinText)})\n` + code;
+    }
     const scriptId = 'py_' + Math.random().toString(36).substring(2);
-    self.__BRYTHON__.runPythonSource(code, scriptId);
+    self.__BRYTHON__.runPythonSource(scriptToRun, scriptId);
   } catch (err) {
     const msg = err && err.__class__ ? `${err.__class__.__name__}: ${err.args ? err.args[0] : err}` : (err.message || String(err));
     emitStderr(msg + '\n');
@@ -365,7 +369,7 @@ function fallbackRunJava(code, emitStdout, emitStderr) {
 // Worker Message Dispatcher
 // ---------------------------------------------------------------------------
 self.onmessage = function (e) {
-  const { id, language, code, runtimeUrl } = e.data;
+  const { id, language, code, runtimeUrl, stdin } = e.data;
   const start = Date.now();
 
   function emitStdout(text) {
@@ -378,7 +382,7 @@ self.onmessage = function (e) {
 
   try {
     if (language === 'python') {
-      runPython(code, emitStdout, emitStderr, runtimeUrl);
+      runPython(code, emitStdout, emitStderr, runtimeUrl, stdin);
     } else if (language === 'c') {
       runC(code, emitStdout, emitStderr, runtimeUrl);
     } else if (language === 'cpp') {

@@ -11,7 +11,8 @@
       &middot; {{ batch.academic_status_display }}
     </p>
   </div>
-  <div>
+  <div class="flex gap-1 items-center">
+    <button type="button" class="btn btn-outline" onclick="openCreateExamModal()"><i class="fa-solid fa-file-pen"></i> Create exam</button>
     {% if active_class %}
       <a href="{% url 'classes:detail' active_class.code %}" class="btn btn-primary"><i class="fa-solid fa-tv"></i> Broadcast active class</a>
     {% elif pending_class %}
@@ -27,6 +28,9 @@
 <div class="manage-tabs">
   <button type="button" class="tab-btn active" id="tab-btn-classes" onclick="switchBatchTab('classes')">
     <i class="fa-solid fa-tv"></i> Classes (<span id="classes-total-count">{{ classes|length }}</span>)
+  </button>
+  <button type="button" class="tab-btn" id="tab-btn-exams" onclick="switchBatchTab('exams')">
+    <i class="fa-solid fa-file-pen"></i> Exams (<span id="exams-total-count">{{ exams|length }}</span>)
   </button>
   <button type="button" class="tab-btn" id="tab-btn-roster" onclick="switchBatchTab('roster')">
     <i class="fa-solid fa-users"></i> Student roster ({{ students|length }})
@@ -171,7 +175,118 @@
   {% endif %}
 </div>
 
-<!-- Tab 2: Student Roster -->
+<!-- Tab 2: Exams -->
+<div id="batch-tab-exams" class="tab-panel">
+  <div class="section-heading flex items-center justify-between mb-2">
+    <h2>Coding Exams</h2>
+    <button type="button" class="btn btn-sm btn-primary" onclick="openCreateExamModal()">
+      <i class="fa-solid fa-plus"></i> Create exam
+    </button>
+  </div>
+
+  {% if exams %}
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>EXAM TITLE</th>
+              <th>SEMESTER</th>
+              <th>PIN CODE</th>
+              <th>STATUS</th>
+              <th>QUESTIONS</th>
+              <th>STUDENTS</th>
+              <th>CREATED</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for exam in exams %}
+              <tr>
+                <td>
+                  {% if exam.status == "DRAFT" %}
+                    <a href="{% url 'exams:builder' exam.pk %}"><strong>{{ exam.title }}</strong></a>
+                  {% else %}
+                    <a href="{% url 'exams:monitor' exam.pk %}"><strong>{{ exam.title }}</strong></a>
+                  {% endif %}
+                  <div class="text-xs text-muted">
+                    Allowed: {{ exam.allowed_languages|join:", "|upper }}
+                  </div>
+                </td>
+                <td>
+                  {% if exam.semester %}
+                    <span class="badge badge-outline">Sem {{ exam.semester }}</span>
+                  {% else %}
+                    <span class="text-xs text-muted">-</span>
+                  {% endif %}
+                </td>
+                <td class="mono font-semibold">{{ exam.code }}</td>
+                <td>
+                  {% if exam.status == "DRAFT" %}
+                    <span class="badge badge-pending">Draft</span>
+                  {% elif exam.status == "ACTIVE" %}
+                    <span class="badge badge-active">Live</span>
+                  {% else %}
+                    <span class="badge badge-ended">Ended</span>
+                  {% endif %}
+                </td>
+                <td class="text-sm">{{ exam.questions_count }} question{{ exam.questions_count|pluralize }}</td>
+                <td class="text-sm text-muted">{{ exam.participants_count }}</td>
+                <td class="text-sm text-muted">{{ exam.created_at|date:"Y-m-d H:i" }}</td>
+                <td>
+                  <div class="flex gap-1 items-center" style="justify-content: flex-end;">
+                    {% if exam.status == "DRAFT" %}
+                      <a href="{% url 'exams:builder' exam.pk %}" class="btn btn-sm btn-outline">
+                        <i class="fa-solid fa-pen-to-square"></i> Edit
+                      </a>
+                      <form method="post" action="{% url 'exams:publish' exam.pk %}" class="inline-form">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-primary">
+                          <i class="fa-solid fa-play"></i> Publish
+                        </button>
+                      </form>
+                      <form method="post" action="{% url 'exams:delete' exam.pk %}" class="inline-form" onsubmit="return confirm('Delete draft exam {{ exam.title }}?')">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete exam"><i class="fa-solid fa-trash"></i></button>
+                      </form>
+                    {% elif exam.status == "ACTIVE" %}
+                      <a href="{% url 'exams:monitor' exam.pk %}" class="btn btn-sm btn-primary">
+                        <i class="fa-solid fa-chart-line"></i> Monitor
+                      </a>
+                      <form method="post" action="{% url 'exams:end' exam.pk %}" class="inline-form" onsubmit="return confirm('End exam {{ exam.title }}?')">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-outline btn-outline-danger">End</button>
+                      </form>
+                    {% else %}
+                      <a href="{% url 'exams:monitor' exam.pk %}" class="btn btn-sm btn-outline">
+                        <i class="fa-solid fa-square-poll-vertical"></i> Results
+                      </a>
+                      <form method="post" action="{% url 'exams:delete' exam.pk %}" class="inline-form" onsubmit="return confirm('Delete ended exam {{ exam.title }}?')">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete exam"><i class="fa-solid fa-trash"></i></button>
+                      </form>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% else %}
+    <div class="card">
+      <div class="empty-state">
+        <p>No exams created for this batch yet.</p>
+        <button type="button" class="btn btn-sm btn-primary mt-1" onclick="openCreateExamModal()">
+          <i class="fa-solid fa-plus"></i> Create first exam
+        </button>
+      </div>
+    </div>
+  {% endif %}
+</div>
+
+<!-- Tab 3: Student Roster -->
 <div id="batch-tab-roster" class="tab-panel">
   <div class="card mb-3" style="max-width:560px">
     <div class="card-body">
@@ -286,6 +401,65 @@
         <div class="flex gap-1" style="justify-content: flex-end; margin-top: 1.25rem;">
           <button type="button" class="btn btn-outline" onclick="closeStartClassModal()">Cancel</button>
           <button type="submit" class="btn btn-primary"><i class="fa-solid fa-play"></i> Start broadcasting</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Create Exam Modal -->
+<div id="create-exam-modal" class="modal-overlay">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <h3>Create exam</h3>
+      <button type="button" class="modal-close" onclick="closeCreateExamModal()" aria-label="Close modal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <form method="post" action="{% url 'exams:create' batch.pk %}">
+        {% csrf_token %}
+        <div class="form-group">
+          <label class="form-label" for="create-exam-title">Exam title</label>
+          <input type="text" id="create-exam-title" name="title" required placeholder="e.g. Data Structures Midterm Lab Exam" class="form-input" autocomplete="off">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="create-exam-semester">Semester</label>
+          <select id="create-exam-semester" name="semester" class="form-select">
+            {% for yr in academic_structure.years %}
+              <optgroup label="{{ yr.label }} ({{ yr.session_label }})">
+                {% for sem in yr.semesters %}
+                  <option value="{{ sem.number }}" {% if sem.number == current_semester %}selected{% endif %}>
+                    {{ sem.label }} {% if sem.number == current_semester %}(Current active){% endif %}
+                  </option>
+                {% endfor %}
+              </optgroup>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Allowed languages</label>
+          <div class="checkbox-grid mt-1">
+            <label class="checkbox-label">
+              <input type="checkbox" name="languages" value="python" checked class="form-checkbox">
+              <span>Python</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" name="languages" value="c" checked class="form-checkbox">
+              <span>C</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" name="languages" value="cpp" checked class="form-checkbox">
+              <span>C++</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" name="languages" value="java" checked class="form-checkbox">
+              <span>Java</span>
+            </label>
+          </div>
+          <p class="form-hint">Students can only write and submit code in checked languages.</p>
+        </div>
+        <div class="flex gap-1" style="justify-content: flex-end; margin-top: 1.25rem;">
+          <button type="button" class="btn btn-outline" onclick="closeCreateExamModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary"><i class="fa-solid fa-arrow-right"></i> Continue to questions</button>
         </div>
       </form>
     </div>
@@ -429,6 +603,20 @@ function filterSemester(yearNum, semNum) {
   }
 }
 
+function openCreateExamModal() {
+  var modal = document.getElementById('create-exam-modal');
+  if (modal) {
+    modal.style.display = 'flex';
+    var input = document.getElementById('create-exam-title');
+    if (input) input.focus();
+  }
+}
+
+function closeCreateExamModal() {
+  var modal = document.getElementById('create-exam-modal');
+  if (modal) modal.style.display = 'none';
+}
+
 function openStartClassModal() {
   var modal = document.getElementById('start-class-modal');
   if (modal) {
@@ -473,6 +661,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // Generic modal backdrop click and Escape handling
   var modals = [
     document.getElementById('start-class-modal'),
+    document.getElementById('create-exam-modal'),
     document.getElementById('edit-student-modal')
   ];
 

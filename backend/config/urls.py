@@ -18,6 +18,7 @@ urlpatterns = [
     # No Django admin in the refactor — it is disabled.
     path("accounts/", include("accounts.urls", namespace="accounts")),
     path("dashboard/", include("accounts.dashboard_urls")),
+    path("", include("exams.urls", namespace="exams")),
     path("", include("classes.urls")),
     path("", include("broadcast.urls", namespace="broadcast")),
     path("", RootRedirectView.as_view(), name="root"),

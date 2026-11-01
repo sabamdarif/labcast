@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+"""URL configuration for the exams application."""
+
+from django.urls import path
+
+from . import views
+
+app_name = "exams"
+
+urlpatterns = [
+    # Teacher endpoints
+    path(
+        "dashboard/batches/<int:batch_pk>/exams/create/",
+        views.ExamCreateView.as_view(),
+        name="create",
+    ),
+    path(
+        "dashboard/exams/<int:pk>/edit/",
+        views.ExamBuilderView.as_view(),
+        name="builder",
+    ),
+    path(
+        "dashboard/exams/<int:pk>/",
+        views.ExamMonitorView.as_view(),
+        name="monitor",
+    ),
+    path(
+        "dashboard/exams/<int:pk>/publish/",
+        views.ExamPublishView.as_view(),
+        name="publish",
+    ),
+    path(
+        "dashboard/exams/<int:pk>/end/",
+        views.ExamEndView.as_view(),
+        name="end",
+    ),
+    path(
+        "dashboard/exams/<int:pk>/delete/",
+        views.ExamDeleteView.as_view(),
+        name="delete",
+    ),
+    path(
+        "dashboard/exams/<int:pk>/export/",
+        views.ExamExportCSVView.as_view(),
+        name="export",
+    ),
+    path(
+        "dashboard/exams/<int:pk>/api/question/",
+        views.ExamQuestionSaveAPI.as_view(),
+        name="api-question",
+    ),
+    path(
+        "dashboard/exams/<int:pk>/api/submissions/",
+        views.ExamSubmissionsAPI.as_view(),
+        name="api-submissions",
+    ),
+    path(
+        "dashboard/exams/<int:pk>/api/submissions/<int:participant_id>/",
+        views.ExamStudentSubmissionDetailAPI.as_view(),
+        name="api-student-detail",
+    ),
+    # Student endpoints
+    path("exam/<str:code>/", views.ExamWorkspaceView.as_view(), name="workspace"),
+    path("exam/<str:code>/submit/", views.ExamSubmitQuestionAPI.as_view(), name="submit-api"),
+    path("exam/<str:code>/finish/", views.ExamFinishView.as_view(), name="finish"),
+    path("exam/<str:code>/leave/", views.ExamLeaveView.as_view(), name="leave"),
+    path("exam/<str:code>/status/", views.ExamStatusAPI.as_view(), name="status-api"),
+]

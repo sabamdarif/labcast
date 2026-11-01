@@ -62,6 +62,18 @@
                 <button type="submit" class="logout-btn" title="Leave class"><i class="fa-solid fa-right-from-bracket"></i>Leave class</button>
               </form>
             {% endif %}
+          {% elif participant %}
+            <div class="user-info" title="Exam participant: {{ participant.name }} ({{ participant.roll_number }})">
+              <div class="user-avatar">{{ participant.name|slice:":1"|upper }}</div>
+              <span>{{ participant.name }}</span>
+              <span class="mono text-sm text-muted">{{ participant.roll_number }}</span>
+            </div>
+            {% if exam %}
+              <form method="post" action="{% url 'exams:leave' exam.code %}" class="inline-form" onsubmit="return confirm('Exit this exam session?')">
+                {% csrf_token %}
+                <button type="submit" class="logout-btn" title="Exit exam"><i class="fa-solid fa-right-from-bracket"></i>Exit</button>
+              </form>
+            {% endif %}
           {% endif %}
         </nav>
       </header>

@@ -1,0 +1,546 @@
+# SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+"""
+Exam views for teacher question authoring, live monitoring, and student exam taking.
+"""
+
+import csv
+import json
+from typing import Any
+
+from django.contrib import messages
+from django.db import transaction
+from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.generic import DetailView, View
+
+from accounts.views import TeacherRequiredMixin
+from classes.models import Batch
+
+from .forms import ExamCreateForm
+from .models import (
+    Exam,
+    ExamParticipant,
+    ExamQuestion,
+    ExamStatus,
+    ExamSubmission,
+    ParticipantStatus,
+    QuestionTestCase,
+)
+
+EXAM_SESSION_KEY = "labcast_exam"
+
+
+def _teacher_exam(request: HttpRequest, pk: int) -> Exam:
+    return get_object_or_404(Exam, pk=pk, teacher=request.user)
+
+
+def _current_participant(request: HttpRequest, exam: Exam) -> ExamParticipant | None:
+    session = request.session.get(EXAM_SESSION_KEY) or {}
+    if session.get("exam") != exam.code:
+        return None
+    participant_id = session.get("participant_id")
+    if not participant_id:
+        return None
+    return exam.participants.filter(pk=participant_id).first()
+
+
+# ---------------------------------------------------------------------------
+# Teacher: Exam Lifecycle and Authoring
+# ---------------------------------------------------------------------------
+
+
+class ExamCreateView(TeacherRequiredMixin, View):
+    """POST: create a draft exam inside a batch and open builder."""
+
+    def post(self, request: HttpRequest, batch_pk: int) -> HttpResponse:
+        batch = get_object_or_404(Batch, pk=batch_pk, teacher=request.user)
+        form = ExamCreateForm(request.POST)
+        if not form.is_valid():
+            messages.error(request, "Please enter a valid title and select allowed languages.")
+            return redirect("batch-detail", pk=batch.pk)
+
+        exam = form.save(commit=False)
+        exam.teacher = request.user  # type: ignore[assignment]
+        exam.batch = batch
+        if not exam.semester:
+            struct = batch.get_academic_structure()
+            exam.semester = struct["current_semester"]
+            exam.academic_year = struct["current_year"]
+        else:
+            exam.academic_year = (exam.semester + 1) // 2
+        exam.save()
+        return redirect("exams:builder", pk=exam.pk)
+
+
+class ExamBuilderView(TeacherRequiredMixin, DetailView):
+    """Teacher surface to author questions in Markdown and add test cases."""
+
+    template_name = "exams/builder.html"
+    context_object_name = "exam"
+
+    def get_object(self, queryset=None):  # type: ignore[override]
+        return _teacher_exam(self.request, self.kwargs["pk"])
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        ctx = super().get_context_data(**kwargs)
+        exam = self.object
+        questions = exam.questions.prefetch_related("test_cases").all()
+        ctx["questions"] = questions
+        ctx["questions_json"] = json.dumps([
+            {
+                "id": q.pk,
+                "order": q.order,
+                "title": q.title,
+                "description_markdown": q.description_markdown,
+                "test_cases": [
+                    {
+                        "id": tc.pk,
+                        "order": tc.order,
+                        "input_data": tc.input_data,
+                        "expected_output": tc.expected_output,
+                        "is_hidden": tc.is_hidden,
+                    }
+                    for tc in q.test_cases.all()
+                ],
+            }
+            for q in questions
+        ])
+        return ctx
+
+
+class ExamQuestionSaveAPI(TeacherRequiredMixin, View):
+    """POST/PUT: save or update question with test cases via JSON."""
+
+    def post(self, request: HttpRequest, pk: int) -> JsonResponse:
+        exam = _teacher_exam(request, pk)
+        if exam.status == ExamStatus.ENDED:
+            return JsonResponse({"error": "Ended exams cannot be edited."}, status=400)
+
+        try:
+            data = json.loads(request.body.decode("utf-8"))
+        except Exception:
+            return JsonResponse({"error": "Invalid JSON payload."}, status=400)
+
+        q_id = data.get("id")
+        title = (data.get("title") or "").strip()
+        markdown = (data.get("description_markdown") or "").strip()
+        test_cases_data = data.get("test_cases", [])
+
+        if not title:
+            return JsonResponse({"error": "Question title is required."}, status=400)
+
+        with transaction.atomic():
+            if q_id:
+                question = get_object_or_404(ExamQuestion, pk=q_id, exam=exam)
+                question.title = title
+                question.description_markdown = markdown
+                question.save()
+            else:
+                next_order = exam.questions.count() + 1
+                question = ExamQuestion.objects.create(
+                    exam=exam,
+                    order=next_order,
+                    title=title,
+                    description_markdown=markdown,
+                )
+
+            # Recreate or sync test cases
+            question.test_cases.all().delete()
+            for idx, tc_data in enumerate(test_cases_data, start=1):
+                expected = (tc_data.get("expected_output") or "").strip()
+                if not expected:
+                    continue
+                QuestionTestCase.objects.create(
+                    question=question,
+                    order=idx,
+                    input_data=tc_data.get("input_data", ""),
+                    expected_output=expected,
+                    is_hidden=bool(tc_data.get("is_hidden", False)),
+                )
+
+        return JsonResponse({
+            "status": "ok",
+            "question": {
+                "id": question.pk,
+                "order": question.order,
+                "title": question.title,
+                "description_markdown": question.description_markdown,
+                "test_cases": [
+                    {
+                        "id": tc.pk,
+                        "order": tc.order,
+                        "input_data": tc.input_data,
+                        "expected_output": tc.expected_output,
+                        "is_hidden": tc.is_hidden,
+                    }
+                    for tc in question.test_cases.all()
+                ],
+            },
+        })
+
+    def delete(self, request: HttpRequest, pk: int) -> JsonResponse:
+        exam = _teacher_exam(request, pk)
+        try:
+            data = json.loads(request.body.decode("utf-8"))
+            q_id = data.get("id")
+        except Exception:
+            return JsonResponse({"error": "Invalid request body."}, status=400)
+
+        question = get_object_or_404(ExamQuestion, pk=q_id, exam=exam)
+        question.delete()
+
+        # Re-order remaining questions sequentially
+        for idx, q in enumerate(exam.questions.order_by("order", "id"), start=1):
+            if q.order != idx:
+                q.order = idx
+                q.save(update_fields=["order"])
+
+        return JsonResponse({"status": "ok"})
+
+
+class ExamPublishView(TeacherRequiredMixin, View):
+    """POST: validate questions and publish exam so students can join."""
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        exam = _teacher_exam(request, pk)
+        questions = exam.questions.all()
+        if not questions.exists():
+            messages.error(request, "Add at least one question before publishing.")
+            return redirect("exams:builder", pk=exam.pk)
+
+        for q in questions:
+            if not q.test_cases.exists():
+                messages.error(
+                    request,
+                    f"Question “{q.title}” has no test cases. "
+                    "Each question must have at least one test case.",
+                )
+                return redirect("exams:builder", pk=exam.pk)
+
+        exam.publish_and_start()
+        messages.success(request, f"Exam “{exam.title}” is now live! PIN: {exam.code}")
+        return redirect("exams:monitor", pk=exam.pk)
+
+
+class ExamMonitorView(TeacherRequiredMixin, DetailView):
+    """Live teacher monitoring surface for active and ended exams."""
+
+    template_name = "exams/monitor.html"
+    context_object_name = "exam"
+
+    def get_object(self, queryset=None):  # type: ignore[override]
+        return _teacher_exam(self.request, self.kwargs["pk"])
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        ctx = super().get_context_data(**kwargs)
+        exam = self.object
+        participants = (
+            exam.participants.select_related("student")
+            .prefetch_related("submissions__question")
+            .order_by("roll_number")
+        )
+        total_questions = exam.questions.count()
+        ctx["total_questions"] = total_questions
+        ctx["participants"] = participants
+        ctx["joined_count"] = participants.count()
+        ctx["submitted_count"] = participants.filter(status=ParticipantStatus.SUBMITTED).count()
+        ctx["total_roster"] = exam.batch.students.count()
+        return ctx
+
+
+class ExamSubmissionsAPI(TeacherRequiredMixin, View):
+    """GET: JSON payload of student attendance and solved counts for live polling."""
+
+    def get(self, request: HttpRequest, pk: int) -> JsonResponse:
+        exam = _teacher_exam(request, pk)
+        participants = (
+            exam.participants.select_related("student")
+            .prefetch_related("submissions")
+            .order_by("roll_number")
+        )
+        total_questions = exam.questions.count()
+        rows = []
+        for p in participants:
+            solved_count = sum(1 for s in p.submissions.all() if s.passed)
+            rows.append({
+                "id": p.pk,
+                "roll_number": p.roll_number,
+                "name": p.name,
+                "status": p.status,
+                "status_display": p.get_status_display(),
+                "joined_at": p.joined_at.strftime("%H:%M"),
+                "submitted_at": p.submitted_at.strftime("%H:%M") if p.submitted_at else "-",
+                "solved_count": solved_count,
+                "total_questions": total_questions,
+            })
+        return JsonResponse({
+            "joined_count": participants.count(),
+            "submitted_count": participants.filter(status=ParticipantStatus.SUBMITTED).count(),
+            "participants": rows,
+        })
+
+
+class ExamStudentSubmissionDetailAPI(TeacherRequiredMixin, View):
+    """GET: JSON payload of one student's code and test case outputs for review."""
+
+    def get(self, request: HttpRequest, pk: int, participant_id: int) -> JsonResponse:
+        exam = _teacher_exam(request, pk)
+        participant = get_object_or_404(exam.participants, pk=participant_id)
+        submissions = {s.question_id: s for s in participant.submissions.all()}
+
+        questions_detail = []
+        for q in exam.questions.order_by("order", "id"):
+            sub = submissions.get(q.pk)
+            questions_detail.append({
+                "question_id": q.pk,
+                "order": q.order,
+                "title": q.title,
+                "passed": sub.passed if sub else False,
+                "language": sub.language if sub else "-",
+                "code": sub.code if sub else "",
+                "test_results": sub.test_results if sub else [],
+                "submitted_at": sub.submitted_at.strftime("%H:%M:%S") if sub else "-",
+            })
+
+        return JsonResponse({
+            "roll_number": participant.roll_number,
+            "name": participant.name,
+            "status": participant.status,
+            "questions": questions_detail,
+        })
+
+
+class ExamEndView(TeacherRequiredMixin, View):
+    """POST: conclude an active exam."""
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        exam = _teacher_exam(request, pk)
+        exam.end()
+        messages.success(request, f"Exam “{exam.title}” ended.")
+        return redirect("exams:monitor", pk=exam.pk)
+
+
+class ExamDeleteView(TeacherRequiredMixin, View):
+    """POST: remove a draft or ended exam."""
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        exam = _teacher_exam(request, pk)
+        batch = exam.batch
+        if exam.status != ExamStatus.ACTIVE:
+            exam.delete()
+            messages.success(request, "Exam deleted.")
+        return redirect("batch-detail", pk=batch.pk)
+
+
+class ExamExportCSVView(TeacherRequiredMixin, View):
+    """GET: download CSV report of all student results."""
+
+    def get(self, request: HttpRequest, pk: int) -> HttpResponse:
+        exam = _teacher_exam(request, pk)
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = f'attachment; filename="exam_{exam.code}_results.csv"'
+
+        writer = csv.writer(response)
+        writer.writerow([
+            "Roll Number",
+            "Student Name",
+            "Status",
+            "Questions Solved",
+            "Total Questions",
+            "Joined At",
+            "Submitted At",
+        ])
+
+        total_q = exam.questions.count()
+        for p in exam.participants.prefetch_related("submissions").order_by("roll_number"):
+            solved = sum(1 for s in p.submissions.all() if s.passed)
+            writer.writerow([
+                p.roll_number,
+                p.name,
+                p.get_status_display(),
+                solved,
+                total_q,
+                p.joined_at.strftime("%Y-%m-%d %H:%M:%S"),
+                p.submitted_at.strftime("%Y-%m-%d %H:%M:%S") if p.submitted_at else "Not Submitted",
+            ])
+        return response
+
+
+# ---------------------------------------------------------------------------
+# Student: Exam Workspace & Submissions
+# ---------------------------------------------------------------------------
+
+
+class ExamWorkspaceView(View):
+    """Student exam taking workspace."""
+
+    template_name = "exams/workspace.html"
+
+    def get(self, request: HttpRequest, code: str) -> HttpResponse:
+        exam = get_object_or_404(Exam, code=code)
+        participant = _current_participant(request, exam)
+
+        if not participant:
+            messages.info(request, "Enter your roll number to access the exam.")
+            return redirect(f"/accounts/login/?role=student&code={code}")
+
+        if exam.status == ExamStatus.DRAFT:
+            return render(
+                request,
+                "exams/waiting.html",
+                {"exam": exam, "participant": participant},
+            )
+
+        if exam.status == ExamStatus.ENDED and participant.status != ParticipantStatus.SUBMITTED:
+            participant.mark_submitted()
+
+        if participant.status == ParticipantStatus.SUBMITTED:
+            submissions = {s.question_id: s for s in participant.submissions.all()}
+            questions_data = []
+            for q in exam.questions.all():
+                sub = submissions.get(q.pk)
+                questions_data.append({
+                    "question": q,
+                    "submission": sub,
+                })
+            return render(
+                request,
+                "exams/submitted.html",
+                {
+                    "exam": exam,
+                    "participant": participant,
+                    "questions_data": questions_data,
+                },
+            )
+
+        questions = exam.questions.prefetch_related("test_cases").all()
+        submissions = {s.question_id: s for s in participant.submissions.all()}
+
+        questions_list = []
+        for q in questions:
+            sub = submissions.get(q.pk)
+            questions_list.append({
+                "id": q.pk,
+                "order": q.order,
+                "title": q.title,
+                "description_markdown": q.description_markdown,
+                "passed": sub.passed if sub else False,
+                "submitted_code": sub.code if sub else "",
+                "submitted_language": sub.language if sub else "",
+                "test_cases": [
+                    {
+                        "id": tc.pk,
+                        "order": tc.order,
+                        "input_data": tc.input_data,
+                        "expected_output": tc.expected_output,
+                        "is_hidden": tc.is_hidden,
+                    }
+                    for tc in q.test_cases.all()
+                ],
+            })
+
+        return render(
+            request,
+            self.template_name,
+            {
+                "exam": exam,
+                "participant": participant,
+                "questions": questions,
+                "questions_json": json.dumps(questions_list),
+                "allowed_languages": exam.allowed_languages,
+                "allowed_languages_json": json.dumps(exam.allowed_languages),
+            },
+        )
+
+
+class ExamSubmitQuestionAPI(View):
+    """POST: record test case pass status and submitted code for a question."""
+
+    def post(self, request: HttpRequest, code: str) -> JsonResponse:
+        exam = get_object_or_404(Exam, code=code)
+        if exam.status != ExamStatus.ACTIVE:
+            return JsonResponse({"error": "Exam is not active."}, status=400)
+
+        participant = _current_participant(request, exam)
+        if not participant:
+            return JsonResponse({"error": "Unauthorized session."}, status=401)
+
+        if participant.status == ParticipantStatus.SUBMITTED:
+            return JsonResponse({"error": "Exam already submitted."}, status=400)
+
+        try:
+            data = json.loads(request.body.decode("utf-8"))
+        except Exception:
+            return JsonResponse({"error": "Invalid JSON."}, status=400)
+
+        q_id = data.get("question_id")
+        code_text = data.get("code", "")
+        language = data.get("language", "")
+        passed = bool(data.get("passed", False))
+        test_results = data.get("test_results", [])
+
+        question = get_object_or_404(ExamQuestion, pk=q_id, exam=exam)
+
+        submission, _ = ExamSubmission.objects.update_or_create(
+            participant=participant,
+            question=question,
+            defaults={
+                "code": code_text,
+                "language": language,
+                "passed": passed,
+                "test_results": test_results,
+            },
+        )
+
+        all_questions = exam.questions.count()
+        solved_count = participant.submissions.filter(passed=True).count()
+
+        return JsonResponse({
+            "status": "ok",
+            "passed": submission.passed,
+            "solved_count": solved_count,
+            "total_questions": all_questions,
+            "all_passed": solved_count == all_questions,
+        })
+
+
+class ExamFinishView(View):
+    """POST: mark student exam as completed."""
+
+    def post(self, request: HttpRequest, code: str) -> HttpResponse:
+        exam = get_object_or_404(Exam, code=code)
+        participant = _current_participant(request, exam)
+        if not participant:
+            return redirect(f"/accounts/login/?role=student&code={code}")
+
+        total_questions = exam.questions.count()
+        solved_count = participant.submissions.filter(passed=True).count()
+        if solved_count < total_questions:
+            messages.error(
+                request,
+                f"You have only passed {solved_count} of {total_questions} questions. "
+                "All test cases must pass before submitting.",
+            )
+            return redirect("exams:workspace", code=code)
+
+        participant.mark_submitted()
+        messages.success(request, "Exam submitted successfully!")
+        return redirect("exams:workspace", code=code)
+
+
+class ExamLeaveView(View):
+    """POST: leave the exam session."""
+
+    def post(self, request: HttpRequest, code: str) -> HttpResponse:
+        session = request.session.get(EXAM_SESSION_KEY) or {}
+        if session.get("exam") == code:
+            del request.session[EXAM_SESSION_KEY]
+        return redirect("accounts:login")
+
+
+class ExamStatusAPI(View):
+    """GET: JSON exam status for waiting room polling."""
+
+    def get(self, request: HttpRequest, code: str) -> JsonResponse:
+        exam = get_object_or_404(Exam, code=code)
+        return JsonResponse({"status": exam.status, "title": exam.title})

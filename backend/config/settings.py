@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "attendance",
     "security",
     "broadcast",  # LiveKit integration — NOT named 'livekit' (clashes with pip package)
+    "exams",
 ]
 
 MIDDLEWARE = [

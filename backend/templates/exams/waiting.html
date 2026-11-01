@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ exam.title }} | LabCast{% endblock %}
+{% block content %}
+<div class="class-header mb-2 flex items-center justify-between">
+  <h1 class="mb-0">{{ exam.title }} <span class="mono text-sm text-muted">#{{ exam.code }}</span></h1>
+  <span class="badge badge-pending">Waiting to start</span>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    <h3>Exam not started yet</h3>
+    <p>Please wait for your teacher to publish and start the exam.</p>
+    <p class="text-sm text-muted" id="status-msg">
+      <i class="fa-solid fa-spinner fa-spin"></i> Checking exam status every few seconds…
+    </p>
+  </div>
+</div>
+
+<script>
+(function() {
+  var code = "{{ exam.code }}";
+  var statusUrl = "{% url 'exams:status-api' exam.code %}";
+
+  function checkStatus() {
+    fetch(statusUrl)
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        if (data.status === "ACTIVE") {
+          window.location.reload();
+        }
+      })
+      .catch(function(_) {});
+  }
+
+  setInterval(checkStatus, 3000);
+})();
+</script>
+{% endblock %}

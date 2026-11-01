@@ -944,9 +944,8 @@ table a:hover {
   color: var(--foreground);
 }
 
-.form-group input,
+.form-group input:not([type="checkbox"]):not([type="radio"]),
 .form-group select,
-.form-group textarea,
 input[type="text"],
 input[type="password"],
 input[type="email"] {
@@ -960,6 +959,102 @@ input[type="email"] {
   color: var(--foreground);
   transition: border-color 0.15s, box-shadow 0.15s;
   height: 2.5rem;
+}
+
+.form-group textarea,
+textarea {
+  width: 100%;
+  padding: 0.625rem 0.875rem;
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius);
+  background: var(--input);
+  color: var(--foreground);
+  transition: border-color 0.15s, box-shadow 0.15s;
+  min-height: 5.5rem;
+  height: auto;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.form-group input[type="checkbox"],
+input[type="checkbox"],
+.form-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1.125rem !important;
+  height: 1.125rem !important;
+  min-width: 1.125rem !important;
+  min-height: 1.125rem !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 1.5px solid var(--outline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-lowest);
+  cursor: pointer;
+  display: inline-grid;
+  place-content: center;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.form-group input[type="checkbox"]:checked,
+input[type="checkbox"]:checked,
+.form-checkbox:checked {
+  background: var(--primary-container);
+  border-color: var(--primary-container);
+}
+
+.form-group input[type="checkbox"]:checked::before,
+input[type="checkbox"]:checked::before,
+.form-checkbox:checked::before {
+  content: "";
+  width: 0.55rem;
+  height: 0.3rem;
+  border-left: 2px solid #ffffff;
+  border-bottom: 2px solid #ffffff;
+  transform: rotate(-45deg) translate(0.5px, -0.5px);
+}
+
+.checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.625rem;
+  margin-top: 0.5rem;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  height: 2.625rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-container-low);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.checkbox-label:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-container);
+}
+
+.checkbox-label input[type="checkbox"] {
+  flex-shrink: 0;
+}
+
+.checkbox-label span {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
 }
 
 input[type="file"] {
@@ -990,7 +1085,7 @@ input[type="file"]::file-selector-button:hover {
   border-color: var(--border-hover);
 }
 
-.form-group input:focus,
+.form-group input:not([type="checkbox"]):not([type="radio"]):focus,
 .form-group select:focus,
 .form-group textarea:focus,
 input[type="text"]:focus,
@@ -1154,6 +1249,9 @@ form p input:focus {
 }
 
 .tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
   padding: 0.625rem 1.125rem;
   border: none;
   background: none;

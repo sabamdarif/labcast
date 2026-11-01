@@ -10,6 +10,7 @@ from django.views.generic import TemplateView
 
 from classes.forms import BatchForm
 from classes.models import Batch, BatchStudent, ClassStatus, LabClass
+from exams.models import Exam, ExamStatus
 
 from .forms import UnifiedAuthenticationForm
 
@@ -76,6 +77,12 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
             .select_related("batch")
             .first()
         )
+        ctx["active_exam"] = (
+            Exam.objects.filter(teacher=user, status=ExamStatus.ACTIVE)
+            .select_related("batch")
+            .first()
+        )
+        ctx["exam_count"] = Exam.objects.filter(teacher=user).count()
         ctx["classes"] = (
             LabClass.objects.filter(teacher=user)
             .select_related("batch")

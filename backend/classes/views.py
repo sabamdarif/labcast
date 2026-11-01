@@ -28,6 +28,7 @@ from broadcast.token import (
 from broadcast.turn import get_cloudflare_turn_credentials
 from classes.forms import JoinForm
 from classes.models import ClassStatus, LabClass
+from exams.models import Exam, ExamParticipant, ExamStatus
 from security.models import BannedRoll
 
 # Session key holding the student's current class + roster row.
@@ -268,6 +269,41 @@ class JoinByCodeView(View):
 
         cls = LabClass.objects.filter(code=code).first()
         if cls is None:
+            exam = Exam.objects.filter(code=code).first()
+            if exam is not None:
+                if exam.status == ExamStatus.ENDED:
+                    messages.error(request, f'Exam "{exam.title}" has already ended.')
+                    return redirect(reverse("accounts:login") + "?role=student")
+
+                student = exam.batch.students.filter(roll_number=roll).first()
+                if student is None:
+                    messages.error(
+                        request,
+                        f"{roll} is not on the list for this exam. Check your roll number, "
+                        "or ask your teacher to add you.",
+                    )
+                    return redirect(reverse("accounts:login") + f"?role=student&code={code}")
+
+                if BannedRoll.is_banned(exam.batch, roll):
+                    messages.error(
+                        request, f"{roll} has been banned from this batch. Contact your teacher."
+                    )
+                    return redirect(reverse("accounts:login") + "?role=student")
+
+                participant, _ = ExamParticipant.objects.get_or_create(
+                    exam=exam,
+                    student=student,
+                    defaults={
+                        "name": student.name,
+                        "roll_number": student.roll_number,
+                    },
+                )
+                request.session["labcast_exam"] = {
+                    "exam": exam.code,
+                    "participant_id": participant.pk,
+                }
+                return redirect("exams:workspace", code=exam.code)
+
             messages.error(request, f"No class found with code {code}.")
             return redirect(reverse("accounts:login") + "?role=student")
         if cls.status == ClassStatus.ENDED:
@@ -321,6 +357,10 @@ class ClassJoinView(View):
         return get_object_or_404(LabClass, code=self.kwargs["code"])
 
     def get(self, request, code):  # type: ignore[override]
+        if not LabClass.objects.filter(code=code).exists() and (
+            Exam.objects.filter(code=code).exists()
+        ):
+            return redirect("exams:workspace", code=code)
         cls = self._class()
         attendance = _current_student(request, cls)
         state = _join_state(cls, attendance)

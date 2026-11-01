@@ -18,6 +18,7 @@ from accounts.views import TeacherRequiredMixin
 from classes.forms import BatchForm, RosterUploadForm
 from classes.models import Batch, BatchStudent, ClassStatus, LabClass
 from classes.roster import parse_roster
+from exams.forms import ExamCreateForm
 from security.models import BannedRoll
 
 
@@ -143,6 +144,11 @@ class BatchDetailView(TeacherRequiredMixin, View):
             present_count=Count("attendance", distinct=True)
         ).order_by("-created_at")
 
+        exams_qs = batch.exams.annotate(
+            participants_count=Count("participants", distinct=True),
+            questions_count=Count("questions", distinct=True),
+        ).order_by("-created_at")
+
         return render(
             request,
             self.template_name,
@@ -159,9 +165,11 @@ class BatchDetailView(TeacherRequiredMixin, View):
                 else None,
                 "students": batch.students.all(),
                 "classes": classes_qs,
+                "exams": exams_qs,
                 "bans": batch.bans.all(),
                 "banned_rolls": set(batch.bans.values_list("roll_number", flat=True)),
                 "upload_form": RosterUploadForm(),
+                "exam_form": ExamCreateForm(),
                 "active_class": active_class,
                 "pending_class": pending_class,
             },

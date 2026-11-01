@@ -16,7 +16,10 @@
   font-style: normal;
   font-weight: normal;
   line-height: 1;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: -0.125em;
   text-rendering: auto;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -27,6 +30,16 @@
 .fas:not(:last-child),
 .fa:not(:last-child) {
   margin-right: 0.35em;
+}
+
+.btn > .fa-solid,
+.btn > .fas,
+.btn > .fa,
+.tab-btn > .fa-solid,
+.tab-btn > .fas,
+.tab-btn > .fa {
+  margin-right: 0;
+  margin-left: 0;
 }
 
 .btn-arrow.fa-solid,
@@ -44,7 +57,7 @@
 .fa-wifi::before { content: "\f1eb"; }
 
 /* Clipboard & Docs */
-.fa-clipboard-list::before { content: "\ed7b"; }
+.fa-clipboard-list::before, .fa-file-pen::before, .fa-file-lines::before { content: "\ed7b"; }
 .fa-copy::before { content: "\f0c5"; }
 
 /* Theme */
