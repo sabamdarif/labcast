@@ -7,7 +7,7 @@ from django.utils import timezone
 
 class Attendance(models.Model):
     """
-    One student's presence in one class — the row a teacher browses afterwards.
+    One student's presence in one class, the row a teacher browses afterwards.
 
     `left_at IS NULL` means the student is currently in the class, so the live
     roster is exactly this filter.
@@ -46,7 +46,7 @@ class Attendance(models.Model):
         return self.left_at is None
 
     def leave(self) -> None:
-        """Mark the session as left. Idempotent — keeps the first leave time."""
+        """Mark the session as left. Idempotent: keeps the first leave time."""
         if self.left_at is None:
             self.left_at = timezone.now()
             self.save(update_fields=["left_at"])

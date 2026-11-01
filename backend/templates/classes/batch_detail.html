@@ -2,13 +2,16 @@
 {% block title %}{{ batch.name }} | LabCast{% endblock %}
 {% block content %}
 <a href="{% url 'dashboard' %}" class="back-link"><i class="fa-solid fa-arrow-left"></i> All batches</a>
-<h1>{{ batch.name }}</h1>
 
-<div class="card mb-3">
-  <div class="card-body flex items-center justify-between gap-1">
-    <div>
-      <strong>{{ students|length }}</strong> student{{ students|length|pluralize }} on the roster
-    </div>
+<div class="flex flex-wrap items-center justify-between gap-1 mb-3">
+  <div>
+    <h1 style="margin-bottom: 0.25rem;">{{ batch.name }}</h1>
+    <p class="text-sm text-muted">
+      <strong>{{ students|length }}</strong> student{{ students|length|pluralize }} on roster
+      &middot; {{ batch.academic_status_display }}
+    </p>
+  </div>
+  <div>
     {% if active_class %}
       <a href="{% url 'classes:detail' active_class.code %}" class="btn btn-primary"><i class="fa-solid fa-tv"></i> Broadcast active class</a>
     {% elif pending_class %}
@@ -16,25 +19,112 @@
         {% csrf_token %}<button type="submit" class="btn btn-primary">Start class <i class="fa-solid fa-arrow-right"></i></button>
       </form>
     {% else %}
-      <form method="post" class="inline-form">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-primary"><i class="fa-solid fa-plus"></i> Start class</button>
-      </form>
+      <button type="button" class="btn btn-primary" onclick="openStartClassModal()"><i class="fa-solid fa-plus"></i> Start class</button>
     {% endif %}
   </div>
 </div>
 
-<section class="mb-3">
-  <div class="section-heading"><h2>Classes</h2></div>
+<div class="manage-tabs">
+  <button type="button" class="tab-btn active" id="tab-btn-classes" onclick="switchBatchTab('classes')">
+    <i class="fa-solid fa-tv"></i> Classes (<span id="classes-total-count">{{ classes|length }}</span>)
+  </button>
+  <button type="button" class="tab-btn" id="tab-btn-roster" onclick="switchBatchTab('roster')">
+    <i class="fa-solid fa-users"></i> Student roster ({{ students|length }})
+  </button>
+  {% if bans %}
+    <button type="button" class="tab-btn" id="tab-btn-bans" onclick="switchBatchTab('bans')">
+      <i class="fa-solid fa-shield-halved"></i> Banned rolls ({{ bans|length }})
+    </button>
+  {% endif %}
+</div>
+
+<!-- Tab 1: Classes & Progression -->
+<div id="batch-tab-classes" class="tab-panel active">
+  <div class="progression-card">
+    <div class="flex flex-wrap items-center justify-between gap-1 mb-2">
+      <span class="progression-label">Academic progression</span>
+      <button type="button" class="btn btn-xs btn-ghost text-muted" onclick="filterSemester('all', 'all')">Show all classes</button>
+    </div>
+
+    <!-- Year Pills -->
+    <div class="progression-group mb-2" id="year-pills-row">
+      <span class="progression-tag">Year:</span>
+      {% for yr in academic_structure.years %}
+        <button type="button"
+                class="progression-pill year-btn {% if yr.is_current %}active{% endif %}"
+                id="year-btn-{{ yr.year_number }}"
+                onclick="selectYear('{{ yr.year_number }}')">
+          <span>{{ yr.label }} ({{ yr.session_label }})</span>
+          {% if yr.is_current %}<span class="pill-dot" title="Current session"></span>{% endif %}
+        </button>
+      {% endfor %}
+    </div>
+
+    <!-- Continuous Semester Pills for each year -->
+    {% for yr in academic_structure.years %}
+      <div class="progression-group year-sem-row" id="sem-row-{{ yr.year_number }}" style="{% if not yr.is_current %}display: none;{% endif %} margin-top: 0.5rem;">
+        <span class="progression-tag">Semesters:</span>
+        {% for sem in yr.semesters %}
+          <button type="button"
+                  class="progression-pill sem-btn {% if sem.number == current_semester %}active{% endif %}"
+                  id="sem-btn-{{ sem.number }}"
+                  data-sem="{{ sem.number }}"
+                  data-year="{{ yr.year_number }}"
+                  onclick="filterSemester('{{ yr.year_number }}', '{{ sem.number }}')">
+            <span>{{ sem.label }}</span>
+            {% if sem.number == current_semester %}<span class="pill-dot" title="Active semester"></span>{% endif %}
+          </button>
+        {% endfor %}
+        <button type="button"
+                class="progression-pill sem-btn"
+                id="sem-btn-yr-{{ yr.year_number }}-all"
+                onclick="filterSemester('{{ yr.year_number }}', 'all')">
+          <span>All in {{ yr.label }}</span>
+        </button>
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="section-heading flex items-center justify-between mb-2">
+    <h2 id="classes-filter-heading">Classes for Semester {{ current_semester }}</h2>
+    <span class="text-sm text-muted" id="classes-visible-count"></span>
+  </div>
+
   {% if classes %}
-    <div class="card">
+    <div class="card" id="classes-table-card">
       <div class="table-wrap">
         <table>
-          <thead><tr><th>CLASS</th><th>CODE</th><th>STATUS</th><th>ATTENDED</th><th>WHEN</th><th></th></tr></thead>
-          <tbody>
+          <thead>
+            <tr>
+              <th>CLASS / SUBJECT</th>
+              <th>SEMESTER</th>
+              <th>CODE</th>
+              <th>STATUS</th>
+              <th>ATTENDED</th>
+              <th>WHEN</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="classes-table-body">
             {% for cls in classes %}
-              <tr>
-                <td><a href="{% url 'classes:detail' cls.code %}">{{ cls.name }}</a></td>
+              <tr class="class-row"
+                  data-year="{{ cls.academic_year|default:'' }}"
+                  data-semester="{{ cls.semester|default:'' }}">
+                <td>
+                  <a href="{% url 'classes:detail' cls.code %}">
+                    <strong>{{ cls.display_name }}</strong>
+                  </a>
+                  {% if cls.subject and cls.name != cls.subject %}
+                    <div class="text-xs text-muted">{{ cls.name }}</div>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if cls.semester %}
+                    <span class="badge badge-outline">Sem {{ cls.semester }}</span>
+                  {% else %}
+                    <span class="text-xs text-muted">-</span>
+                  {% endif %}
+                </td>
                 <td class="mono">{{ cls.code }}</td>
                 <td><span class="badge badge-{{ cls.status|lower }}">{{ cls.get_status_display }}</span></td>
                 <td class="text-sm text-muted">{{ cls.present_count }}</td>
@@ -70,14 +160,20 @@
         </table>
       </div>
     </div>
+    <div id="classes-empty-filtered" class="card" style="display: none;">
+      <div class="empty-state">
+        <p>No classes found for this semester filter.</p>
+        <button type="button" class="btn btn-sm btn-primary mt-1" onclick="openStartClassModal()"><i class="fa-solid fa-plus"></i> Start a class in this semester</button>
+      </div>
+    </div>
   {% else %}
     <div class="card"><div class="empty-state"><p>No classes in this batch yet.</p></div></div>
   {% endif %}
-</section>
+</div>
 
-<section class="mb-3">
-  <div class="section-heading"><h2>Student list</h2></div>
-  <div class="card mb-2" style="max-width:560px">
+<!-- Tab 2: Student Roster -->
+<div id="batch-tab-roster" class="tab-panel">
+  <div class="card mb-3" style="max-width:560px">
     <div class="card-body">
       <form method="post" action="{% url 'batch-roster-upload' batch.pk %}" enctype="multipart/form-data">
         {% csrf_token %}
@@ -129,11 +225,11 @@
   {% else %}
     <div class="card"><div class="empty-state"><p>The roster is empty. Upload a CSV above.</p></div></div>
   {% endif %}
-</section>
+</div>
 
+<!-- Tab 3: Banned Rolls -->
 {% if bans %}
-<section class="mb-3">
-  <div class="section-heading"><h2>Banned rolls</h2></div>
+<div id="batch-tab-bans" class="tab-panel">
   <div class="card">
     <div class="table-wrap">
       <table>
@@ -155,9 +251,48 @@
       </table>
     </div>
   </div>
-</section>
+</div>
 {% endif %}
 
+<!-- Start Class Modal -->
+<div id="start-class-modal" class="modal-overlay">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <h3>Start class</h3>
+      <button type="button" class="modal-close" onclick="closeStartClassModal()" aria-label="Close modal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <form method="post" action="{% url 'batch-detail' batch.pk %}">
+        {% csrf_token %}
+        <div class="form-group">
+          <label class="form-label" for="start-class-subject">Subject / Lab name <span class="text-muted">(optional)</span></label>
+          <input type="text" id="start-class-subject" name="subject" placeholder="e.g. Operating Systems Lab" class="form-input" autocomplete="off">
+          <p class="form-hint">Leave blank to use current time as the class name.</p>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="start-class-semester">Semester</label>
+          <select id="start-class-semester" name="semester" class="form-select">
+            {% for yr in academic_structure.years %}
+              <optgroup label="{{ yr.label }} ({{ yr.session_label }})">
+                {% for sem in yr.semesters %}
+                  <option value="{{ sem.number }}" {% if sem.number == current_semester %}selected{% endif %}>
+                    {{ sem.label }} {% if sem.number == current_semester %}(Current active){% endif %}
+                  </option>
+                {% endfor %}
+              </optgroup>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="flex gap-1" style="justify-content: flex-end; margin-top: 1.25rem;">
+          <button type="button" class="btn btn-outline" onclick="closeStartClassModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary"><i class="fa-solid fa-play"></i> Start broadcasting</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Student Modal -->
 <div id="edit-student-modal" class="modal-overlay">
   <div class="modal modal-sm">
     <div class="modal-header">
@@ -185,6 +320,129 @@
 </div>
 
 <script>
+var activeYear = '{{ current_year }}';
+var activeSem = '{{ current_semester }}';
+
+function switchBatchTab(tabName) {
+  var panels = document.querySelectorAll('.tab-panel');
+  var buttons = document.querySelectorAll('.manage-tabs .tab-btn');
+  for (var i = 0; i < panels.length; i++) {
+    panels[i].classList.remove('active');
+  }
+  for (var j = 0; j < buttons.length; j++) {
+    buttons[j].classList.remove('active');
+  }
+  var targetPanel = document.getElementById('batch-tab-' + tabName);
+  var targetBtn = document.getElementById('tab-btn-' + tabName);
+  if (targetPanel) targetPanel.classList.add('active');
+  if (targetBtn) targetBtn.classList.add('active');
+}
+
+function selectYear(yearNum) {
+  activeYear = String(yearNum);
+  var yearBtns = document.querySelectorAll('.year-btn');
+  for (var i = 0; i < yearBtns.length; i++) {
+    yearBtns[i].classList.remove('active');
+  }
+  var currentYearBtn = document.getElementById('year-btn-' + yearNum);
+  if (currentYearBtn) currentYearBtn.classList.add('active');
+
+  var semRows = document.querySelectorAll('.year-sem-row');
+  for (var j = 0; j < semRows.length; j++) {
+    semRows[j].style.display = 'none';
+  }
+  var targetRow = document.getElementById('sem-row-' + yearNum);
+  if (targetRow) {
+    targetRow.style.display = 'flex';
+    var firstSemBtn = targetRow.querySelector('.sem-btn');
+    if (firstSemBtn && firstSemBtn.dataset.sem) {
+      filterSemester(yearNum, firstSemBtn.dataset.sem);
+    } else {
+      filterSemester(yearNum, 'all');
+    }
+  }
+}
+
+function filterSemester(yearNum, semNum) {
+  var rows = document.querySelectorAll('.class-row');
+  var semBtns = document.querySelectorAll('.sem-btn');
+  for (var i = 0; i < semBtns.length; i++) {
+    semBtns[i].classList.remove('active');
+  }
+
+  var heading = document.getElementById('classes-filter-heading');
+  var emptyMsg = document.getElementById('classes-empty-filtered');
+  var tableCard = document.getElementById('classes-table-card');
+  var visibleCountLabel = document.getElementById('classes-visible-count');
+  var semSelect = document.getElementById('start-class-semester');
+
+  if (semNum !== 'all') {
+    var activeSemBtn = document.getElementById('sem-btn-' + semNum);
+    if (activeSemBtn) activeSemBtn.classList.add('active');
+    if (heading) heading.textContent = 'Classes for Semester ' + semNum;
+    if (semSelect) semSelect.value = String(semNum);
+  } else if (yearNum !== 'all') {
+    var yearAllBtn = document.getElementById('sem-btn-yr-' + yearNum + '-all');
+    if (yearAllBtn) yearAllBtn.classList.add('active');
+    if (heading) heading.textContent = 'Classes for Year ' + yearNum;
+  } else {
+    if (heading) heading.textContent = 'All Classes';
+    var yearBtns = document.querySelectorAll('.year-btn');
+    for (var k = 0; k < yearBtns.length; k++) {
+      yearBtns[k].classList.remove('active');
+    }
+  }
+
+  var visibleCount = 0;
+  for (var r = 0; r < rows.length; r++) {
+    var row = rows[r];
+    var rowYear = row.dataset.year;
+    var rowSem = row.dataset.semester;
+    var matches = false;
+
+    if (yearNum === 'all' && semNum === 'all') {
+      matches = true;
+    } else if (semNum !== 'all') {
+      matches = (rowSem === String(semNum));
+    } else if (yearNum !== 'all') {
+      matches = (rowYear === String(yearNum));
+    }
+
+    if (matches) {
+      row.style.display = '';
+      visibleCount++;
+    } else {
+      row.style.display = 'none';
+    }
+  }
+
+  if (visibleCountLabel) {
+    visibleCountLabel.textContent = visibleCount + ' class' + (visibleCount === 1 ? '' : 'es');
+  }
+
+  if (visibleCount === 0 && rows.length > 0) {
+    if (tableCard) tableCard.style.display = 'none';
+    if (emptyMsg) emptyMsg.style.display = 'block';
+  } else if (rows.length > 0) {
+    if (tableCard) tableCard.style.display = 'block';
+    if (emptyMsg) emptyMsg.style.display = 'none';
+  }
+}
+
+function openStartClassModal() {
+  var modal = document.getElementById('start-class-modal');
+  if (modal) {
+    modal.style.display = 'flex';
+    var input = document.getElementById('start-class-subject');
+    if (input) input.focus();
+  }
+}
+
+function closeStartClassModal() {
+  var modal = document.getElementById('start-class-modal');
+  if (modal) modal.style.display = 'none';
+}
+
 function openEditStudentModal(studentId, rollNumber, name) {
   var modal = document.getElementById('edit-student-modal');
   var form = document.getElementById('edit-student-form');
@@ -198,22 +456,40 @@ function openEditStudentModal(studentId, rollNumber, name) {
     nameInput.focus();
   }
 }
+
 function closeEditStudentModal() {
   var modal = document.getElementById('edit-student-modal');
   if (modal) modal.style.display = 'none';
 }
+
 document.addEventListener('DOMContentLoaded', function() {
-  var modal = document.getElementById('edit-student-modal');
-  if (modal) {
-    modal.addEventListener('click', function(e) {
-      if (e.target === modal) closeEditStudentModal();
-    });
-    document.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape' && modal.style.display === 'flex') {
-        closeEditStudentModal();
-      }
-    });
+  // Pre-filter to current semester
+  var initialSem = '{{ selected_sem|default:"" }}' || activeSem;
+  var initialYear = '{{ selected_year|default:"" }}' || activeYear;
+  if (initialSem) {
+    filterSemester(initialYear, initialSem);
   }
+
+  // Generic modal backdrop click and Escape handling
+  var modals = [
+    document.getElementById('start-class-modal'),
+    document.getElementById('edit-student-modal')
+  ];
+
+  modals.forEach(function(modal) {
+    if (!modal) return;
+    modal.addEventListener('click', function(e) {
+      if (e.target === modal) modal.style.display = 'none';
+    });
+  });
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      modals.forEach(function(modal) {
+        if (modal) modal.style.display = 'none';
+      });
+    }
+  });
 });
 </script>
 {% endblock %}

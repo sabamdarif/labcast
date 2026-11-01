@@ -1,20 +1,27 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}{{ lab_class.name }} | LabCast{% endblock %}
+{% block title %}{{ lab_class.display_name }} | LabCast{% endblock %}
 {% block content %}
   <a href="{% url 'batch-detail' lab_class.batch.pk %}" class="back-link"><i class="fa-solid fa-arrow-left"></i> {{ lab_class.batch.name }}</a>
-  <h1>{{ lab_class.name }} <span class="mono text-sm text-muted">#{{ lab_class.code }}</span></h1>
+  <h1>{{ lab_class.display_name }} <span class="mono text-sm text-muted">#{{ lab_class.code }}</span></h1>
   <div class="class-meta">
     <div class="class-meta-item">
       <span class="meta-label">Status:</span>
       <span class="badge badge-{{ lab_class.status|lower }}">{{ lab_class.get_status_display }}</span>
     </div>
-    <span class="class-meta-divider">·</span>
+    <span class="class-meta-divider">&middot;</span>
     <div class="class-meta-item">
       <span class="meta-label">Batch:</span>
       <a href="{% url 'batch-detail' lab_class.batch.pk %}">{{ lab_class.batch.name }}</a>
     </div>
-    <span class="class-meta-divider">·</span>
+    {% if lab_class.semester %}
+      <span class="class-meta-divider">&middot;</span>
+      <div class="class-meta-item">
+        <span class="meta-label">Semester:</span>
+        <span class="badge badge-outline">Sem {{ lab_class.semester }}</span>
+      </div>
+    {% endif %}
+    <span class="class-meta-divider">&middot;</span>
     <div class="class-meta-item">
       <span class="meta-label">Created:</span>
       <span class="mono">{{ lab_class.created_at|date:"Y-m-d H:i" }}</span>

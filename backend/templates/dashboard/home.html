@@ -49,12 +49,13 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>BATCH</th><th>STUDENTS</th><th></th></tr>
+            <tr><th>BATCH</th><th>PROGRESS</th><th>STUDENTS</th><th></th></tr>
           </thead>
           <tbody>
             {% for batch in batches %}
               <tr>
                 <td><a href="{% url 'batch-detail' batch.pk %}">{{ batch.name }}</a></td>
+                <td class="text-sm text-muted">{{ batch.academic_status_display }}</td>
                 <td class="text-sm text-muted">{{ batch.student_count }}</td>
                 <td><a href="{% url 'batch-detail' batch.pk %}" class="btn btn-sm btn-outline">Open</a></td>
               </tr>
@@ -85,6 +86,7 @@
             <tr>
               <th>NAME</th>
               <th>BATCH</th>
+              <th>SEMESTER</th>
               <th>CODE</th>
               <th>STATUS</th>
               <th>JOINED</th>
@@ -94,8 +96,9 @@
           <tbody>
             {% for cls in classes %}
               <tr>
-                <td><a href="{% url 'classes:detail' cls.code %}">{{ cls.name }}</a></td>
+                <td><a href="{% url 'classes:detail' cls.code %}">{{ cls.display_name }}</a></td>
                 <td class="text-sm text-muted">{{ cls.batch.name }}</td>
+                <td class="text-sm text-muted">{% if cls.semester %}Sem {{ cls.semester }}{% else %}-{% endif %}</td>
                 <td class="mono">{{ cls.code }}</td>
                 <td><span class="badge badge-{{ cls.status|lower }}">{{ cls.get_status_display }}</span></td>
                 <td class="text-sm text-muted">{{ cls.joined_count }}</td>

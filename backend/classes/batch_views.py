@@ -99,7 +99,14 @@ class BatchListView(TeacherRequiredMixin, View):
             )
 
         name = form.cleaned_data["name"].strip()
-        batch = Batch.objects.create(teacher=request.user, name=name)
+        start = form.cleaned_data.get("start_year")
+        end = form.cleaned_data.get("end_year")
+        batch = Batch.objects.create(
+            teacher=request.user,
+            name=name,
+            start_year=int(start) if start else None,
+            end_year=int(end) if end else None,
+        )
 
         upload = form.cleaned_data.get("roster")
         if upload:
@@ -127,15 +134,31 @@ class BatchDetailView(TeacherRequiredMixin, View):
         pending_class = LabClass.objects.filter(
             teacher=request.user, status=ClassStatus.PENDING
         ).first()
+
+        academic_structure = batch.get_academic_structure()
+        selected_sem = request.GET.get("sem")
+        selected_year = request.GET.get("year")
+
+        classes_qs = batch.classes.annotate(
+            present_count=Count("attendance", distinct=True)
+        ).order_by("-created_at")
+
         return render(
             request,
             self.template_name,
             {
                 "batch": batch,
+                "academic_structure": academic_structure,
+                "current_year": academic_structure["current_year"],
+                "current_semester": academic_structure["current_semester"],
+                "selected_sem": int(selected_sem)
+                if (selected_sem and selected_sem.isdigit())
+                else None,
+                "selected_year": int(selected_year)
+                if (selected_year and selected_year.isdigit())
+                else None,
                 "students": batch.students.all(),
-                "classes": batch.classes.annotate(
-                    present_count=Count("attendance", distinct=True)
-                ).order_by("-created_at"),
+                "classes": classes_qs,
                 "bans": batch.bans.all(),
                 "banned_rolls": set(batch.bans.values_list("roll_number", flat=True)),
                 "upload_form": RosterUploadForm(),
@@ -171,11 +194,27 @@ class BatchDetailView(TeacherRequiredMixin, View):
             )
             return redirect("batch-detail", pk=batch.pk)
 
+        structure = batch.get_academic_structure()
         now = timezone.now()
+
+        subject = (request.POST.get("subject") or "").strip()
+        sem_raw = request.POST.get("semester")
+        if sem_raw and sem_raw.isdigit():
+            sem = int(sem_raw)
+            yr = (sem + 1) // 2
+        else:
+            sem = structure["current_semester"]
+            yr = structure["current_year"]
+
+        cls_name = subject if subject else now.strftime("%b %d, %H:%M")
+
         cls = LabClass.objects.create(
             teacher=request.user,
             batch=batch,
-            name=now.strftime("%b %d, %H:%M"),
+            name=cls_name,
+            subject=subject,
+            academic_year=yr,
+            semester=sem,
             status=ClassStatus.ACTIVE,
             started_at=now,
         )

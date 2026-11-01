@@ -7,6 +7,8 @@ the parser in isolation and the full upload -> join -> attendance path.
 """
 
 
+import datetime
+
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
@@ -414,3 +416,75 @@ def test_batch_detail_shows_edit_button_and_modal(client):
     content = response.content.decode()
     assert "openEditStudentModal" in content
     assert 'id="edit-student-modal"' in content
+
+
+@pytest.mark.django_db
+def test_batch_academic_progression_caps_at_current_year():
+    teacher = _teacher("prog_teacher")
+    batch = Batch.objects.create(teacher=teacher, name="2025-29")
+    assert batch.start_year == 2025
+    assert batch.end_year == 2029
+    assert batch.duration_years == 4
+
+    target = datetime.datetime(2026, 11, 1, 12, 0, tzinfo=datetime.UTC)
+    structure = batch.get_academic_structure(target_date=target)
+
+    assert structure["current_year"] == 2
+    assert structure["current_semester"] == 3
+    assert len(structure["years"]) == 2
+    y1 = structure["years"][0]
+    assert y1["year_number"] == 1
+    assert y1["session_label"] == "2025-26"
+    assert [s["number"] for s in y1["semesters"]] == [1, 2]
+
+    y2 = structure["years"][1]
+    assert y2["year_number"] == 2
+    assert y2["session_label"] == "2026-27"
+    assert [s["number"] for s in y2["semesters"]] == [3, 4]
+    assert y2["is_current"] is True
+
+
+@pytest.mark.django_db
+def test_batch_academic_progression_even_semester():
+    teacher = _teacher("even_teacher")
+    batch = Batch.objects.create(teacher=teacher, name="2025-29")
+
+    target = datetime.datetime(2026, 3, 15, 12, 0, tzinfo=datetime.UTC)
+    structure = batch.get_academic_structure(target_date=target)
+
+    assert structure["current_year"] == 1
+    assert structure["current_semester"] == 2
+    assert len(structure["years"]) == 1
+    assert batch.academic_status_display(target_date=target) == "Year 1, Semester 2"
+
+
+@pytest.mark.django_db
+def test_batch_detail_post_creates_class_with_subject_and_semester(client):
+    teacher = _teacher("detail_post_teacher")
+    batch = Batch.objects.create(teacher=teacher, name="2025-29")
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(
+        reverse("batch-detail", kwargs={"pk": batch.pk}),
+        {"subject": "Operating Systems Lab", "semester": "3"},
+    )
+    assert response.status_code == 302
+    cls = LabClass.objects.filter(batch=batch).latest("created_at")
+    assert cls.name == "Operating Systems Lab"
+    assert cls.subject == "Operating Systems Lab"
+    assert cls.semester == 3
+    assert cls.academic_year == 2
+    assert cls.display_name == "Operating Systems Lab"
+
+
+@pytest.mark.django_db
+def test_batch_detail_post_default_semester(client):
+    teacher = _teacher("detail_default_teacher")
+    batch = Batch.objects.create(teacher=teacher, name="2025-29")
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(reverse("batch-detail", kwargs={"pk": batch.pk}), {})
+    assert response.status_code == 302
+    cls = LabClass.objects.filter(batch=batch).latest("created_at")
+    assert cls.semester is not None
+    assert cls.academic_year is not None

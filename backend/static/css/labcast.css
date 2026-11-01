@@ -1821,3 +1821,89 @@ body.is-resizing .console-output {
   }
 }
 
+/* ── Academic Progression Filter ── */
+.progression-card {
+  background: var(--surface-container-low, var(--card));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 0.75rem);
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.progression-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--on-surface-variant, var(--muted-foreground));
+}
+
+.progression-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.progression-tag {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--on-surface-variant, var(--muted-foreground));
+  min-width: 5.5rem;
+  flex-shrink: 0;
+}
+
+.progression-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.25rem;
+  min-width: 10.5rem;
+  padding: 0 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border-radius: var(--radius-full, 9999px);
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+  border: 1px solid var(--border);
+  background: var(--surface-container-lowest, var(--card));
+  color: var(--foreground);
+  text-align: center;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.progression-pill:hover {
+  border-color: var(--primary);
+  color: var(--foreground);
+}
+
+.progression-pill.active {
+  background: var(--primary-container, var(--primary));
+  border-color: var(--primary-container, var(--primary));
+  color: #ffffff;
+}
+
+.pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success, #10b981);
+  margin-left: 0.5rem;
+  flex-shrink: 0;
+  display: inline-block;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
+}
+
+.progression-pill.active .pill-dot {
+  background: #34d399;
+  box-shadow: 0 0 6px #34d399;
+}
+
+@media (max-width: 600px) {
+  .progression-pill {
+    min-width: auto;
+    flex: 1 1 calc(50% - 0.5rem);
+  }
+}
+

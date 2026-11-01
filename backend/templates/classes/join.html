@@ -12,7 +12,7 @@
 
 {% block content %}
 <div class="class-header mb-2 flex items-center justify-between">
-  <h1 class="mb-0">{{ lab_class.name }} <span class="mono text-sm text-muted">#{{ lab_class.code }}</span></h1>
+  <h1 class="mb-0">{{ lab_class.display_name }} <span class="mono text-sm text-muted">#{{ lab_class.code }}</span></h1>
   {% if state == "joined" %}
     <span class="badge badge-success"><i class="fa-solid fa-circle"></i> Connected</span>
   {% endif %}

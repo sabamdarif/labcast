@@ -93,7 +93,14 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
             return self.render_to_response(ctx)
 
         name = form.cleaned_data["name"].strip()
-        batch = Batch.objects.create(teacher=request.user, name=name)
+        start = form.cleaned_data.get("start_year")
+        end = form.cleaned_data.get("end_year")
+        batch = Batch.objects.create(
+            teacher=request.user,
+            name=name,
+            start_year=int(start) if start else None,
+            end_year=int(end) if end else None,
+        )
         upload = form.cleaned_data.get("roster")
         if upload:
             from classes.batch_views import _ingest
