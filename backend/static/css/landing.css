@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com> */
-/* LabCast — Unified Access Portal (Academic Precision & Lab Workspace) */
+/* LabCast: Unified Access Portal (Academic Precision & Lab Workspace) */
 
 body.unified-portal-body {
   background: var(--surface);
@@ -62,10 +62,12 @@ body.unified-portal-body {
 }
 
 .portal-theme-btn {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
   background: transparent;
   border: none;
   cursor: pointer;
-  padding: 0.35rem;
   font-size: 1.1rem;
   line-height: 1;
   display: flex;
@@ -452,7 +454,7 @@ body.unified-portal-body {
   }
 }
 
-/* ── Dark Theme (Academic Precision & Lab Workspace — Dark Canvas) ── */
+/* ── Dark Theme (Academic Precision & Lab Workspace: Dark Canvas) ── */
 [data-theme="dark"] body.unified-portal-body {
   background: #101012;
   color: #ffffff;
@@ -540,8 +542,8 @@ body.unified-portal-body {
 }
 
 [data-theme="dark"] .pin-digit:focus {
-  border-color: #ffffff;
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.15);
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
 }
 
 [data-theme="dark"] .form-input {
@@ -555,25 +557,26 @@ body.unified-portal-body {
 }
 
 [data-theme="dark"] .form-input:focus {
-  border-color: #ffffff;
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.15);
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
 }
 
 [data-theme="dark"] .auth-card .btn-primary {
-  background: #ffffff;
-  color: #121214;
-  border-color: #ffffff;
+  background: var(--primary-container);
+  color: #ffffff;
+  border-color: var(--primary-container);
   font-weight: 700;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
 }
 
 [data-theme="dark"] .auth-card .btn-primary:hover {
-  background: #f0f0f2;
-  border-color: #f0f0f2;
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
 [data-theme="dark"] .auth-card .btn-primary:active {
-  background: #e4e4e7;
+  background: var(--primary-active);
+  border-color: var(--primary-active);
 }
 
 [data-theme="dark"] .form-caption {

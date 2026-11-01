@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com> */
-/* LabCast — Academic Precision & Lab Workspace Design System */
+/* LabCast: Academic Precision & Lab Workspace Design System */
 
 @import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap");
 
@@ -128,15 +128,17 @@
   --card: #18181a;
   --card-foreground: #ffffff;
 
-  --primary: #ffffff;
-  --primary-container: #ffffff;
-  --on-primary: #121214;
-  --on-primary-container: #121214;
-  --primary-hover: #f0f0f2;
-  --primary-active: #e4e4e7;
-  --primary-foreground: #121214;
-  --primary-light: #f4f4f5;
-  --primary-dark: #d4d4d8;
+  --primary: #3b82f6;
+  --primary-container: #2563eb;
+  --on-primary: #ffffff;
+  --on-primary-container: #ffffff;
+  --primary-hover: #3b82f6;
+  --primary-active: #1d4ed8;
+  --primary-foreground: #ffffff;
+  --primary-light: #60a5fa;
+  --primary-dark: #1d4ed8;
+  --inverse-primary: #004ac6;
+  --surface-tint: #3b82f6;
 
   --secondary: #34d399;
   --secondary-container: #0c2a1e;
@@ -150,7 +152,8 @@
 
   --border: #2b2c2f;
   --border-hover: #3e3e44;
-  --border-focus: #ffffff;
+  --border-focus: #3b82f6;
+  --ring: rgba(59, 130, 246, 0.25);
   --input: #303033;
   --input-border: #3e3e44;
   --outline: #73737c;
@@ -328,12 +331,15 @@ main.container {
 }
 
 .theme-toggle {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
   background: var(--surface-container-low);
   border: 1px solid var(--border);
   color: var(--foreground);
   border-radius: var(--radius);
-  padding: 0.35rem 0.6rem;
   font-size: 0.875rem;
+  line-height: 1;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -344,6 +350,24 @@ main.container {
 .theme-toggle:hover {
   background: var(--surface-container);
   border-color: var(--border-hover);
+}
+
+.theme-toggle__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  width: 100%;
+  height: 100%;
+}
+
+.theme-toggle__icon i {
+  margin: 0;
+  line-height: 1;
+}
+
+.theme-toggle__icon .fa-moon {
+  transform: translateX(1px);
 }
 
 .logout-btn,
