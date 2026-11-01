@@ -20,18 +20,9 @@
   </div>
 
 {% elif state == "joined" %}
-  <div class="card mb-2">
-    <div class="card-body">
-      <p>You are in this class as <strong>{{ student.name }}</strong> <span class="mono text-sm text-muted">{{ student.roll_number }}</span>.</p>
-      <p id="status" class="text-sm text-muted">Connecting…</p>
-    </div>
-  </div>
   <div id="video-container" class="video-container mb-2">
-    <p>Waiting for the teacher to start broadcasting…</p>
+    <p>Broadcast paused or ended.</p>
   </div>
-  <form method="post" action="{% url 'classes:leave' lab_class.code %}">
-    {% csrf_token %}<button type="submit" class="btn btn-outline"><i class="fa-solid fa-right-from-bracket"></i> Leave class</button>
-  </form>
 
 {% else %}
   {# state == "joinable": enter your roll number to get in. #}

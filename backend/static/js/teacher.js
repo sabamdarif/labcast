@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
+// SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 // Teacher screen-share publisher + manage modal.
 // LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID (the class code), CSRF injected by Django.
 
 /* global LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID, CSRF, TURN_ICE_SERVERS, LivekitClient */
 
-const { Room, RoomEvent, createLocalScreenTracks } = LivekitClient;
+const { Room, RoomEvent, Track, ScreenSharePresets, createLocalScreenTracks } = LivekitClient;
 
 const statusEl = () => document.getElementById("status");
 const statusDot = () => document.getElementById("status-dot");
@@ -47,8 +48,7 @@ async function startBroadcast() {
     if (sb) sb.disabled = false;
     const stb = stopBtn();
     if (stb) stb.disabled = true;
-    const pv = document.getElementById("preview");
-    if (pv) pv.style.display = "none";
+    hidePreview();
   });
 
   try {
@@ -61,7 +61,11 @@ async function startBroadcast() {
 
   let tracks;
   try {
-    tracks = await createLocalScreenTracks({ audio: false });
+    tracks = await createLocalScreenTracks({
+      audio: false,
+      resolution: ScreenSharePresets.h1080fps30.resolution,
+      contentHint: "motion",
+    });
   } catch (err) {
     setStatus("Screen capture cancelled", false);
     await _room.disconnect();
@@ -77,14 +81,21 @@ async function startBroadcast() {
     return;
   }
 
-  await _room.localParticipant.publishTrack(screenTrack);
+  screenTrack.mediaStreamTrack.contentHint = "motion";
 
-  const preview = document.getElementById("preview");
-  if (preview) {
-    preview.srcObject = new MediaStream([screenTrack.mediaStreamTrack]);
-    preview.style.display = "block";
-    preview.play().catch(() => {});
-  }
+  await _room.localParticipant.publishTrack(screenTrack, {
+    name: "screen_share",
+    source: Track.Source.ScreenShare,
+    simulcast: false,
+    degradationPreference: "maintain-framerate",
+    videoCodec: "vp8",
+    screenShareEncoding: {
+      maxBitrate: 3_000_000,
+      maxFramerate: 30,
+    },
+  });
+
+  setupPreview(screenTrack);
 
   setStatus("Broadcasting", true);
   const stb = stopBtn();
@@ -93,6 +104,46 @@ async function startBroadcast() {
   screenTrack.mediaStreamTrack.onended = stopBroadcast;
 }
 
+function setupPreview(screenTrack) {
+  const preview = document.getElementById("preview");
+  const wrapper = document.getElementById("preview-wrapper");
+  if (preview) {
+    preview.srcObject = new MediaStream([screenTrack.mediaStreamTrack]);
+  }
+  if (wrapper) {
+    wrapper.style.display = "block";
+  }
+}
+
+function hidePreview() {
+  const pv = document.getElementById("preview");
+  if (pv) {
+    pv.pause();
+    pv.srcObject = null;
+    pv.style.display = "none";
+  }
+  const wrapper = document.getElementById("preview-wrapper");
+  if (wrapper) wrapper.style.display = "none";
+  const btn = document.getElementById("preview-toggle-btn");
+  if (btn) btn.textContent = "Show Preview";
+}
+
+function togglePreview() {
+  const pv = document.getElementById("preview");
+  const btn = document.getElementById("preview-toggle-btn");
+  if (!pv) return;
+  if (pv.style.display === "none" || !pv.style.display) {
+    pv.style.display = "block";
+    pv.play().catch(() => {});
+    if (btn) btn.textContent = "Hide Preview";
+  } else {
+    pv.style.display = "none";
+    pv.pause();
+    if (btn) btn.textContent = "Show Preview";
+  }
+}
+window.togglePreview = togglePreview;
+
 async function stopBroadcast() {
   const stb = stopBtn();
   if (stb) stb.disabled = true;
@@ -100,8 +151,7 @@ async function stopBroadcast() {
     await _room.disconnect();
     _room = null;
   }
-  const pv = document.getElementById("preview");
-  if (pv) pv.style.display = "none";
+  hidePreview();
   setStatus("Stopped", false);
   const sb = startBtn();
   if (sb) sb.disabled = false;

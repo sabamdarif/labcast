@@ -37,11 +37,11 @@
           </span>
           <span class="logo-text">LabCast</span>
         </a>
-        {% if user.is_authenticated %}
-          <nav>
-            <button type="button" class="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
-              <span class="theme-toggle__icon"><i class="fa-solid fa-moon"></i></span>
-            </button>
+        <nav>
+          <button type="button" class="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
+            <span class="theme-toggle__icon"><i class="fa-solid fa-moon"></i></span>
+          </button>
+          {% if user.is_authenticated %}
             <div class="user-info">
               <div class="user-avatar">{{ user.username|slice:":1"|upper }}</div>
               <span>{{ user.username }}</span>
@@ -50,8 +50,20 @@
               {% csrf_token %}
               <button type="submit" class="logout-btn"><i class="fa-solid fa-right-from-bracket"></i>Log out</button>
             </form>
-          </nav>
-        {% endif %}
+          {% elif student %}
+            <div class="user-info" title="You are in this class as {{ student.name }} ({{ student.roll_number }})">
+              <div class="user-avatar">{{ student.name|slice:":1"|upper }}</div>
+              <span>{{ student.name }}</span>
+              <span class="mono text-sm text-muted">{{ student.roll_number }}</span>
+            </div>
+            {% if lab_class and state == "joined" %}
+              <form method="post" action="{% url 'classes:leave' lab_class.code %}" class="inline-form">
+                {% csrf_token %}
+                <button type="submit" class="logout-btn" title="Leave class"><i class="fa-solid fa-right-from-bracket"></i>Leave class</button>
+              </form>
+            {% endif %}
+          {% endif %}
+        </nav>
       </header>
       <main class="container">
         {% if messages %}

@@ -330,6 +330,8 @@ class ClassJoinView(View):
             "state": state,
             "form": JoinForm(initial={"code": cls.code}),
         }
+        if attendance is not None:
+            context["student"] = attendance
         if state == "joined":
             assert attendance is not None
             context["livekit_token"] = student_token(
@@ -337,7 +339,6 @@ class ClassJoinView(View):
             )
             context["livekit_url"] = browser_livekit_url(request)
             context["turn_ice_servers"] = get_cloudflare_turn_credentials()
-            context["student"] = attendance
         return render(request, self.template_name, context)
 
     def post(self, request, code):  # type: ignore[override]
