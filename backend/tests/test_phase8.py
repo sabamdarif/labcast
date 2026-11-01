@@ -283,3 +283,22 @@ def test_student_identity_is_attendance_based(client):
     payload = _decode_jwt_payload(response.context["livekit_token"])
     assert payload["sub"] == student_identity(attendance)
     assert payload["sub"] == f"student-{attendance.pk}"
+
+
+@pytest.mark.django_db
+def test_joined_state_renders_monaco_workspace(client):
+    """Joined student page renders Monaco editor and split workbench."""
+    cls, _name, _roll = _joined_client(client)
+    response = client.get(f"/{cls.code}/")
+
+    assert response.status_code == 200
+    assert b"student-workspace" in response.content
+    assert b"workspace-split" in response.content
+    assert b"code-language" in response.content
+    assert b'value="cpp"' in response.content
+    assert b"monaco-host" in response.content
+    assert b"console-gutter" in response.content
+    assert b"gutter-restore-btn" in response.content
+    assert b"console-output" in response.content
+    assert b"editor.js" in response.content
+

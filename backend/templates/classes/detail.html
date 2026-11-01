@@ -71,11 +71,10 @@
   </div>
 
   <div id="preview-wrapper" style="display:none;margin-bottom:1rem;">
-    <div class="flex items-center justify-between mb-1" style="max-width:800px;">
+    <div class="mb-1" style="max-width:800px;">
       <span class="text-sm text-muted"><i class="fa-solid fa-circle-check text-success"></i> Screen sharing is live.</span>
-      <button type="button" id="preview-toggle-btn" class="btn btn-sm btn-outline" onclick="togglePreview()">Show Preview</button>
     </div>
-    <video id="preview" muted playsinline style="display:none;max-width:800px;width:100%;border-radius:var(--radius-lg);border:1px solid var(--border);"></video>
+    <video id="preview" muted playsinline autoplay style="max-width:800px;width:100%;border-radius:var(--radius-lg);border:1px solid var(--border);"></video>
   </div>
   {% endif %}
 

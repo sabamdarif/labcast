@@ -109,6 +109,7 @@ function setupPreview(screenTrack) {
   const wrapper = document.getElementById("preview-wrapper");
   if (preview) {
     preview.srcObject = new MediaStream([screenTrack.mediaStreamTrack]);
+    preview.play().catch(() => {});
   }
   if (wrapper) {
     wrapper.style.display = "block";
@@ -120,29 +121,10 @@ function hidePreview() {
   if (pv) {
     pv.pause();
     pv.srcObject = null;
-    pv.style.display = "none";
   }
   const wrapper = document.getElementById("preview-wrapper");
   if (wrapper) wrapper.style.display = "none";
-  const btn = document.getElementById("preview-toggle-btn");
-  if (btn) btn.textContent = "Show Preview";
 }
-
-function togglePreview() {
-  const pv = document.getElementById("preview");
-  const btn = document.getElementById("preview-toggle-btn");
-  if (!pv) return;
-  if (pv.style.display === "none" || !pv.style.display) {
-    pv.style.display = "block";
-    pv.play().catch(() => {});
-    if (btn) btn.textContent = "Hide Preview";
-  } else {
-    pv.style.display = "none";
-    pv.pause();
-    if (btn) btn.textContent = "Show Preview";
-  }
-}
-window.togglePreview = togglePreview;
 
 async function stopBroadcast() {
   const stb = stopBtn();
