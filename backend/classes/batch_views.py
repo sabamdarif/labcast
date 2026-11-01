@@ -145,7 +145,7 @@ class BatchDetailView(TeacherRequiredMixin, View):
         )
 
     def post(self, request, pk):  # type: ignore[override]
-        """Create a new class inside this batch."""
+        """Create a new class inside this batch and start it immediately."""
         batch = _teacher_batch(request, pk)
         active = LabClass.objects.filter(
             teacher=request.user, status=ClassStatus.ACTIVE
@@ -161,6 +161,9 @@ class BatchDetailView(TeacherRequiredMixin, View):
             teacher=request.user, status=ClassStatus.PENDING
         ).first()
         if pending:
+            if pending.batch_id == batch.pk:
+                pending.start()
+                return redirect("classes:detail", code=pending.code)
             messages.error(
                 request,
                 f"Cannot create class: “{pending.name}” is not started yet. "
@@ -169,14 +172,14 @@ class BatchDetailView(TeacherRequiredMixin, View):
             return redirect("batch-detail", pk=batch.pk)
 
         now = timezone.now()
-        LabClass.objects.create(
+        cls = LabClass.objects.create(
             teacher=request.user,
             batch=batch,
             name=now.strftime("%b %d, %H:%M"),
-            status=ClassStatus.PENDING,
+            status=ClassStatus.ACTIVE,
+            started_at=now,
         )
-        messages.success(request, "Class created. Start it to get a join code.")
-        return redirect("batch-detail", pk=batch.pk)
+        return redirect("classes:detail", code=cls.code)
 
 
 class BatchRosterUploadView(TeacherRequiredMixin, View):
