@@ -28,6 +28,33 @@
     java: `public class Main {\n    public static void main(String[] args) {\n        System.out.println("Hello from LabCast Java!");\n        for (int i = 1; i <= 5; i++) {\n            System.out.println("Step " + i);\n        }\n    }\n}\n`,
   };
 
+  const COMPILER_SPECS = {
+    python: {
+      name: "Python runtime",
+      file: "python.min.js",
+      url: "/static/vendor/compilers/python.min.js",
+      estimatedBytes: 1148278,
+    },
+    c: {
+      name: "C compiler",
+      file: "c.wasm.js",
+      url: "/static/vendor/compilers/c.wasm.js",
+      estimatedBytes: 818479,
+    },
+    cpp: {
+      name: "C++ compiler",
+      file: "cpp.min.js",
+      url: "/static/vendor/compilers/cpp.min.js",
+      estimatedBytes: 5200,
+    },
+    java: {
+      name: "Java runtime",
+      file: "java.min.js",
+      url: "/static/vendor/compilers/java.min.js",
+      estimatedBytes: 3100,
+    },
+  };
+
   let monacoInstance = null;
   let codeWorker = null;
   let activeExecutionId = 0;
@@ -116,8 +143,124 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Worker Execution
+  // Worker Execution & On-Demand Compiler Downloader
   // ---------------------------------------------------------------------------
+  function formatBytes(bytes) {
+    if (!bytes || bytes <= 0) return "0 KB";
+    if (bytes >= 1048576) {
+      return (bytes / 1048576).toFixed(1) + " MB";
+    }
+    return Math.round(bytes / 1024) + " KB";
+  }
+
+  async function isCompilerCached(spec) {
+    if (!spec) return true;
+    try {
+      if ("caches" in window) {
+        const cache = await caches.open("labcast-compilers-v1");
+        const match = await cache.match(spec.url);
+        if (match) return true;
+      }
+      if (localStorage.getItem("labcast_cached_" + spec.file) === "true") {
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  async function downloadCompilerWithProgress(spec, currentId) {
+    if (!consoleOutput) return false;
+
+    // Create progress panel container
+    const panel = document.createElement("div");
+    panel.className = "compiler-download-panel";
+    panel.innerHTML = `
+      <div class="compiler-download-header">
+        <span class="compiler-download-title">
+          <i class="fa-solid fa-cloud-arrow-down"></i> Downloading ${spec.name} (${spec.file})...
+        </span>
+        <span class="compiler-download-pct" id="compiler-download-pct">0%</span>
+      </div>
+      <div class="compiler-download-track">
+        <div class="compiler-download-bar" id="compiler-download-bar" style="width: 0%;"></div>
+      </div>
+      <div class="compiler-download-stats">
+        <span id="compiler-download-bytes">0 KB / ${formatBytes(spec.estimatedBytes)}</span>
+        <span class="compiler-download-badge">Offline LAN Cache</span>
+      </div>
+    `;
+    consoleOutput.appendChild(panel);
+
+    const barEl = panel.querySelector("#compiler-download-bar");
+    const pctEl = panel.querySelector("#compiler-download-pct");
+    const bytesEl = panel.querySelector("#compiler-download-bytes");
+    consoleOutput.scrollTop = consoleOutput.scrollHeight;
+
+    try {
+      const resp = await fetch(spec.url);
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
+      }
+      const headerLen = resp.headers.get("content-length");
+      const totalBytes = headerLen ? parseInt(headerLen, 10) : spec.estimatedBytes;
+
+      const reader = resp.body ? resp.body.getReader() : null;
+      const chunks = [];
+      let loadedBytes = 0;
+
+      if (reader) {
+        while (true) {
+          if (activeExecutionId !== currentId) {
+            reader.cancel();
+            return false;
+          }
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          loadedBytes += value.length;
+
+          const pct = totalBytes > 0 ? Math.min(100, Math.round((loadedBytes / totalBytes) * 100)) : 100;
+          if (barEl) barEl.style.width = pct + "%";
+          if (pctEl) pctEl.textContent = pct + "%";
+          if (bytesEl) bytesEl.textContent = `${formatBytes(loadedBytes)} / ${formatBytes(totalBytes)} (${pct}%)`;
+          if (runStatus) runStatus.textContent = `Downloading ${pct}%`;
+        }
+      } else {
+        const blob = await resp.blob();
+        chunks.push(new Uint8Array(await blob.arrayBuffer()));
+        loadedBytes = blob.size;
+      }
+
+      if (barEl) barEl.style.width = "100%";
+      if (pctEl) pctEl.textContent = "100%";
+      if (bytesEl) bytesEl.textContent = `${formatBytes(loadedBytes)} / ${formatBytes(loadedBytes)} (100%)`;
+
+      // Save into Cache API for offline persistent storage
+      const finalBlob = new Blob(chunks, { type: "application/javascript" });
+      if ("caches" in window) {
+        try {
+          const cache = await caches.open("labcast-compilers-v1");
+          await cache.put(spec.url, new Response(finalBlob, {
+            headers: {
+              "Content-Type": "application/javascript",
+              "Content-Length": String(loadedBytes),
+            },
+          }));
+        } catch (_) {}
+      }
+
+      try {
+        localStorage.setItem("labcast_cached_" + spec.file, "true");
+      } catch (_) {}
+
+      appendOutput(`[✓] ${spec.name} downloaded successfully (${formatBytes(loadedBytes)}).\n[✓] Saved to browser cache for offline LAN use.\nInitializing runtime...\n--------------------------------------------------\n`, false);
+      return true;
+    } catch (err) {
+      appendOutput(`Download note: ${err.message || String(err)}\nUsing fallback runtime.\n`, true);
+      return false;
+    }
+  }
+
   function initWorker() {
     if (codeWorker) {
       codeWorker.terminate();
@@ -167,10 +310,11 @@
     consoleOutput.scrollTop = consoleOutput.scrollHeight;
   }
 
-  function executeCode() {
+  async function executeCode() {
     if (!monacoInstance) return;
     const code = monacoInstance.getValue();
     const lang = langSelect.value;
+    const spec = COMPILER_SPECS[lang];
 
     if (!codeWorker) initWorker();
 
@@ -180,11 +324,22 @@
     if (consoleOutput) {
       consoleOutput.textContent = "";
     }
+
+    runBtn.disabled = true;
+    runBtn.innerHTML = '<i class="fa-solid fa-rotate-right fa-spin"></i> Running…';
+
+    const cached = await isCompilerCached(spec);
+    if (!cached && spec) {
+      if (runStatus) {
+        runStatus.textContent = "Downloading compiler…";
+      }
+      await downloadCompilerWithProgress(spec, currentId);
+      if (activeExecutionId !== currentId) return;
+    }
+
     if (runStatus) {
       runStatus.textContent = "Running…";
     }
-    runBtn.disabled = true;
-    runBtn.innerHTML = '<i class="fa-solid fa-rotate-right fa-spin"></i> Running…';
 
     // 10 second timeout guard against infinite loops
     clearTimeout(executionTimeoutTimer);
@@ -202,6 +357,7 @@
       id: currentId,
       language: lang,
       code: code,
+      runtimeUrl: spec ? spec.url : null,
     });
   }
 

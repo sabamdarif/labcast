@@ -302,3 +302,13 @@ def test_joined_state_renders_monaco_workspace(client):
     assert b"console-output" in response.content
     assert b"editor.js" in response.content
 
+
+def test_compiler_assets_vendored_and_accessible(client):
+    """Offline WebAssembly compilers and runtimes are vendored and served."""
+    compilers = ["c.wasm.js", "python.min.js", "cpp.min.js", "java.min.js"]
+    for comp in compilers:
+        resp = client.get(f"/static/vendor/compilers/{comp}")
+        assert resp.status_code == 200, f"Expected /static/vendor/compilers/{comp} to be accessible"
+        content = b"".join(resp.streaming_content)
+        assert len(content) > 100
+

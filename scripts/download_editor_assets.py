@@ -19,6 +19,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 STATIC_VENDOR = REPO_ROOT / "backend" / "static" / "vendor"
 MONACO_DEST = STATIC_VENDOR / "monaco" / "vs"
 RUNNERS_DEST = STATIC_VENDOR / "runners"
+COMPILERS_DEST = STATIC_VENDOR / "compilers"
 
 CDNJS_BASE = "https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs"
 
@@ -35,6 +36,7 @@ MONACO_FILES = [
 
 BRYTHON_URL = "https://cdnjs.cloudflare.com/ajax/libs/brython/3.12.4/brython.min.js"
 BRYTHON_STDLIB_URL = "https://cdnjs.cloudflare.com/ajax/libs/brython/3.12.4/brython_stdlib.min.js"
+PICOC_URL = "https://unpkg.com/picoc-js@1.0.12/dist/bundle.umd.js"
 
 
 def fetch_file(url: str, dest: Path) -> None:
@@ -81,10 +83,19 @@ def download_runners() -> None:
     print("Runner assets downloaded successfully.", flush=True)
 
 
+def download_compilers() -> None:
+    print("Fetching in-browser WebAssembly compilers and runtimes...", flush=True)
+    COMPILERS_DEST.mkdir(parents=True, exist_ok=True)
+    fetch_file(PICOC_URL, COMPILERS_DEST / "c.wasm.js")
+    shutil.copyfile(RUNNERS_DEST / "brython.min.js", COMPILERS_DEST / "python.min.js")
+    print("Compilers downloaded and vendored successfully.", flush=True)
+
+
 def main() -> None:
     STATIC_VENDOR.mkdir(parents=True, exist_ok=True)
     download_monaco()
     download_runners()
+    download_compilers()
     print("\nAll assets downloaded successfully and vendored for offline LAN use.", flush=True)
 
 

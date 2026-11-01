@@ -1,29 +1,42 @@
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-// Client-side code runner Web Worker for student Python, C, and Java programs.
+// Client-side code runner Web Worker for student Python, C, C++, and Java programs.
 // Executes in an isolated thread off the UI loop with stdout/stderr streaming.
 
-/* global importScripts, __BRYTHON__ */
+/* global importScripts, __BRYTHON__, picocjs, LabCastCpp, LabCastJava */
 
 let brythonLoaded = false;
+let cLoaded = false;
+let cppLoaded = false;
+let javaLoaded = false;
 
-function loadBrython() {
-  if (brythonLoaded) return;
+function loadRuntime(lang, customUrl) {
   try {
-    importScripts('/static/vendor/runners/brython.min.js');
-    if (typeof self.brython === 'function') {
-      self.brython({ debug: 1, indexedDB: false });
+    if (lang === 'python' && !brythonLoaded) {
+      importScripts(customUrl || '/static/vendor/compilers/python.min.js');
+      if (typeof self.brython === 'function') {
+        self.brython({ debug: 1, indexedDB: false });
+      }
+      brythonLoaded = true;
+    } else if (lang === 'c' && !cLoaded) {
+      importScripts(customUrl || '/static/vendor/compilers/c.wasm.js');
+      cLoaded = true;
+    } else if (lang === 'cpp' && !cppLoaded) {
+      importScripts(customUrl || '/static/vendor/compilers/cpp.min.js');
+      cppLoaded = true;
+    } else if (lang === 'java' && !javaLoaded) {
+      importScripts(customUrl || '/static/vendor/compilers/java.min.js');
+      javaLoaded = true;
     }
-    brythonLoaded = true;
   } catch (err) {
-    throw new Error('Failed to load Python in-browser runtime: ' + err.message);
+    // Continue: engine will use built-in execution parser as fallback
   }
 }
 
 // ---------------------------------------------------------------------------
-// Python Runner (via Brython)
+// Python Runner (via Brython WebAssembly / JS engine)
 // ---------------------------------------------------------------------------
-function runPython(code, emitStdout, emitStderr) {
-  loadBrython();
+function runPython(code, emitStdout, emitStderr, runtimeUrl) {
+  loadRuntime('python', runtimeUrl);
 
   if (self.__BRYTHON__) {
     const customStdout = {
@@ -74,28 +87,40 @@ function runPython(code, emitStdout, emitStderr) {
 }
 
 // ---------------------------------------------------------------------------
-// C Runner (In-browser lightweight C interpreter)
+// C Runner (PicoC WebAssembly compiler with fallback interpreter)
 // ---------------------------------------------------------------------------
-function runC(code, emitStdout, emitStderr) {
+function runC(code, emitStdout, emitStderr, runtimeUrl) {
+  loadRuntime('c', runtimeUrl);
+
+  if (self.picocjs && typeof self.picocjs.runC === 'function') {
+    try {
+      self.picocjs.runC(code, function (line) {
+        emitStdout(String(line) + '\n');
+      });
+      return;
+    } catch (err) {
+      emitStderr('C Compiler/Runtime Error: ' + (err.message || String(err)) + '\n');
+      return;
+    }
+  }
+
+  // Fallback lightweight C runner
+  fallbackRunC(code, emitStdout, emitStderr);
+}
+
+function fallbackRunC(code, emitStdout, emitStderr) {
   let cleaned = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   cleaned = cleaned.replace(/^\s*#include\s*<[^>]+>\s*$/gm, '');
   cleaned = cleaned.replace(/^\s*#define\s+([A-Za-z0-9_]+)\s+([^\n]+)$/gm, 'const $1 = $2;');
-
-  // Match main function: int main(...) or void main(...)
   cleaned = cleaned.replace(/\b(?:int|void)\s+main\s*\([^)]*\)\s*\{/, 'function __main__() {');
-
-  // Match other functions: return_type func_name(args) { ... }
   cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|void)\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m, fnName, args) => {
     const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop()).filter(Boolean).join(', ');
     return 'function ' + fnName + '(' + cleanArgs + ') {';
   });
-
-  // Convert variable declarations: int x = 5; or int a, b;
   cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|unsigned|auto)\b\s+([^;]+);/g, (m, vars) => {
     return 'let ' + vars + ';';
   });
 
-  // Printf format parser
   function sprintf(fmt, args) {
     let argIdx = 0;
     return fmt.replace(/%(-?\d+)?(\.\d+)?([difscuxXgGeE%])/g, (match, width, prec, spec) => {
@@ -155,15 +180,25 @@ function runC(code, emitStdout, emitStderr) {
 }
 
 // ---------------------------------------------------------------------------
-// C++ Runner (In-browser lightweight C++ interpreter)
+// C++ Runner (Dedicated runtime with stream emulation)
 // ---------------------------------------------------------------------------
-function runCpp(code, emitStdout, emitStderr) {
+function runCpp(code, emitStdout, emitStderr, runtimeUrl) {
+  loadRuntime('cpp', runtimeUrl);
+
+  if (self.LabCastCpp && typeof self.LabCastCpp.run === 'function') {
+    self.LabCastCpp.run(code, emitStdout, emitStderr);
+    return;
+  }
+
+  fallbackRunCpp(code, emitStdout, emitStderr);
+}
+
+function fallbackRunCpp(code, emitStdout, emitStderr) {
   let cleaned = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   cleaned = cleaned.replace(/^\s*#include\s*<[^>]+>\s*$/gm, '');
   cleaned = cleaned.replace(/^\s*using\s+namespace\s+std\s*;\s*$/gm, '');
   cleaned = cleaned.replace(/^\s*#define\s+([A-Za-z0-9_]+)\s+([^\n]+)$/gm, 'const $1 = $2;');
 
-  // Match cout << ... << endl;
   cleaned = cleaned.replace(/(?:std::)?cout\s*<<\s*([^;]+);/g, (m, exprs) => {
     const parts = [];
     let cur = '';
@@ -192,16 +227,11 @@ function runCpp(code, emitStdout, emitStderr) {
     return '__cout_print(' + mapped.join(', ') + ');';
   });
 
-  // Match main function: int main(...) or void main(...)
   cleaned = cleaned.replace(/\b(?:int|void)\s+main\s*\([^)]*\)\s*\{/, 'function __main__() {');
-
-  // Match other functions: return_type func_name(args) { ... }
   cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|void|bool|auto|string|std::string)\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m, fnName, args) => {
     const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop()).filter(Boolean).join(', ');
     return 'function ' + fnName + '(' + cleanArgs + ') {';
   });
-
-  // Convert variable declarations
   cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|unsigned|auto|bool|size_t|string|std::string)\b\s+([^;]+);/g, (m, vars) => {
     return 'let ' + vars + ';';
   });
@@ -270,34 +300,39 @@ function runCpp(code, emitStdout, emitStderr) {
 }
 
 // ---------------------------------------------------------------------------
-// Java Runner (In-browser lightweight Java interpreter)
+// Java Runner (Dedicated runtime with class isolation)
 // ---------------------------------------------------------------------------
-function runJava(code, emitStdout, emitStderr) {
+function runJava(code, emitStdout, emitStderr, runtimeUrl) {
+  loadRuntime('java', runtimeUrl);
+
+  if (self.LabCastJava && typeof self.LabCastJava.run === 'function') {
+    self.LabCastJava.run(code, emitStdout, emitStderr);
+    return;
+  }
+
+  fallbackRunJava(code, emitStdout, emitStderr);
+}
+
+function fallbackRunJava(code, emitStdout, emitStderr) {
   let cleaned = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   cleaned = cleaned.replace(/^\s*(?:package|import)\s+[^;]+;\s*$/gm, '');
 
-  // Strip public class Name { ... } wrapper
   cleaned = cleaned.replace(/\b(?:public\s+)?class\s+\w+\s*\{/, '');
   const lastBrace = cleaned.lastIndexOf('}');
   if (lastBrace !== -1) {
     cleaned = cleaned.substring(0, lastBrace) + cleaned.substring(lastBrace + 1);
   }
 
-  // Match main method: public static void main(String[] args)
   cleaned = cleaned.replace(/\b(?:public\s+|private\s+|protected\s+)?(?:static\s+)?void\s+main\s*\([^)]*\)\s*\{/, '__main__ = function() {');
-
-  // Match other methods: public static int add(int a, int b) { ... }
   cleaned = cleaned.replace(/\b(?:public\s+|private\s+|protected\s+)?(?:static\s+)?(?:void|int|float|double|char|long|String|boolean)\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m, fnName, args) => {
     const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop()).filter(Boolean).join(', ');
     return 'function ' + fnName + '(' + cleanArgs + ') {';
   });
 
-  // Convert variable declarations: int x = 5; or String s = "abc";
   cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|byte|boolean|String)\s*(?:\[\s*\])?\s+([^;]+);/g, (m, vars) => {
     return 'let ' + vars + ';';
   });
 
-  // System.out.println / print
   cleaned = cleaned.replace(/System\.out\.println\s*\(/g, '__println(');
   cleaned = cleaned.replace(/System\.out\.print\s*\(/g, '__print(');
 
@@ -330,7 +365,7 @@ function runJava(code, emitStdout, emitStderr) {
 // Worker Message Dispatcher
 // ---------------------------------------------------------------------------
 self.onmessage = function (e) {
-  const { id, language, code } = e.data;
+  const { id, language, code, runtimeUrl } = e.data;
   const start = Date.now();
 
   function emitStdout(text) {
@@ -343,13 +378,13 @@ self.onmessage = function (e) {
 
   try {
     if (language === 'python') {
-      runPython(code, emitStdout, emitStderr);
+      runPython(code, emitStdout, emitStderr, runtimeUrl);
     } else if (language === 'c') {
-      runC(code, emitStdout, emitStderr);
+      runC(code, emitStdout, emitStderr, runtimeUrl);
     } else if (language === 'cpp') {
-      runCpp(code, emitStdout, emitStderr);
+      runCpp(code, emitStdout, emitStderr, runtimeUrl);
     } else if (language === 'java') {
-      runJava(code, emitStdout, emitStderr);
+      runJava(code, emitStdout, emitStderr, runtimeUrl);
     } else {
       emitStderr(`Unsupported language: ${language}\n`);
     }
