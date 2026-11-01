@@ -23,7 +23,6 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # LabCast apps
     "accounts",
-    "devices",
     "classes",
     "attendance",
     "security",
@@ -38,7 +37,6 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
-    "devices.middleware.DeviceDetectionMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -97,7 +95,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# LiveKit — media plane (master_plan.md §2). LIVEKIT_URL is the server-side
+# LiveKit — media plane. LIVEKIT_URL is the server-side
 # SDK URL (container-to-container). LIVEKIT_PUBLIC_URL is the WebSocket address
 # browsers use; leave empty to derive from the HTTP Host header at request time.
 LIVEKIT_URL = os.environ.get("LIVEKIT_URL", "ws://livekit:7880")
@@ -107,20 +105,12 @@ LIVEKIT_API_SECRET = os.environ.get("LIVEKIT_API_SECRET", "devsecret")
 # If unset, each view derives it from the request's Host header.
 LIVEKIT_PUBLIC_URL = os.environ.get("LIVEKIT_PUBLIC_URL", "")
 
-# PAT — persistent device identity (master_plan.md §9, R16)
-PAT_COOKIE_NAME = "labcast_pat"
-PAT_LIFETIME_DAYS = 365  # R9: PATs expire and rotate yearly
-# Secure is mandatory in production. Left off under DEBUG because a browser never
-# sends a Secure cookie over plain HTTP — enabling it in dev breaks enrollment
-# silently instead of protecting anything.
-PAT_COOKIE_SECURE = not DEBUG
+# Rosters are uploaded as CSV by the teacher. Limits are enforced before parsing
+# so a stray large file cannot tie up a worker.
+ROSTER_MAX_BYTES = 2 * 1024 * 1024
+ROSTER_MAX_ROWS = 5000
 
-# Anti-spam enrollment (master_plan.md §4) — a device that creates more requests
-# than ENROLL_RATE_LIMIT inside the window is blocked instead.
-ENROLL_RATE_LIMIT = 3
-ENROLL_RATE_WINDOW_MINUTES = 10
-
-# Cloudflare TURN — optional cross-network relay (master_plan.md §2). When unset,
+# Cloudflare TURN — optional cross-network relay. When unset,
 # broadcast/turn.py returns [] and browsers fall back to default STUN, so plain
 # LAN usage is unaffected.
 CLOUDFLARE_TURN_KEY_ID = os.environ.get("CLOUDFLARE_TURN_KEY_ID", "")
@@ -141,14 +131,24 @@ for _origin in CSRF_TRUSTED_ORIGINS:
         ALLOWED_HOSTS.append(_host)
 
 # Security headers (hardened in production)
+#
+# These can be switched off with environment variables because the native
+# (NO_DOCKER) deployment deliberately exposes a plain-http port on 8080: an
+# unconditional redirect there would bounce every LAN client to :8443, and a
+# student typing the advertised http:// URL would never reach the app. The
+# defaults stay hardened — only an explicit env value relaxes them.
+def _env_bool(name: str, default: bool) -> bool:
+    return os.environ.get(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+
+
 if not DEBUG:
     # Caddy terminates TLS and forwards plain HTTP to this app; trust its
     # X-Forwarded-Proto so SECURE_SSL_REDIRECT doesn't loop on the HTTPS path.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-    SECURE_SSL_REDIRECT = True
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = _env_bool("SECURE_SSL_REDIRECT", True)
+    SESSION_COOKIE_SECURE = _env_bool("SECURE_COOKIES", True)
+    CSRF_COOKIE_SECURE = _env_bool("SECURE_COOKIES", True)
     CSRF_COOKIE_HTTPONLY = True
     SESSION_COOKIE_HTTPONLY = True
-    SECURE_HSTS_SECONDS = 31536000
-    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_SECONDS = 31536000 if _env_bool("SECURE_SSL_REDIRECT", True) else 0
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0

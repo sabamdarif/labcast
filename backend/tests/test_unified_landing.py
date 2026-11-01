@@ -4,8 +4,7 @@ from django.urls import reverse
 
 from accounts.models import User
 from attendance.models import Attendance
-from classes.models import ClassStatus, LabClass
-from devices.models import AccessRequest, AccessRequestStatus, Device, DeviceRole, DeviceStatus
+from classes.models import Batch, BatchStudent, ClassStatus, LabClass
 
 
 @pytest.mark.django_db
@@ -21,12 +20,9 @@ def test_unified_landing_renders_both_student_and_teacher_forms(client):
     assert 'data-role="student"' in content
     assert 'data-role="teacher"' in content
 
-    # Check Student fields (readjusted to LabCast: code, name, roll_number, machine_number)
+    # Student form: the class PIN plus a roll number that must be on the roster.
     assert 'name="code"' in content
-    assert 'name="name"' in content
     assert 'name="roll_number"' in content
-    assert 'name="machine_number"' in content
-    assert 'name="os"' in content
 
     # Check Teacher fields
     assert 'name="username"' in content
@@ -73,12 +69,7 @@ def test_teacher_login_success_redirects_to_dashboard(client):
 def test_student_join_invalid_code_redirects_with_error(client):
     """Student submitting an invalid class code gets redirected back with error message."""
     url = reverse("classes:join-by-code")
-    payload = {
-        "code": "999999",
-        "name": "Alice",
-        "roll_number": "R1",
-        "machine_number": "PC-01",
-    }
+    payload = {"code": "999999", "roll_number": "R1"}
     response = client.post(url, payload)
     assert response.status_code == 302
     assert "role=student" in response["Location"]
@@ -87,82 +78,46 @@ def test_student_join_invalid_code_redirects_with_error(client):
     follow_resp = client.get(response["Location"])
     assert follow_resp.status_code == 200
     assert follow_resp.context["active_role"] == "student"
-    assert "not found" in follow_resp.content.decode()
+    messages = [str(m) for m in follow_resp.context["messages"]]
+    assert any("No class found" in m for m in messages)
 
 
 @pytest.mark.django_db
-def test_student_join_unapproved_device_submits_access_request(client):
-    """Unapproved device submitting class code creates access request and redirects."""
-    teacher = User.objects.create_user("prof_jones", password="secretpassword", is_teacher=True)
-    cls = LabClass.objects.create(teacher=teacher, name="CS101 Lab", status=ClassStatus.ACTIVE)
-
-    url = reverse("classes:join-by-code")
-    response = client.post(
-        url,
-        {
-            "code": cls.code,
-            "name": "Bob Student",
-            "roll_number": "CS2026",
-            "machine_number": "PC-08",
-            "os": "Linux",
-        },
-    )
-    assert response.status_code == 302
-    assert f"/{cls.code}/" in response["Location"]
-    assert "labcast_pat" in response.cookies
-
-    # Verify device and access request
-    device = Device.objects.filter(name="Bob Student").first()
-    assert device is not None
-    assert device.roll_number == "CS2026"
-    assert device.machine_number == "PC-08"
-    assert device.status == DeviceStatus.PENDING
-
-    req = AccessRequest.objects.filter(device=device, lab_class=cls).first()
-    assert req is not None
-    assert req.status == AccessRequestStatus.PENDING
-
-    cls.delete()
-    teacher.delete()
-
-
-@pytest.mark.django_db
-def test_student_join_approved_device_enters_class_immediately(client):
-    """Approved lab device submitting from landing page enters attendance immediately."""
+def test_student_join_with_roll_on_roster_enters_class(client):
+    """A roll on the batch roster joins immediately; the name comes from the roster."""
     teacher = User.objects.create_user("prof_adams", password="secretpassword", is_teacher=True)
+    batch = Batch.objects.create(teacher=teacher, name="2025-29")
     cls = LabClass.objects.create(
-        teacher=teacher, name="Operating Systems", status=ClassStatus.ACTIVE
+        teacher=teacher, batch=batch, name="Operating Systems", status=ClassStatus.ACTIVE
     )
-
-    Device.objects.create(
-        last_seen_ip="127.0.0.1",
-        status=DeviceStatus.APPROVED,
-        role=DeviceRole.STUDENT,
-        is_known_lab=True,
-    )
+    BatchStudent.objects.create(batch=batch, roll_number="CS999", name="Charlie")
 
     url = reverse("classes:join-by-code")
-    response = client.post(
-        url,
-        {
-            "code": cls.code,
-            "name": "Charlie",
-            "roll_number": "CS999",
-            "machine_number": "PC-02",
-            "os": "Linux",
-        },
-    )
+    response = client.post(url, {"code": cls.code, "roll_number": "CS999"})
+
     assert response.status_code == 302
     assert f"/{cls.code}/" in response["Location"]
 
-    # Verify Attendance was created immediately
-    attendance = Attendance.objects.filter(lab_class=cls, name="Charlie").first()
+    attendance = Attendance.objects.filter(lab_class=cls).first()
     assert attendance is not None
     assert attendance.roll_number == "CS999"
-    assert attendance.machine_number == "PC-02"
+    assert attendance.name == "Charlie"  # taken from the roster, not typed
 
-    cls.delete()
-    teacher.delete()
+
+@pytest.mark.django_db
+def test_student_join_with_roll_not_on_roster_is_refused(client):
+    teacher = User.objects.create_user("prof_jones", password="secretpassword", is_teacher=True)
+    batch = Batch.objects.create(teacher=teacher, name="2025-29")
+    cls = LabClass.objects.create(
+        teacher=teacher, batch=batch, name="CS101 Lab", status=ClassStatus.ACTIVE
+    )
+
+    url = reverse("classes:join-by-code")
+    response = client.post(url, {"code": cls.code, "roll_number": "CS2026"}, follow=True)
+
+    assert not Attendance.objects.filter(lab_class=cls).exists()
+    messages = [str(m) for m in response.context["messages"]]
+    assert any("not on the list" in m for m in messages)
 
 
 @pytest.mark.django_db

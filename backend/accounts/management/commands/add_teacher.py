@@ -5,29 +5,15 @@ from accounts.models import User
 
 
 class Command(BaseCommand):
-    help = "Create or update a teacher account, optionally registering their device IP."
+    help = "Create or update a teacher account."
 
     def add_arguments(self, parser):
         parser.add_argument("--username", required=True, help="Teacher's login username.")
         parser.add_argument("--password", required=True, help="Teacher's password.")
-        parser.add_argument(
-            "--ip",
-            default="",
-            metavar="IP",
-            help="Teacher's device IP address. If provided, registers it as a teacher device.",
-        )
-        parser.add_argument(
-            "--label",
-            default="",
-            metavar="LABEL",
-            help="Optional device label (used only when --ip is given).",
-        )
 
     def handle(self, *args, **options):
         username = options["username"].strip()
         password = options["password"]
-        ip = options["ip"].strip()
-        label = options["label"].strip()
 
         if not username:
             raise CommandError("--username must not be empty.")
@@ -41,25 +27,4 @@ class Command(BaseCommand):
 
         verb = "Created" if created else "Updated"
         self.stdout.write(self.style.SUCCESS(f"{verb} teacher account: {username}"))
-
-        if ip:
-            from devices.models import Device, DeviceRole, DeviceStatus
-
-            device, dev_created = Device.objects.get_or_create(
-                last_seen_ip=ip,
-                defaults={"hostname": label, "status": DeviceStatus.APPROVED},
-            )
-            device.role = DeviceRole.TEACHER
-            device.status = DeviceStatus.APPROVED
-            device.is_known_lab = False
-            device.user = user
-            if label:
-                device.hostname = label
-            device.save(update_fields=["role", "status", "is_known_lab", "hostname", "user"])
-
-            dev_verb = "Registered" if dev_created else "Updated"
-            self.stdout.write(self.style.SUCCESS(f"{dev_verb} teacher device: {ip}"))
-        else:
-            self.stdout.write(
-                "Tip: pass --ip <address> to also register the teacher's device at the same time."
-            )
+        self.stdout.write("  Sign in at /accounts/login/ with the teacher tab.")

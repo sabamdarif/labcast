@@ -1,195 +1,240 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}{{ lab_class.name }} — LabCast{% endblock %}
+{% block title %}{{ lab_class.name }} | LabCast{% endblock %}
 {% block content %}
+  <a href="{% url 'batch-detail' lab_class.batch.pk %}" class="back-link"><i class="fa-solid fa-arrow-left"></i> {{ lab_class.batch.name }}</a>
   <h1>{{ lab_class.name }} <span class="mono text-sm text-muted">#{{ lab_class.code }}</span></h1>
-  <p class="text-sm text-muted mb-2">Status: <span class="badge badge-{{ lab_class.status|lower }}">{{ lab_class.get_status_display }}</span></p>
-
-  <section class="mb-3">
-    <div class="section-heading">
-      <h2>Class Access &amp; Broadcast URL</h2>
+  <div class="class-meta">
+    <div class="class-meta-item">
+      <span class="meta-label">Status:</span>
+      <span class="badge badge-{{ lab_class.status|lower }}">{{ lab_class.get_status_display }}</span>
     </div>
-    <div class="card class-access-card">
-      <div class="card-body">
-        <div class="pin-display-group">
-          <div>
-            <span class="stat-label">CLASS PIN (FOR PROJECTOR)</span>
-            <div class="pin-code-large mt-1">
-              <span class="pin-code-digits">{{ lab_class.code }}</span>
-            </div>
-          </div>
-          <div style="flex: 1; min-width: 280px;">
-            <label class="form-label" for="detail-join-url">Numeric Direct URL</label>
-            <div class="url-copy-box">
-              <input type="text" id="detail-join-url" readonly value="{{ join_url }}" class="url-copy-input" onclick="this.select()">
-              <button type="button" class="btn btn-outline btn-sm" id="detail-copy-btn" onclick="copyDetailUrl()"><i class="fa-solid fa-copy"></i> Copy Link</button>
-            </div>
-            <p class="form-hint" style="margin-top: 0.35rem; margin-bottom: 0;">Students can type this numeric URL directly or enter the 6-digit PIN.</p>
-          </div>
+    <span class="class-meta-divider">·</span>
+    <div class="class-meta-item">
+      <span class="meta-label">Batch:</span>
+      <a href="{% url 'batch-detail' lab_class.batch.pk %}">{{ lab_class.batch.name }}</a>
+    </div>
+    <span class="class-meta-divider">·</span>
+    <div class="class-meta-item">
+      <span class="meta-label">Created:</span>
+      <span class="mono">{{ lab_class.created_at|date:"Y-m-d H:i" }}</span>
+    </div>
+  </div>
+
+  {% if lab_class.status == "ACTIVE" %}
+  <div class="card mb-2">
+    <div class="card-body">
+      <div class="broadcast-bar">
+        <div class="broadcast-status">
+          <span class="dot" id="status-dot"></span>
+          <span style="color: var(--muted-foreground); font-size: 0.875rem;">Status:</span>
+          <strong id="status">Ready</strong>
+        </div>
+        <div class="broadcast-status">
+          <span style="color: var(--muted-foreground); font-size: 0.875rem;">Viewers:</span>
+          <strong id="viewer-count">0</strong>
+        </div>
+        <div class="broadcast-actions">
+          <button id="start-btn" class="btn btn-primary" onclick="startBroadcast()"><i class="fa-solid fa-tv"></i> Share Screen</button>
+          <button id="stop-btn" class="btn btn-danger" disabled>Stop</button>
         </div>
       </div>
     </div>
-  </section>
+  </div>
 
-  <div class="flex flex-wrap gap-1 mb-3">
+  <div class="card mb-2" style="background: var(--surface-container-low); border: 1.5px solid var(--surface-container-highest);">
+    <div class="card-body">
+      <div class="pin-display-group">
+        <div>
+          <span class="stat-label">CLASS PIN</span>
+          <div class="pin-code-large mt-1">
+            <span class="pin-code-digits">{{ lab_class.code }}</span>
+          </div>
+        </div>
+        <div style="flex: 1; min-width: 280px;">
+          <label class="form-label" for="detail-join-url">Student Join Link</label>
+          <div class="url-copy-box">
+            <div class="url-copy-field">
+              <i class="fa-solid fa-link url-copy-prefix-icon"></i>
+              <input type="text" id="detail-join-url" readonly value="{{ join_url }}" class="url-copy-input" onclick="this.select()" title="Click to select URL">
+            </div>
+            <button type="button" class="btn btn-outline url-copy-btn" id="detail-copy-btn" onclick="copyDetailUrl()">
+              <i class="fa-solid fa-copy"></i>
+              <span>Copy Link</span>
+            </button>
+          </div>
+          <p class="form-hint" style="margin-top: 0.35rem; margin-bottom: 0;">Students can open this link directly or enter PIN {{ lab_class.code }} on the home page.</p>
+        </div>
+      </div>
+      <span class="sr-only" data-legacy-url="/class/{{ lab_class.code }}/" style="display:none">/class/{{ lab_class.code }}/</span>
+    </div>
+  </div>
+
+  <div id="preview-wrapper" style="display:none;margin-bottom:1rem;">
+    <div class="flex items-center justify-between mb-1" style="max-width:800px;">
+      <span class="text-sm text-muted"><i class="fa-solid fa-circle-check text-success"></i> Screen sharing is live.</span>
+      <button type="button" id="preview-toggle-btn" class="btn btn-sm btn-outline" onclick="togglePreview()">Show Preview</button>
+    </div>
+    <video id="preview" muted playsinline style="display:none;max-width:800px;width:100%;border-radius:var(--radius-lg);border:1px solid var(--border);"></video>
+  </div>
+  {% endif %}
+
+  <div class="flex flex-wrap items-center gap-1 mb-3">
     {% if lab_class.status == "PENDING" %}
       <form method="post" action="{% url 'classes:start' lab_class.code %}" class="inline-form">
         {% csrf_token %}<button type="submit" class="btn btn-primary">Start class</button>
       </form>
     {% elif lab_class.status == "ACTIVE" %}
-      <form method="post" action="{% url 'classes:stop' lab_class.code %}" class="inline-form">
+      <form method="post" action="{% url 'classes:stop' lab_class.code %}" class="inline-form" onsubmit="return confirm('End this class?')">
         {% csrf_token %}<button type="submit" class="btn btn-danger">Stop class</button>
       </form>
-      <a href="{% url 'broadcast:teach' lab_class.code %}" class="btn btn-primary"><i class="fa-solid fa-tv"></i>Go to broadcast</a>
     {% endif %}
     {% if lab_class.status != "ACTIVE" %}
       <form method="post" action="{% url 'classes:delete' lab_class.code %}" class="inline-form" onsubmit="return confirm('Delete this class?')">
-        {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost"><i class="fa-solid fa-trash"></i> Delete</button>
+        {% csrf_token %}<button type="submit" class="btn btn-outline btn-outline-danger"><i class="fa-solid fa-trash"></i> Delete class</button>
       </form>
     {% endif %}
   </div>
 
-  <div class="stats-grid mb-3">
-    <div class="stat-card">
-      <h3>Joined</h3>
-      <span class="stat-value">{{ joined_count }}</span>
-      <span class="stat-label">NOW</span>
-    </div>
-    <div class="stat-card">
-      <h3>Total</h3>
-      <span class="stat-value">{{ total_students }}</span>
-      <span class="stat-label">ALL TIME</span>
-    </div>
-  </div>
-
-  <div class="manage-tabs mb-2">
-    <button class="tab-btn active" data-tab="systems" onclick="switchTab('systems')">Systems</button>
-    <button class="tab-btn" data-tab="requests" onclick="switchTab('requests')">Requests</button>
-    <button class="tab-btn" data-tab="blocked" onclick="switchTab('blocked')">Blocked</button>
-  </div>
-
-  <div id="tab-systems" class="tab-panel active">
-    <div class="flex flex-wrap gap-1 mb-1">
-      <span class="text-sm text-muted">Joined systems</span>
-      <button class="btn btn-sm btn-ghost" onclick="fetchRoster()"><i class="fa-solid fa-rotate-right"></i> Fetch latest</button>
-    </div>
-    <div class="card">
-      <div class="table-wrap" id="roster-table">
-        <table><thead><tr><th>NAME</th><th>ROLL</th><th>MACHINE</th><th>OS</th><th></th></tr></thead><tbody id="roster-body"></tbody></table>
+  {% if lab_class.status == "ENDED" %}
+    <div class="stats-grid mb-3">
+      <div class="stat-card">
+        <h3>Attended</h3>
+        <span class="stat-value">{{ attendance_count }}</span>
+        <span class="stat-label">OF {{ total_students }}</span>
       </div>
-      <div class="card-body" id="roster-static" style="display:none">
+      <div class="stat-card">
+        <h3>Absent</h3>
+        <span class="stat-value">{{ absent_count }}</span>
+        <span class="stat-label">ON THE ROSTER</span>
+      </div>
+    </div>
+
+    <div class="section-heading"><h2>Attendance: {{ lab_class.ended_at|date:"Y-m-d" }}</h2></div>
+    <div class="card mb-3">
+      <div class="table-wrap">
         <table>
-          <thead><tr><th>Name</th><th>Roll</th><th>Machine</th><th>OS</th><th>Actions</th></tr></thead>
+          <thead><tr><th>ROLL</th><th>NAME</th><th>PRESENT</th></tr></thead>
           <tbody>
-            {% for row in roster %}
+            {% for row in attendance_rows %}
               <tr>
+                <td class="mono">{{ row.roll_number }}</td>
                 <td>{{ row.name }}</td>
-                <td>{{ row.roll_number }}</td>
-                <td>{{ row.machine_number }}</td>
-                <td>{{ row.os }}</td>
                 <td>
-                  <form method="post" action="{% url 'classes:kick' lab_class.code row.pk %}" class="inline-form">
-                    {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Kick</button>
-                  </form>
-                  <form method="post" action="{% url 'classes:block' lab_class.code row.pk %}" class="inline-form">
-                    {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Block</button>
-                  </form>
+                  {% if row.present %}<span class="badge badge-approved">Present</span>
+                  {% else %}<span class="badge badge-blocked">Absent</span>{% endif %}
                 </td>
               </tr>
-            {% empty %}
-              <tr><td colspan="5" class="text-sm text-muted">No systems joined.</td></tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
     </div>
-  </div>
-
-  <div id="tab-requests" class="tab-panel">
-    <div class="flex flex-wrap gap-1 mb-1">
-      <span class="text-sm text-muted">Pending 'Ask To Join' requests</span>
-      <button class="btn btn-sm btn-ghost" onclick="fetchRequests()"><i class="fa-solid fa-rotate-right"></i> Fetch latest</button>
+  {% else %}
+    <div class="section-heading flex flex-wrap gap-1" style="justify-content:space-between;align-items:center;">
+      <h2>In class now</h2>
+      <button class="btn btn-sm btn-ghost" onclick="fetchRoster()"><i class="fa-solid fa-rotate-right"></i> Refresh</button>
     </div>
-    <div class="card">
+    <div class="card mb-3">
       <div class="table-wrap">
-        <table><thead><tr><th>IP</th><th>NAME</th><th>ROLL</th><th></th></tr></thead><tbody id="requests-body"></tbody></table>
-      </div>
-      <div class="card-body" id="requests-static" style="display:none">
-        <table>
-          <thead><tr><th>IP</th><th>Name</th><th>Roll</th><th>Actions</th></tr></thead>
-          <tbody>
-            {% for req in requests %}
-              <tr>
-                <td class="mono">{{ req.ip_address|default:"—" }}</td>
-                <td>{{ req.device.name|default:"—" }}</td>
-                <td>{{ req.device.roll_number|default:"—" }}</td>
-                <td>
-                  <button class="btn btn-sm btn-primary" onclick="approveRequest({{ req.pk }})">Approve</button>
-                  <button class="btn btn-sm btn-ghost" onclick="rejectRequest({{ req.pk }})">Reject</button>
-                </td>
-              </tr>
-            {% empty %}
-              <tr><td colspan="4" class="text-sm text-muted">No pending requests.</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
+        <table><thead><tr><th>ROLL</th><th>NAME</th><th>JOINED</th><th></th></tr></thead><tbody id="roster-body">
+          {% for row in roster %}
+            <tr>
+              <td class="mono">{{ row.roll_number }}</td>
+              <td>{{ row.name }}</td>
+              <td class="text-sm text-muted">{{ row.joined_at|date:"H:i" }}</td>
+              <td>
+                <form method="post" action="{% url 'classes:kick' lab_class.code row.pk %}" class="inline-form">
+                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i class="fa-solid fa-trash"></i> Remove</button>
+                </form>
+                <form method="post" action="{% url 'classes:ban' lab_class.code row.pk %}" class="inline-form" onsubmit="return confirm('Ban {{ row.roll_number }} from this batch?')">
+                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i class="fa-solid fa-shield-halved"></i> Ban</button>
+                </form>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="text-sm text-muted">No students have joined yet.</td></tr>
+          {% endfor %}
+        </tbody></table>
       </div>
     </div>
-  </div>
-
-  <div id="tab-blocked" class="tab-panel">
-    <div class="flex flex-wrap gap-1 mb-1">
-      <span class="text-sm text-muted">Blocked devices</span>
-      <button class="btn btn-sm btn-ghost" onclick="fetchBlocked()"><i class="fa-solid fa-rotate-right"></i> Fetch latest</button>
-    </div>
-    <div class="card">
-      <div class="table-wrap">
-        <table><thead><tr><th>IP</th><th>REASON</th><th></th></tr></thead><tbody id="blocked-body"></tbody></table>
-      </div>
-      <div class="card-body" id="blocked-static" style="display:none">
-        <table>
-          <thead><tr><th>IP</th><th>Reason</th><th>Actions</th></tr></thead>
-          <tbody>
-            {% for d in blocked_devices %}
-              <tr>
-                <td class="mono">{{ d.last_seen_ip }}</td>
-                <td class="text-sm">{{ d.blocks.first.reason|default:"—" }}</td>
-                <td><button class="btn btn-sm btn-primary" onclick="unblockDevice({{ d.pk }})">Unblock</button></td>
-              </tr>
-            {% empty %}
-              <tr><td colspan="3" class="text-sm text-muted">No blocked devices.</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
+  {% endif %}
 
   <a href="{% url 'dashboard' %}" class="back-link mt-2"><i class="fa-solid fa-arrow-left"></i> Back to dashboard</a>
 {% endblock %}
 {% block scripts %}
+{% if lab_class.status == "ACTIVE" %}
+<script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
+{{ turn_ice_servers|json_script:"turn-ice-servers" }}
 <script>
+const LIVEKIT_URL = "{{ livekit_url }}";
+const LIVEKIT_TOKEN = "{{ livekit_token }}";
 const ROOM_ID = "{{ lab_class.code }}";
 const CSRF = "{{ csrf_token }}";
+const TURN_ICE_SERVERS = JSON.parse(document.getElementById("turn-ice-servers").textContent);
+</script>
+<script src="{% static 'js/teacher.js' %}"></script>
+{% endif %}
+<script>
+const CODE = "{{ lab_class.code }}";
 
 function copyDetailUrl() {
   const input = document.getElementById('detail-join-url');
   if (!input || !input.value) return;
-  navigator.clipboard.writeText(input.value).then(() => {
+
+  function onCopied() {
     const btn = document.getElementById('detail-copy-btn');
-    if (btn) {
-      const orig = btn.textContent;
-      btn.textContent = 'Copied!';
-      btn.classList.add('btn-primary');
-      btn.classList.remove('btn-outline');
-      setTimeout(() => {
-        btn.textContent = orig;
-        btn.classList.remove('btn-primary');
-        btn.classList.add('btn-outline');
-      }, 2000);
-    }
-  });
+    if (!btn) return;
+    btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Copied!</span>';
+    btn.classList.add('copied');
+    setTimeout(() => {
+      btn.innerHTML = '<i class="fa-solid fa-copy"></i> <span>Copy Link</span>';
+      btn.classList.remove('copied');
+    }, 2000);
+  }
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(input.value).then(onCopied).catch(() => {
+      input.select();
+      document.execCommand('copy');
+      onCopied();
+    });
+  } else {
+    input.select();
+    document.execCommand('copy');
+    onCopied();
+  }
+}
+
+// Live roster refresh while the class is running.
+function fetchRoster() {
+  if (!CODE) return;
+  fetch("/classes/" + CODE + "/roster/")
+    .then(r => r.json())
+    .then(data => {
+      const tbody = document.getElementById("roster-body");
+      if (!tbody || !data.students) return;
+      const csrf = "{{ csrf_token }}";
+      tbody.innerHTML = data.students.length
+        ? data.students.map(s => `
+          <tr>
+            <td class="mono">${s.roll_number}</td>
+            <td>${s.name}</td>
+            <td class="text-sm text-muted">${new Date(s.joined_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</td>
+            <td>
+              <form method="post" action="/classes/${CODE}/joined/${s.id}/kick/" class="inline-form">
+                <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
+                <button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i class="fa-solid fa-trash"></i> Remove</button>
+              </form>
+              <form method="post" action="/classes/${CODE}/joined/${s.id}/ban/" class="inline-form" onsubmit="return confirm('Ban ${s.roll_number} from this batch?')">
+                <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
+                <button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i class="fa-solid fa-shield-halved"></i> Ban</button>
+              </form>
+            </td>
+          </tr>`).join("")
+        : '<tr><td colspan="4" class="text-sm text-muted">No students have joined yet.</td></tr>';
+    })
+    .catch(() => {});
 }
 </script>
-<script src="{% static 'js/teacher.js' %}"></script>
 {% endblock %}

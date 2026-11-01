@@ -45,6 +45,11 @@ services:
       - CLOUDFLARE_TURN_KEY_ID=${CLOUDFLARE_TURN_KEY_ID:-}
       - CLOUDFLARE_TURN_API_TOKEN=${CLOUDFLARE_TURN_API_TOKEN:-}
       - LIVEKIT_PUBLIC_URL=${LIVEKIT_PUBLIC_URL:-}
+      # Security toggles, so .env configures both run modes identically. The
+      # settings default is hardened (True); these passthroughs let an operator
+      # turn the http->https redirect off where that is intended.
+      - SECURE_SSL_REDIRECT=${SECURE_SSL_REDIRECT:-True}
+      - SECURE_COOKIES=${SECURE_COOKIES:-True}
     volumes:
       - ./backend:/app
       - data:/data

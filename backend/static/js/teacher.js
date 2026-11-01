@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
+// SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 // Teacher screen-share publisher + manage modal.
 // LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID (the class code), CSRF injected by Django.
 
 /* global LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID, CSRF, TURN_ICE_SERVERS, LivekitClient */
 
-const { Room, RoomEvent, createLocalScreenTracks } = LivekitClient;
+const { Room, RoomEvent, Track, ScreenSharePresets, createLocalScreenTracks } = LivekitClient;
 
 const statusEl = () => document.getElementById("status");
 const statusDot = () => document.getElementById("status-dot");
@@ -47,8 +48,7 @@ async function startBroadcast() {
     if (sb) sb.disabled = false;
     const stb = stopBtn();
     if (stb) stb.disabled = true;
-    const pv = document.getElementById("preview");
-    if (pv) pv.style.display = "none";
+    hidePreview();
   });
 
   try {
@@ -61,7 +61,11 @@ async function startBroadcast() {
 
   let tracks;
   try {
-    tracks = await createLocalScreenTracks({ audio: false });
+    tracks = await createLocalScreenTracks({
+      audio: false,
+      resolution: ScreenSharePresets.h1080fps30.resolution,
+      contentHint: "motion",
+    });
   } catch (err) {
     setStatus("Screen capture cancelled", false);
     await _room.disconnect();
@@ -77,14 +81,21 @@ async function startBroadcast() {
     return;
   }
 
-  await _room.localParticipant.publishTrack(screenTrack);
+  screenTrack.mediaStreamTrack.contentHint = "motion";
 
-  const preview = document.getElementById("preview");
-  if (preview) {
-    preview.srcObject = new MediaStream([screenTrack.mediaStreamTrack]);
-    preview.style.display = "block";
-    preview.play().catch(() => {});
-  }
+  await _room.localParticipant.publishTrack(screenTrack, {
+    name: "screen_share",
+    source: Track.Source.ScreenShare,
+    simulcast: false,
+    degradationPreference: "maintain-framerate",
+    videoCodec: "vp8",
+    screenShareEncoding: {
+      maxBitrate: 3_000_000,
+      maxFramerate: 30,
+    },
+  });
+
+  setupPreview(screenTrack);
 
   setStatus("Broadcasting", true);
   const stb = stopBtn();
@@ -93,6 +104,46 @@ async function startBroadcast() {
   screenTrack.mediaStreamTrack.onended = stopBroadcast;
 }
 
+function setupPreview(screenTrack) {
+  const preview = document.getElementById("preview");
+  const wrapper = document.getElementById("preview-wrapper");
+  if (preview) {
+    preview.srcObject = new MediaStream([screenTrack.mediaStreamTrack]);
+  }
+  if (wrapper) {
+    wrapper.style.display = "block";
+  }
+}
+
+function hidePreview() {
+  const pv = document.getElementById("preview");
+  if (pv) {
+    pv.pause();
+    pv.srcObject = null;
+    pv.style.display = "none";
+  }
+  const wrapper = document.getElementById("preview-wrapper");
+  if (wrapper) wrapper.style.display = "none";
+  const btn = document.getElementById("preview-toggle-btn");
+  if (btn) btn.textContent = "Show Preview";
+}
+
+function togglePreview() {
+  const pv = document.getElementById("preview");
+  const btn = document.getElementById("preview-toggle-btn");
+  if (!pv) return;
+  if (pv.style.display === "none" || !pv.style.display) {
+    pv.style.display = "block";
+    pv.play().catch(() => {});
+    if (btn) btn.textContent = "Hide Preview";
+  } else {
+    pv.style.display = "none";
+    pv.pause();
+    if (btn) btn.textContent = "Show Preview";
+  }
+}
+window.togglePreview = togglePreview;
+
 async function stopBroadcast() {
   const stb = stopBtn();
   if (stb) stb.disabled = true;
@@ -100,141 +151,10 @@ async function stopBroadcast() {
     await _room.disconnect();
     _room = null;
   }
-  const pv = document.getElementById("preview");
-  if (pv) pv.style.display = "none";
+  hidePreview();
   setStatus("Stopped", false);
   const sb = startBtn();
   if (sb) sb.disabled = false;
-}
-
-// ---------------------------------------------------------------------------
-// Manage modal
-// ---------------------------------------------------------------------------
-function openManage() {
-  const modal = document.getElementById("manage-modal");
-  if (!modal) return;
-  modal.style.display = "flex";
-  fetchRoster();
-  fetchRequests();
-  fetchBlocked();
-}
-
-function closeManage() {
-  const modal = document.getElementById("manage-modal");
-  if (modal) modal.style.display = "none";
-}
-
-function switchTab(name) {
-  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
-  document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === "tab-" + name));
-}
-
-// ---- Roster ----
-async function fetchRoster() {
-  if (!ROOM_ID) return;
-  try {
-    const r = await fetch("/classes/" + ROOM_ID + "/roster/");
-    const data = await r.json();
-    const tbody = document.getElementById("roster-body");
-    if (!tbody) return;
-    if (data.count === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" class="text-sm text-muted">No systems joined.</td></tr>';
-    } else {
-      tbody.innerHTML = data.students.map(s =>
-        `<tr>
-          <td>${s.name}</td>
-          <td>${s.roll_number}</td>
-          <td>${s.machine_number}</td>
-          <td>${s.os || "—"}</td>
-          <td><button class="btn btn-sm btn-ghost" onclick="blockDevice(${s.device_id})">Block</button></td>
-        </tr>`
-      ).join("");
-    }
-  } catch (_) {}
-}
-
-// ---- Pending requests ----
-async function fetchRequests() {
-  if (!ROOM_ID) return;
-  try {
-    const r = await fetch("/classes/" + ROOM_ID + "/requests/");
-    const data = await r.json();
-    const tbody = document.getElementById("requests-body");
-    if (!tbody) return;
-    if (data.count === 0) {
-      tbody.innerHTML = '<tr><td colspan="4" class="text-sm text-muted">No pending requests.</td></tr>';
-    } else {
-      tbody.innerHTML = data.requests.map(req =>
-        `<tr>
-          <td class="mono text-sm">${req.ip || "—"}</td>
-          <td class="text-sm">${req.name || "—"}</td>
-          <td class="text-sm">${req.roll_number || "—"}</td>
-          <td>
-            <button class="btn btn-sm btn-primary" onclick="approveRequest(${req.id})">Approve</button>
-            <button class="btn btn-sm btn-ghost" onclick="rejectRequest(${req.id})">Reject</button>
-          </td>
-        </tr>`
-      ).join("");
-    }
-  } catch (_) {}
-}
-
-// ---- Blocked ----
-async function fetchBlocked() {
-  if (!ROOM_ID) return;
-  try {
-    const r = await fetch("/classes/" + ROOM_ID + "/blocked/");
-    const data = await r.json();
-    const tbody = document.getElementById("blocked-body");
-    if (!tbody) return;
-    if (data.count === 0) {
-      tbody.innerHTML = '<tr><td colspan="3" class="text-sm text-muted">No blocked devices.</td></tr>';
-    } else {
-      tbody.innerHTML = data.devices.map(d =>
-        `<tr>
-          <td class="mono text-sm">${d.ip || "—"}</td>
-          <td class="text-sm">${d.reason || "—"}</td>
-          <td><button class="btn btn-sm btn-primary" onclick="unblockDevice(${d.id})">Unblock</button></td>
-        </tr>`
-      ).join("");
-    }
-  } catch (_) {}
-}
-
-// ---- Actions ----
-async function approveRequest(id) {
-  if (!ROOM_ID) return;
-  try {
-    await fetch("/classes/" + ROOM_ID + "/api/approve/" + id + "/", {method: "POST", headers: {"X-CSRFToken": CSRF}});
-    fetchRequests();
-  } catch (_) {}
-}
-
-async function rejectRequest(id) {
-  if (!ROOM_ID) return;
-  try {
-    await fetch("/classes/" + ROOM_ID + "/api/reject/" + id + "/", {method: "POST", headers: {"X-CSRFToken": CSRF}});
-    fetchRequests();
-  } catch (_) {}
-}
-
-async function blockDevice(deviceId) {
-  if (!ROOM_ID) return;
-  const reason = prompt("Block reason:", "");
-  if (reason === null) return;
-  try {
-    await fetch("/classes/" + ROOM_ID + "/api/block/" + deviceId + "/", {method: "POST", headers: {"X-CSRFToken": CSRF}});
-    fetchRoster();
-    fetchBlocked();
-  } catch (_) {}
-}
-
-async function unblockDevice(deviceId) {
-  if (!ROOM_ID) return;
-  try {
-    await fetch("/classes/" + ROOM_ID + "/api/unblock/" + deviceId + "/", {method: "POST", headers: {"X-CSRFToken": CSRF}});
-    fetchBlocked();
-  } catch (_) {}
 }
 
 // ---------------------------------------------------------------------------
@@ -246,3 +166,5 @@ document.addEventListener("DOMContentLoaded", () => {
   // Auto-start the share when landing on the broadcast page (has start-btn).
   if (startBtn()) startBroadcast();
 });
+
+// Roster refresh is defined inline on the class page; nothing else is global.

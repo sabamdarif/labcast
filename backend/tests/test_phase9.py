@@ -11,16 +11,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from attendance.models import Attendance
-from classes.models import LabClass
-from devices.models import Device, DeviceRole, DeviceStatus, DeviceToken
-
-PAT = "labcast_pat"
-
-
-def _approved(ip: str) -> Device:
-    return Device.objects.create(
-        last_seen_ip=ip, role=DeviceRole.STUDENT, status=DeviceStatus.APPROVED
-    )
+from classes.models import Batch, BatchStudent, LabClass
 
 
 def _teacher(name: str = "p9_teacher") -> User:
@@ -28,16 +19,22 @@ def _teacher(name: str = "p9_teacher") -> User:
 
 
 def _class(teacher: User) -> LabClass:
-    cls = LabClass.objects.create(name="Phase 9 Class", teacher=teacher)
+    batch = Batch.objects.create(teacher=teacher, name="2025-29")
+    cls = LabClass.objects.create(name="Phase 9 Class", teacher=teacher, batch=batch)
     cls.start()
     return cls
 
 
+def _student(cls: LabClass, roll: str = "1", name: str = "A") -> BatchStudent:
+    return BatchStudent.objects.create(batch=cls.batch, roll_number=roll, name=name)
+
+
 def _attendance(
-    device: Device, cls: LabClass, name: str = "A", roll: str = "1", machine: str = "M1"
+    cls: LabClass, name: str = "A", roll: str = "1", machine: str = "M1"
 ) -> Attendance:
+    student = _student(cls, roll=roll, name=name)
     return Attendance.objects.create(
-        device=device, lab_class=cls, name=name, roll_number=roll, machine_number=machine
+        student=student, lab_class=cls, name=name, roll_number=roll, machine_number=machine
     )
 
 
@@ -50,7 +47,7 @@ def _attendance(
 def test_duration_is_none_while_present():
     teacher = _teacher()
     cls = _class(teacher)
-    attendance = _attendance(_approved("10.8.0.1"), cls)
+    attendance = _attendance(cls)
     assert attendance.duration is None
     cls.delete()
     teacher.delete()
@@ -60,7 +57,7 @@ def test_duration_is_none_while_present():
 def test_duration_is_time_delta_after_leave():
     teacher = _teacher()
     cls = _class(teacher)
-    attendance = _attendance(_approved("10.8.0.2"), cls)
+    attendance = _attendance(cls)
     joined = timezone.now() - datetime.timedelta(minutes=10)
     Attendance.objects.filter(pk=attendance.pk).update(joined_at=joined)
     attendance.refresh_from_db()
@@ -82,7 +79,7 @@ def test_duration_is_time_delta_after_leave():
 def test_leave_sets_left_at():
     teacher = _teacher()
     cls = _class(teacher)
-    attendance = _attendance(_approved("10.8.1.1"), cls)
+    attendance = _attendance(cls)
 
     attendance.leave()
 
@@ -96,7 +93,7 @@ def test_leave_sets_left_at():
 def test_leave_is_idempotent():
     teacher = _teacher()
     cls = _class(teacher)
-    attendance = _attendance(_approved("10.8.1.2"), cls)
+    attendance = _attendance(cls)
 
     attendance.leave()
     first_left_at = attendance.left_at
@@ -116,55 +113,46 @@ def test_leave_is_idempotent():
 def test_student_leave_marks_own_attendance(client):
     teacher = _teacher()
     cls = _class(teacher)
-    device = _approved("10.8.2.1")
-    raw = DeviceToken.issue(device, "10.8.2.1")
-    client.cookies[PAT] = raw
-    attendance = _attendance(device, cls)
+    student = _student(cls, roll="7")
+    client.post(f"/{cls.code}/", {"roll_number": "7"})
+    attendance = Attendance.objects.get(lab_class=cls, student=student)
 
-    response = client.post(f"/class/{cls.code}/leave/", REMOTE_ADDR="10.8.2.1")
+    response = client.post(f"/class/{cls.code}/leave/")
 
     assert response.status_code == 302
     attendance.refresh_from_db()
     assert attendance.left_at is not None
-    cls.delete()
-    teacher.delete()
 
 
 @pytest.mark.django_db
-def test_student_leave_does_not_touch_other_devices(client):
+def test_student_leave_does_not_touch_other_students(client):
     teacher = _teacher()
     cls = _class(teacher)
-    device = _approved("10.8.2.2")
-    other = _approved("10.8.2.3")
-    raw = DeviceToken.issue(device, "10.8.2.2")
-    client.cookies[PAT] = raw
-    mine = _attendance(device, cls, "Mine", "2", "M2")
-    theirs = _attendance(other, cls, "Theirs", "3", "M3")
+    mine_student = _student(cls, roll="2", name="Mine")
+    theirs_student = _student(cls, roll="3", name="Theirs")
+    client.post(f"/{cls.code}/", {"roll_number": "2"})
+    mine = Attendance.objects.get(lab_class=cls, student=mine_student)
+    theirs = Attendance.objects.create(
+        student=theirs_student, lab_class=cls, name="Theirs", roll_number="3"
+    )
 
-    client.post(f"/class/{cls.code}/leave/", REMOTE_ADDR="10.8.2.2")
+    client.post(f"/class/{cls.code}/leave/")
 
     mine.refresh_from_db()
     theirs.refresh_from_db()
     assert mine.left_at is not None
     assert theirs.left_at is None
-    cls.delete()
-    teacher.delete()
 
 
 @pytest.mark.django_db
 def test_student_leave_is_harmless_when_not_joined(client):
     teacher = _teacher()
     cls = _class(teacher)
-    device = _approved("10.8.2.4")
-    raw = DeviceToken.issue(device, "10.8.2.4")
-    client.cookies[PAT] = raw
 
-    response = client.post(f"/class/{cls.code}/leave/", REMOTE_ADDR="10.8.2.4")
+    response = client.post(f"/class/{cls.code}/leave/")
 
     assert response.status_code == 302
     assert Attendance.objects.count() == 0
-    cls.delete()
-    teacher.delete()
 
 
 # ---------------------------------------------------------------------------
@@ -176,10 +164,8 @@ def test_student_leave_is_harmless_when_not_joined(client):
 def test_roster_api_shows_present_only(client):
     teacher = _teacher()
     cls = _class(teacher)
-    present = _approved("10.8.3.1")
-    _attendance(present, cls, "Present", "4", "M4")
-    left_device = _approved("10.8.3.2")
-    left = _attendance(left_device, cls, "Left", "5", "M5")
+    _attendance(cls, "Present", "4", "M4")
+    left = _attendance(cls, "Left", "5", "M5")
     left.leave()
     client.login(username="p9_teacher", password="pass")
 

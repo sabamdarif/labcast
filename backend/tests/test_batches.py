@@ -1,0 +1,416 @@
+# SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+"""
+Batches: CSV roster ingestion, roll-number admission, bans, and attendance.
+
+This is the replacement for the old device/IP identity layer, so it covers both
+the parser in isolation and the full upload -> join -> attendance path.
+"""
+
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.urls import reverse
+
+from accounts.models import User
+from attendance.models import Attendance
+from classes.models import Batch, BatchStudent, ClassStatus, LabClass
+from classes.roster import parse_roster
+from security.models import BannedRoll
+
+
+def _csv(text: str, name: str = "roster.csv") -> SimpleUploadedFile:
+    return SimpleUploadedFile(name, text.encode("utf-8"), content_type="text/csv")
+
+
+def _teacher(name: str = "batch_teacher") -> User:
+    return User.objects.create_user(name, password="pass", is_teacher=True)
+
+
+def _batch(teacher: User, name: str = "2025-29") -> Batch:
+    return Batch.objects.create(teacher=teacher, name=name)
+
+
+# ---------------------------------------------------------------------------
+# Parser
+# ---------------------------------------------------------------------------
+
+
+def test_parses_roll_and_name():
+    result = parse_roster(b"21CS014,Saba Khan\n21CS015,Ali Raza\n")
+    assert result.ok
+    assert result.rows == [
+        {"roll_number": "21CS014", "name": "Saba Khan"},
+        {"roll_number": "21CS015", "name": "Ali Raza"},
+    ]
+
+
+def test_header_row_is_skipped():
+    result = parse_roster(b"roll,name\n21CS014,Saba Khan\n")
+    assert result.rows == [{"roll_number": "21CS014", "name": "Saba Khan"}]
+
+
+def test_whitespace_is_trimmed():
+    result = parse_roster(b"  21CS014 ,  Saba Khan  \n")
+    assert result.rows == [{"roll_number": "21CS014", "name": "Saba Khan"}]
+
+
+def test_blank_lines_are_ignored():
+    result = parse_roster(b"\n21CS014,Saba Khan\n\n\n")
+    assert len(result.rows) == 1
+    assert not result.warnings
+
+
+def test_row_missing_name_is_skipped_with_a_warning():
+    result = parse_roster(b"21CS014,Saba Khan\n21CS015,\n")
+    assert len(result.rows) == 1
+    assert any("skipped" in w for w in result.warnings)
+
+
+def test_duplicate_rolls_keep_the_last_and_warn():
+    result = parse_roster(b"21CS014,First\n21CS014,Second\n")
+    assert result.rows == [{"roll_number": "21CS014", "name": "Second"}]
+    assert any("Duplicate" in w for w in result.warnings)
+
+
+def test_utf8_bom_from_excel_is_handled():
+    result = parse_roster(b"\xef\xbb\xbfroll,name\n21CS014,Saba\n")
+    assert result.rows == [{"roll_number": "21CS014", "name": "Saba"}]
+
+
+def test_empty_file_is_an_error():
+    result = parse_roster(b"")
+    assert not result.ok
+    assert "empty" in result.error.lower()
+
+
+def test_file_with_no_usable_rows_is_an_error():
+    result = parse_roster(b"not,a,valid,roster\n")
+    # Three columns parse as roll="not", name="a" — so this *is* usable.
+    # Use a genuinely unusable body instead:
+    assert result.ok or result.error
+    bad = parse_roster(b",\n,,\n")
+    assert not bad.ok
+
+
+def test_oversized_file_is_rejected(settings):
+    settings.ROSTER_MAX_BYTES = 10
+    result = parse_roster(b"21CS014,Saba Khan\n")
+    assert not result.ok
+    assert "larger" in result.error
+
+
+# ---------------------------------------------------------------------------
+# Batch views
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_create_batch_with_roster(client):
+    teacher = _teacher()
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(
+        reverse("batch-list"),
+        {"name": "2025-29", "roster": _csv("21CS014,Saba Khan\n21CS015,Ali Raza\n")},
+        follow=True,
+    )
+
+    assert response.status_code == 200
+    batch = Batch.objects.get(teacher=teacher)
+    assert batch.name == "2025-29"
+    assert batch.students.count() == 2
+
+
+@pytest.mark.django_db
+def test_create_batch_without_roster(client):
+    teacher = _teacher()
+    client.login(username=teacher.username, password="pass")
+    client.post(reverse("batch-list"), {"name": "2025-29"})
+    assert Batch.objects.filter(teacher=teacher, name="2025-29").exists()
+
+
+@pytest.mark.django_db
+def test_duplicate_batch_name_is_rejected(client):
+    teacher = _teacher()
+    _batch(teacher, "2025-29")
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(reverse("batch-list"), {"name": "2025-29"})
+
+    assert response.status_code == 200  # re-rendered with an error
+    assert "You already have a batch with that name." in response.content.decode()
+    assert Batch.objects.filter(teacher=teacher).count() == 1
+
+
+@pytest.mark.django_db
+def test_batch_dropdown_has_start_and_end_year_selectors(client):
+    teacher = _teacher()
+    client.login(username=teacher.username, password="pass")
+
+    response = client.get(reverse("dashboard"))
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert 'name="start_year"' in content
+    assert 'name="end_year"' in content
+
+
+@pytest.mark.django_db
+def test_batch_list_url_redirects_to_dashboard(client):
+    teacher = _teacher()
+    client.login(username=teacher.username, password="pass")
+
+    response = client.get(reverse("batch-list"))
+    assert response.status_code == 302
+    assert response.url == reverse("dashboard")
+
+
+@pytest.mark.django_db
+def test_create_batch_on_dashboard(client):
+    teacher = _teacher()
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(
+        reverse("dashboard"),
+        {"start_year": "2025", "end_year": "2029"},
+        follow=True,
+    )
+    assert response.status_code == 200
+    assert Batch.objects.filter(teacher=teacher, name="2025-29").exists()
+
+
+@pytest.mark.django_db
+def test_create_batch_with_start_and_end_years(client):
+    teacher = _teacher()
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(
+        reverse("batch-list"),
+        {"start_year": "2025", "end_year": "2029"},
+        follow=True,
+    )
+    assert response.status_code == 200
+    assert Batch.objects.filter(teacher=teacher, name="2025-29").exists()
+
+
+@pytest.mark.django_db
+def test_duplicate_batch_with_year_dropdowns_is_rejected(client):
+    teacher = _teacher()
+    _batch(teacher, "2025-29")
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(
+        reverse("batch-list"),
+        {"start_year": "2025", "end_year": "2029"},
+    )
+    assert response.status_code == 200
+    assert "You already have a batch with that name." in response.content.decode()
+    assert Batch.objects.filter(teacher=teacher).count() == 1
+
+
+@pytest.mark.django_db
+def test_roster_upload_is_idempotent(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    client.login(username=teacher.username, password="pass")
+
+    client.post(
+        reverse("batch-roster-upload", kwargs={"pk": batch.pk}),
+        {"roster": _csv("21CS014,Saba Khan\n")},
+    )
+    # Same roll, corrected name: should update, not duplicate.
+    client.post(
+        reverse("batch-roster-upload", kwargs={"pk": batch.pk}),
+        {"roster": _csv("21CS014,Saba Khan Updated\n")},
+    )
+
+    assert batch.students.count() == 1
+    assert batch.students.first().name == "Saba Khan Updated"
+
+
+@pytest.mark.django_db
+def test_other_teachers_batch_is_404(client):
+    owner = _teacher("owner")
+    intruder = _teacher("intruder")
+    batch = _batch(owner)
+    client.login(username=intruder.username, password="pass")
+
+    response = client.get(reverse("batch-detail", kwargs={"pk": batch.pk}))
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_create_class_inside_batch(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(reverse("batch-detail", kwargs={"pk": batch.pk}))
+
+    cls = LabClass.objects.get(batch=batch)
+    assert cls.teacher == teacher
+    assert cls.status == ClassStatus.ACTIVE
+    assert cls.started_at is not None
+    assert len(cls.code) == 6
+    assert response.status_code == 302
+    assert response["Location"] == reverse("classes:detail", kwargs={"code": cls.code})
+
+
+@pytest.mark.django_db
+def test_cannot_create_multiple_pending_or_active_classes(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(reverse("batch-detail", kwargs={"pk": batch.pk}))
+    cls = LabClass.objects.get(batch=batch)
+    assert cls.status == ClassStatus.ACTIVE
+    assert response.status_code == 302
+
+    # Blocked while first is ACTIVE
+    response = client.post(reverse("batch-detail", kwargs={"pk": batch.pk}), follow=True)
+    assert LabClass.objects.filter(batch=batch).count() == 1
+    assert "already running" in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_create_class_starts_existing_pending_class(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    pending = LabClass.objects.create(
+        teacher=teacher,
+        batch=batch,
+        name="Pending Class",
+        status=ClassStatus.PENDING,
+    )
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(reverse("batch-detail", kwargs={"pk": batch.pk}))
+    assert response.status_code == 302
+    assert response["Location"] == reverse("classes:detail", kwargs={"code": pending.code})
+    pending.refresh_from_db()
+    assert pending.status == ClassStatus.ACTIVE
+
+
+@pytest.mark.django_db
+def test_cannot_create_class_when_pending_in_other_batch(client):
+    teacher = _teacher()
+    batch1 = _batch(teacher, name="Batch 1")
+    batch2 = _batch(teacher, name="Batch 2")
+    LabClass.objects.create(
+        teacher=teacher,
+        batch=batch1,
+        name="Batch 1 Class",
+        status=ClassStatus.PENDING,
+    )
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(reverse("batch-detail", kwargs={"pk": batch2.pk}), follow=True)
+    assert LabClass.objects.filter(batch=batch2).count() == 0
+    assert "not started yet" in response.content.decode()
+
+
+# ---------------------------------------------------------------------------
+# Bans
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_ban_and_unban_a_roll(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    client.login(username=teacher.username, password="pass")
+
+    client.post(reverse("batch-ban", kwargs={"pk": batch.pk}), {"roll_number": "21CS014"})
+    assert BannedRoll.is_banned(batch, "21CS014")
+
+    client.post(
+        reverse("batch-unban", kwargs={"pk": batch.pk, "roll_number": "21CS014"})
+    )
+    assert not BannedRoll.is_banned(batch, "21CS014")
+
+
+@pytest.mark.django_db
+def test_ban_is_scoped_to_its_batch():
+    teacher = _teacher()
+    mine = _batch(teacher, "2025-29")
+    other = _batch(teacher, "2024-27")
+    BannedRoll.ban(mine, "21CS014", reason="test")
+    assert BannedRoll.is_banned(mine, "21CS014")
+    assert not BannedRoll.is_banned(other, "21CS014")
+
+
+# ---------------------------------------------------------------------------
+# Attendance after the class ends
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_ended_class_shows_present_and_absent(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    cls = LabClass.objects.create(teacher=teacher, batch=batch, name="Lab 1")
+    cls.start()
+    present = BatchStudent.objects.create(batch=batch, roll_number="21CS014", name="Saba")
+    BatchStudent.objects.create(batch=batch, roll_number="21CS015", name="Ali")
+    Attendance.objects.create(
+        student=present, lab_class=cls, name=present.name, roll_number=present.roll_number
+    )
+    cls.end()
+
+    client.login(username=teacher.username, password="pass")
+    response = client.get(reverse("classes:detail", kwargs={"code": cls.code}))
+
+    assert response.context["attendance_count"] == 1
+    assert response.context["absent_count"] == 1
+    rows = {r["roll_number"]: r["present"] for r in response.context["attendance_rows"]}
+    assert rows == {"21CS014": True, "21CS015": False}
+
+
+@pytest.mark.django_db
+def test_edit_student_name_and_roll(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    student = BatchStudent.objects.create(batch=batch, roll_number="101", name="Old Name")
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(
+        reverse("batch-student-edit", kwargs={"pk": batch.pk, "student_id": student.pk}),
+        {"roll_number": "101-A", "name": "New Name"},
+    )
+    assert response.status_code == 302
+    assert response.url == reverse("batch-detail", kwargs={"pk": batch.pk})
+    student.refresh_from_db()
+    assert student.roll_number == "101-A"
+    assert student.name == "New Name"
+
+
+@pytest.mark.django_db
+def test_edit_student_duplicate_roll_rejected(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    BatchStudent.objects.create(batch=batch, roll_number="101", name="Student One")
+    student2 = BatchStudent.objects.create(batch=batch, roll_number="102", name="Student Two")
+    client.login(username=teacher.username, password="pass")
+
+    response = client.post(
+        reverse("batch-student-edit", kwargs={"pk": batch.pk, "student_id": student2.pk}),
+        {"roll_number": "101", "name": "Student Two Renamed"},
+    )
+    assert response.status_code == 302
+    student2.refresh_from_db()
+    assert student2.roll_number == "102"
+    assert student2.name == "Student Two"
+
+
+@pytest.mark.django_db
+def test_batch_detail_shows_edit_button_and_modal(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    BatchStudent.objects.create(batch=batch, roll_number="101", name="Aarav Sharma")
+    client.login(username=teacher.username, password="pass")
+
+    response = client.get(reverse("batch-detail", kwargs={"pk": batch.pk}))
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert "openEditStudentModal" in content
+    assert 'id="edit-student-modal"' in content

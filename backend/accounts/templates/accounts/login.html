@@ -116,31 +116,12 @@
             <input type="hidden" name="code" id="student-code" value="{{ initial_code|default:'' }}" required>
           </div>
 
-          <!-- Full Name -->
+          <!-- Roll number: must be on the class roster -->
           <div class="form-group">
-            <label class="form-label" for="student-name">Full Name</label>
-            <input class="form-input" type="text" id="student-name" name="name"
-                   placeholder="Alex Rivera" required autocomplete="name"
-                   value="{{ student_name|default:'' }}">
+            <label class="form-label" for="student-roll">Roll / Student ID</label>
+            <input class="form-input" type="text" id="student-roll" name="roll_number"
+                   placeholder="21BCS045" required autocomplete="off">
           </div>
-
-          <!-- Roll / Student ID & Workstation / PC # (Two Columns) -->
-          <div class="form-row-2col">
-            <div class="form-group">
-              <label class="form-label" for="student-roll">Roll / Student ID</label>
-              <input class="form-input" type="text" id="student-roll" name="roll_number"
-                     placeholder="21BCS045" required autocomplete="off"
-                     value="{{ student_roll|default:'' }}">
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="student-machine">Workstation / PC #</label>
-              <input class="form-input" type="text" id="student-machine" name="machine_number"
-                     placeholder="PC-14" required autocomplete="off"
-                     value="{{ student_machine|default:'' }}">
-            </div>
-          </div>
-
-          <input type="hidden" name="os" value="">
           
           <button type="submit" class="btn btn-primary btn-full btn-lg mt-1">
             <span>Join Class Broadcast</span>
@@ -148,7 +129,7 @@
           </button>
           
           <p class="form-caption">
-            No registration needed. Connects directly over local lab network.
+            Use the roll number on your teacher's class list.
           </p>
         </form>
 
@@ -177,9 +158,6 @@
               <div>
                 {% for error in form.non_field_errors %}
                   <p class="form-error-text">{{ error }}</p>
-                  {% if "Host" in error %}
-                    <p class="mt-1"><a href="{% url 'host:login' %}" style="color: var(--primary-container); text-decoration: underline; font-weight: 600;">Sign in via Host Portal <i class="fa-solid fa-arrow-right"></i></a></p>
-                  {% endif %}
                 {% empty %}
                   {% for field in form %}
                     {% for error in field.errors %}
@@ -217,7 +195,6 @@
       <div class="portal-footer__links">
         <a href="#help" id="help-link">Help</a>
         <a href="#report" id="report-link">Report Issue</a>
-        <a href="{% url 'host:login' %}" id="host-link">Host Login</a>
       </div>
     </div>
   </footer>

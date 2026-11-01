@@ -31,7 +31,8 @@ Central Switch
 ## Prerequisites
 
 - Linux server with **wired 1 Gbps Ethernet**, static IP, sleep disabled
-- Docker + Docker Compose
+- Either **Docker + Docker Compose** (default) or nothing but `uv` for the
+  native run mode — see [Running without Docker](#running-without-docker)
 - A central switch with all classrooms and the server home-run to it
 - Students and server on the same LAN, no NAT between them
 - Chrome/Edge/Firefox on teacher and student machines
@@ -106,15 +107,16 @@ See [Makefile commands](#makefile-commands) below.
 ### 4. Create your first teacher account
 
 ```bash
-docker compose exec django uv run manage.py createsuperuser
+./labcast add-teacher --username saba --password 1234
 ```
+
+That is the only way teacher accounts are created — there is no admin panel.
 
 The server is now running. Three services:
 
 | Service | Port | Purpose |
 |---------|------|---------|
 | Caddy | 80 (LAN) | Reverse proxy, HTTPS termination |
-| Caddy (admin) | 8443 (localhost only) | Admin plane — unreachable from LAN |
 | Django | 8000 (internal) | Control plane |
 | LiveKit | 7880–7883 | WebRTC media |
 
@@ -141,9 +143,9 @@ make urls      # re-print the accessible URLs whenever you need them
 | `make cert` | Generates a 10-year self-signed TLS certificate into `certs/` (git-ignored) if missing. **Idempotent** — does nothing if the cert already exists. Use `make cert-force` to regenerate. |
 | `make cert-force` | Removes the existing cert and regenerates it. Needed after changing the `DOMAIN` variable. |
 | `make hosts` | Adds `127.0.0.1 <DOMAIN>` to `/etc/hosts` so the hostname resolves locally. Needs passwordless `sudo`; otherwise it prints the line to add manually. |
-| `make urls` | Prints every URL you can reach: HTTP/HTTPS, IP-based and domain-based, admin panel, LiveKit dashboard. |
+| `make urls` | Prints every URL you can reach: HTTP/HTTPS, IP-based and domain-based, LiveKit dashboard. |
 | `make down` | Stops and removes containers. The `data` volume (SQLite DB) is **kept**. |
-| `make restart` | `down` then `up` — use after editing `.env`, `docker-compose.yml`, or `caddy/Caddyfile`. |
+| `make restart` | `down` then `up` — use after editing `.env` or `docker-compose.yml`. `caddy/Caddyfile` and `livekit/config/livekit.yaml` are handled by `up` itself (see below). |
 | `make logs` | `docker compose logs -f` — live output of all three services. |
 
 The hostname is configurable:
@@ -155,6 +157,16 @@ make DOMAIN=myclass.bcrec.com up
 Crash recovery is handled by Docker itself: every service runs with
 `restart: unless-stopped`, so a crashed container comes back automatically
 (and the Django container's health check gates it). No manual babysitting.
+
+### Editing mounted config files
+
+`caddy/Caddyfile` and `livekit/config/livekit.yaml` are single-file bind mounts,
+and Docker pins a bind mount to the file's **inode**. Editors that save by
+writing a temp file and renaming it leave a new inode on the host while the
+container keeps reading the old one — the edit appears to do nothing, even
+after `caddy reload`. `./labcast up` / `./labcast check` compare the host and
+container inodes and recreate the affected service when they differ, so just
+edit the file and re-run `./labcast up`.
 
 ### First start gotcha
 
@@ -170,101 +182,140 @@ set in both `.env` **and** `livekit/config/livekit.yaml` (same key name, and
 the key format is `devkey: devsecret` with a space after the colon), and the
 LiveKit browser client must have been downloaded (`scripts/download_livekit_client.py`).
 
+## Running without Docker
+
+`NO_DOCKER=1` runs Caddy, LiveKit, and Django as ordinary processes on this
+machine. You do not need to install anything first: `up` checks for each
+dependency and installs what is missing after asking.
+
+```bash
+NO_DOCKER=1 ./labcast up
+```
+
+What it looks for, and what it does when a tool is absent:
+
+| Dependency | Used for | If missing |
+|---|---|---|
+| `uv` | installs the Python deps from `uv.lock` | installs via the standalone installer, then the OS package manager |
+| `caddy` | TLS + proxies `/livekit` to LiveKit | OS package manager, else downloads the official release into `.labcast/bin/` |
+| `livekit-server` | screen-share media + signaling | downloads the pinned release into `.labcast/bin/` |
+| `certutil` | trusting the self-signed cert in browsers | OS package manager; otherwise import `labcast.crt` by hand (optional) |
+
+Every check is idempotent — a tool already on `PATH`, or already vendored in
+`.labcast/bin/`, is used as-is and nothing is re-downloaded. A vendored
+`livekit-server` is version-pinned, so an older copy is replaced.
+
+Answers to the prompts can be pre-granted for unattended setup:
+
+```bash
+NO_DOCKER=1 ASSUME_YES=1 ./labcast up
+```
+
+**Ports.** Binding `:80`/`:443` needs root, so the native run uses ports above
+1024. Override any of them:
+
+| What | Default | Variable |
+|---|---|---|
+| HTTP | 8080 | `HOST_HTTP_PORT` |
+| HTTPS | 8443 | `HOST_HTTPS_PORT` |
+| Tunnel listener | 8081 | `HOST_TUNNEL_PORT` |
+| Django | 8000 | `HOST_DJANGO_PORT` |
+| LiveKit | 7880 | `HOST_LIVEKIT_PORT` |
+
+```bash
+NO_DOCKER=1 HOST_HTTP_PORT=9000 ./labcast up
+```
+
+**Native layout.** Everything the run generates lives in `.labcast/`
+(gitignored): vendored binaries in `bin/`, its own Python venv in `venv/`, pid
+files in `run/`, and logs in `log/`. The venv is deliberately separate from
+`backend/.venv` — Docker populates that one as root, so sharing it would break
+whichever mode ran second. `./labcast logs` tails the native logs;
+`Ctrl+C` stops everything.
+
+**The database is not shared with Docker.** Docker keeps SQLite on the `data`
+volume at `/data/labcast.db`; the native run uses `backend/data/labcast.db`.
+Two SQLite writers on one file corrupt it, so each mode has its own. To move
+data across, copy the file while the other mode is stopped.
+
+**`SECURE_SSL_REDIRECT` / `SECURE_COOKIES`** are honoured from `.env` in both
+modes. They already default to `False` in `.env.example`, which is what keeps
+the plain-http port usable; set them to `True` when the site is only reachable
+over HTTPS.
+
 ## First-time configuration
 
-All done from the server itself (SSH in, use a browser on the server, or curl):
+Create teacher accounts from the server:
 
-### Register known lab machines
+```bash
+./labcast add-teacher --username saba --password 1234
+```
 
-The admin panel at **`https://localhost:8443/admin-panel/`** lets you:
+Each teacher then signs in at `/accounts/login/`, creates a batch (their cohort,
+e.g. `2025-29`), and uploads that batch's student list as a CSV of two columns:
 
-- **Register teacher devices** — the machine gets a teacher PAT (bearer token).
-  Publishing a screen requires **teacher PAT + Django login** (R15). A stolen
-  cookie alone can't publish; a stolen password alone can't publish from an
-  unregistered device.
-- **Manage lab IPs** — add the IP ranges of your lab machines. A student at a
-  registered IP who spams join requests gets a block that auto-expires at next
-  midnight (seating changes daily). An unregistered IP (student's own laptop)
-  blocks indefinitely until a teacher lifts it.
-- **Remove/revoke devices** — invalidates their PAT immediately.
+```csv
+roll,name
+21CS014,Saba Khan
+21CS022,Ali Raza
+```
 
-The admin panel is **only reachable from the server itself** (published as
-`127.0.0.1:8443`). The kernel refuses LAN connections before any code runs
-(master_plan.md §9). Remote administration means SSH to the server and use it
-locally.
-
-### Django stock admin (break-glass only)
-
-`https://localhost:8443/admin/` — Django's built-in admin. Available locally for
-emergencies only. The LAN-facing Caddy at port 80 returns a blank abort for any
-`/admin*` path.
+A header row is optional. Rows missing a roll or name are skipped and reported,
+and re-uploading a corrected file updates names without creating duplicates.
 
 ## Usage
 
 ### Teacher flow
 
-1. **Log in** at `http://<server-ip>/accounts/login/` with teacher credentials.
-2. **Dashboard** at `http://<server-ip>/dashboard/` — see pending access
-   requests, active classes, enrolled devices.
-3. **Create a class** at `http://<server-ip>/classes/new/`.
-4. **Start the class** from the class detail page. A unique room URL is
-   generated — share it with students.
-5. **Broadcast** at `http://<server-ip>/broadcast/<room-id>/teach/` — grants
-   screen-sharing permission in the browser. Only the teacher publishes.
-6. **Monitor** from the dashboard: joined count, live roster (name/roll/machine
-   per student), pending requests, blocked devices. Approve/reject requests,
-   kick or block individual devices.
-7. **Stop the class** from the class detail page. Attendance records are
-   closed automatically.
+1. **Log in** at `http://<server-ip>/accounts/login/` (teacher tab).
+2. **Create a batch** at `http://<server-ip>/dashboard/batches/`, one per cohort,
+   with its student list uploaded once.
+3. **Create a class** from the batch page. Each class gets a fresh 6-digit code.
+4. **Start the class** to broadcast and manage at `/classes/<code>/`. The page
+   prompts for screen-sharing permission, displays projector details, and shows
+   the live roster with kick and ban controls. Only the teacher publishes.
+5. **Stop the class**. Afterwards the class page shows who attended, on what
+   date, and who was absent.
 
 ### Student flow
 
-1. **Open the class URL** (`http://<server-ip>/class/<room-id>/`) in a browser.
-2. **First visit** → device enrollment page. The teacher must approve the
-   request. Once approved, a PAT is issued as a `Secure; HttpOnly; SameSite`
-   cookie — the device is now authorized.
-3. **Returning visit** → PAT detected → fill the identity form (name, roll
-   number, machine number). This is required **every** join, never prefilled
-   — students don't use fixed machines.
-4. **Watch the screen** — the browser auto-connects to the LiveKit room and
-   displays the teacher's shared screen.
-5. **Leave** via the "Leave class" button on the page.
+1. **Open** `http://<server-ip>/` and enter the class code plus your roll number.
+2. The roll must be on that batch's roster. The name is read from the roster —
+   students never type their own identity, so it cannot be faked.
+3. **Watch** — the browser connects to the LiveKit room and shows the teacher's
+   screen.
+4. **Leave** with the "Leave class" button.
+
+A roll that is not on the roster is refused, and a teacher can ban a roll from
+a batch to keep it out.
 
 ### Attendance
 
-The teacher can view attendance per class at
-`http://<server-ip>/classes/<room-id>/attendance/` — name/roll/machine, join
-time, leave time, duration.
+Open any past class from its batch. The teacher sees every student on the
+roster marked present or absent, the class date, and the present/total count.
 
 ## Route reference
 
 | Path | Who | What |
 |------|-----|------|
 | `/health/` | Any | Health check → `{"status":"ok"}` |
-| `/accounts/login/` | Anyone | Teacher login |
+| `/accounts/login/` | Anyone | Unified portal: student code+roll, teacher login |
 | `/accounts/logout/` | Teacher | Logout |
-| `/dashboard/` | Teacher | Main dashboard |
-| `/dashboard/requests/` | Teacher | Pending enrollment requests |
-| `/dashboard/requests/<pk>/approve/` | Teacher | Approve a device |
-| `/dashboard/requests/<pk>/reject/` | Teacher | Reject a device |
-| `/dashboard/blocks/` | Teacher | Blocked devices |
-| `/dashboard/blocks/<pk>/unblock/` | Teacher | Unblock a device |
-| `/dashboard/security-events/` | Teacher | Security event log |
-| `/enroll/` | Student | Device enrollment |
-| `/enroll/status/` | Student | Enrollment status check |
-| `/classes/` | Teacher | Class list |
-| `/classes/new/` | Teacher | Create a class |
-| `/classes/<room_id>/` | Teacher | Class detail / live roster |
-| `/classes/<room_id>/start/` | Teacher | Start a class |
-| `/classes/<room_id>/stop/` | Teacher | Stop a class |
-| `/classes/<room_id>/attendance/` | Teacher | Attendance records |
-| `/classes/<room_id>/joined/<pk>/kick/` | Teacher | Kick a student |
-| `/classes/<room_id>/joined/<pk>/block/` | Teacher | Block a student device |
-| `/class/<room_id>/` | Student | Join/watch a class |
-| `/class/<room_id>/leave/` | Student | Leave a class |
-| `/broadcast/<room_id>/teach/` | Teacher | Screen share UI |
-| `/admin-panel/` | Admin (localhost only) | Register teacher devices, manage lab IPs |
-| `/admin/` | Admin (localhost only) | Django stock admin (break-glass) |
+| `/dashboard/` | Teacher | Batches, live class, class history |
+| `/dashboard/batches/` | Teacher | Batch list; create batch + upload roster CSV |
+| `/dashboard/batches/<pk>/` | Teacher | Batch roster, classes, bans; create a class |
+| `/dashboard/batches/<pk>/roster/` | Teacher | Upload/replace the roster CSV |
+| `/dashboard/batches/<pk>/ban/` | Teacher | Ban a roll number |
+| `/classes/<code>/` | Teacher | Unified class broadcast, live roster, attendance |
+| `/classes/<code>/start/` | Teacher | Start a class |
+| `/classes/<code>/stop/` | Teacher | Stop a class |
+| `/classes/<code>/roster/` | Teacher | Live roster (JSON) |
+| `/classes/<code>/joined/<pk>/kick/` | Teacher | Remove a student |
+| `/classes/<code>/joined/<pk>/ban/` | Teacher | Ban and remove a student |
+| `/broadcast/<code>/teach/` | Teacher | Screen share redirect (to `/classes/<code>/`) |
+| `/<code>/` | Student | Join/watch a class |
+| `/join/` | Student | Enter class code + roll number |
+| `/class/<code>/leave/` | Student | Leave a class |
 
 ## Multi-device testing (Cloudflare Tunnel + TURN)
 
@@ -388,7 +439,7 @@ docker compose exec django uv run manage.py makemigrations
 - **Python:** 3.13+, managed with `uv`
 - **Django:** 6.1, SQLite WAL mode
 - **LiveKit:** WebRTC SFU, token-based room access
-- **PATs:** 256-bit CSPRNG, stored SHA-256 hashed, IP-bound, yearly expiry
+- **Identity:** Django sessions for teachers and students; no device tokens
 
 ## Project layout
 
@@ -397,10 +448,9 @@ labcast/
 ├── backend/
 │   ├── config/         — Django settings, URLs, WSGI
 │   ├── accounts/       — User model, auth, dashboard
-│   ├── devices/        — Device enrollment, PATs, admin panel
-│   ├── classes/        — Class CRUD, join/leave, kick/block
+│   ├── classes/        — Batches, rosters, class CRUD, join/leave
 │   ├── attendance/     — Join/leave events, duration records
-│   ├── security/       — Block records, security events
+│   ├── security/       — Roll-number bans, security events
 │   ├── broadcast/      — LiveKit token generation, teacher view
 │   ├── templates/      — HTML templates
 │   ├── static/         — CSS, JS (vendored), fonts
@@ -410,24 +460,21 @@ labcast/
 ├── docker-compose.yml
 ├── scripts/            — Download helpers (LiveKit client, icons)
 ├── data/               — SQLite database (local SSD only)
-├── master_plan.md      — Full architecture and governance
-└── master_tasks.md     — Live roadmap
+└── labcast             — Management script (check, start, tunnel, accounts)
 ```
 
 ## Security model
 
-Authorization is layered: **Network → IP → PAT → teacher approval → class
-auth → LiveKit token → WebRTC**. Each layer is enforced independently.
+Authorization: **teacher login → class membership → LiveKit token → WebRTC**.
 
-- PATs are hashed (SHA-256) at rest, never in plaintext — a DB leak yields no
-  usable tokens.
-- Teacher PAT + Django login required to publish. Neither alone is sufficient.
-- Admin plane is socket-bound to localhost — the kernel rejects LAN connections
-  before any application code runs.
-- Blocked devices have their PAT revoked and all `PENDING` access requests
-  closed.
-- Security events are logged for: device blocked, device unblocked, PAT IP
-  mismatch.
+- Students are identified by a Django session plus a roll number that must
+  exist on the class's batch roster. The display name is read from the roster,
+  so a student cannot claim someone else's identity.
+- Publishing requires a teacher login and `is_teacher`. There is no separate
+  device credential.
+- Bans are per-batch and keyed on roll number, so one cohort's ban cannot
+  affect another teacher's batch.
+- Security events are logged for bans and unbans.
 
 ## License
 
