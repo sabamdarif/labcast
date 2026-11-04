@@ -389,9 +389,7 @@
   if (publishForm) {
     publishForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const confirmed = confirm(
-        "Publish and start this exam now? Students will be able to join once started."
-      );
+      const confirmed = confirm("Publish and start this exam now?");
       if (!confirmed) return;
 
       clearTimeout(autoSaveTimer);
