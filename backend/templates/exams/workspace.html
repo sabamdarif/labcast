@@ -88,6 +88,86 @@
   font-family: var(--font-mono);
   font-size: 0.9em;
 }
+
+/* LeetCode Drawer UI */
+.leetcode-case-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+.leetcode-case-btn {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-muted);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0.35rem 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  transition: all 0.15s ease;
+}
+.leetcode-case-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--foreground);
+}
+.leetcode-case-btn.active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-weight: 600;
+}
+[data-theme="light"] .leetcode-case-btn {
+  background: rgba(0, 0, 0, 0.05);
+  color: #666;
+}
+[data-theme="light"] .leetcode-case-btn:hover {
+  background: rgba(0, 0, 0, 0.08);
+  color: #111;
+}
+[data-theme="light"] .leetcode-case-btn.active {
+  background: rgba(0, 0, 0, 0.12);
+  color: #111;
+}
+
+.leetcode-label {
+  font-size: 0.75rem;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  margin-top: 0.65rem;
+  margin-bottom: 0.3rem;
+  font-weight: 500;
+}
+.leetcode-box {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 0.65rem 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--foreground);
+  width: 100%;
+  box-sizing: border-box;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.5;
+}
+[data-theme="light"] .leetcode-box {
+  background: rgba(0, 0, 0, 0.04);
+  color: #1a1a1a;
+  border-color: rgba(0, 0, 0, 0.06);
+}
+.leetcode-status-line {
+  font-size: 1.15rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
 </style>
 {% endblock %}
 

@@ -568,12 +568,12 @@
         if (params.length === 0) {
           inputFieldsHtml = `
             <div class="form-group mb-1">
-              <label class="form-label text-xs">Standard Input (stdin)</label>
+              <label class="form-label text-xs font-mono">input =</label>
               <textarea class="form-textarea font-mono tc-input" rows="2" placeholder="Input string (leave blank if none)">${escapeHtml(tc.input_data || "")}</textarea>
             </div>
           `;
         } else {
-          inputFieldsHtml = `<div class="mb-2"><label class="form-label text-xs font-semibold">Input Variables</label>`;
+          inputFieldsHtml = `<div class="mb-2"><label class="form-label text-xs font-semibold">input =</label>`;
           params.forEach((p) => {
             const val = tc.input_params && tc.input_params[p.name] !== undefined
               ? tc.input_params[p.name]
@@ -604,7 +604,7 @@
         </div>
         ${inputFieldsHtml}
         <div class="form-group mb-1">
-          <label class="form-label text-xs">Expected Return / Output <span class="text-danger">*</span></label>
+          <label class="form-label text-xs font-mono">output = <span class="text-danger">*</span></label>
           <textarea class="form-textarea font-mono tc-output" rows="2" placeholder="e.g. [0,1] or Hello World">${escapeHtml(tc.expected_output || "")}</textarea>
         </div>
         <label class="checkbox-label text-xs">

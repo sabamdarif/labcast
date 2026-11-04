@@ -324,10 +324,11 @@
       activeTestcaseIndex = 0;
     }
 
+    testcaseTabsContainer.className = "leetcode-case-row";
     testCases.forEach((tc, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "btn btn-xs " + (idx === activeTestcaseIndex ? "btn-primary" : "btn-outline");
+      btn.className = "leetcode-case-btn" + (idx === activeTestcaseIndex ? " active" : "");
       btn.textContent = `Case ${idx + 1}`;
       btn.addEventListener("click", () => {
         activeTestcaseIndex = idx;
@@ -344,10 +345,8 @@
       const params = q.parameters || [];
       if (params.length === 0) {
         contentHtml += `
-          <div class="mb-2">
-            <span class="text-xs text-muted">stdin =</span>
-            <pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono">${escapeHtml(activeCase.input_data || "(empty)")}</pre>
-          </div>
+          <div class="leetcode-label">input =</div>
+          <div class="leetcode-box">${escapeHtml(activeCase.input_data || "(none)")}</div>
         `;
       } else {
         params.forEach((p) => {
@@ -355,26 +354,22 @@
             ? activeCase.input_params[p.name]
             : "";
           contentHtml += `
-            <div class="mb-2">
-              <span class="text-xs text-muted">${escapeHtml(p.name)} =</span>
-              <pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono">${escapeHtml(val || "(none)")}</pre>
-            </div>
+            <div class="leetcode-label">${escapeHtml(p.name)} =</div>
+            <div class="leetcode-box">${escapeHtml(val || "(none)")}</div>
           `;
         });
       }
     } else {
       contentHtml += `
-        <div class="p-1 mb-2 text-xs text-muted" style="background: var(--surface-dim); border-radius: var(--radius-sm);">
+        <div class="p-2 text-xs text-muted" style="background: rgba(255, 255, 255, 0.05); border-radius: 8px;">
           <i class="fa-solid fa-info-circle"></i> This question takes no input parameters.
         </div>
       `;
     }
 
     contentHtml += `
-      <div class="mb-2">
-        <span class="text-xs text-muted">Expected Output =</span>
-        <pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono">${escapeHtml(activeCase.expected_output || "")}</pre>
-      </div>
+      <div class="leetcode-label">expected =</div>
+      <div class="leetcode-box">${escapeHtml(activeCase.expected_output || "")}</div>
     `;
 
     testcaseParamsDisplay.innerHTML = contentHtml;
@@ -635,9 +630,9 @@
     // Overall banner
     if (allPassed) {
       resultStatusBanner.innerHTML = `
-        <div class="flex items-center gap-2 mb-1">
-          <h3 class="text-success mb-0" style="color: var(--success);"><i class="fa-solid fa-check"></i> Accepted</h3>
-          <span class="text-xs text-muted">Runtime: ${totalDuration} ms</span>
+        <div class="leetcode-status-line">
+          <span class="text-success" style="color: var(--success);"><i class="fa-solid fa-check"></i> Accepted</span>
+          <span class="text-xs text-muted" style="font-weight: 400;">Runtime: ${totalDuration} ms</span>
         </div>
       `;
       q.passed = true;
@@ -649,21 +644,22 @@
       const anyError = testResults.some((r) => r.error);
       const titleText = anyError ? "Runtime Error" : "Wrong Answer";
       resultStatusBanner.innerHTML = `
-        <div class="flex items-center gap-2 mb-1">
-          <h3 class="text-danger mb-0" style="color: var(--destructive);"><i class="fa-solid fa-times"></i> ${titleText}</h3>
-          <span class="text-xs text-muted">Runtime: ${totalDuration} ms &middot; ${passedCount}/${testResults.length} passed</span>
+        <div class="leetcode-status-line">
+          <span class="text-danger" style="color: var(--destructive);"><i class="fa-solid fa-times"></i> ${titleText}</span>
+          <span class="text-xs text-muted" style="font-weight: 400;">Runtime: ${totalDuration} ms &middot; ${passedCount}/${testResults.length} passed</span>
         </div>
       `;
     }
 
     // Render case selector tabs
+    resultCaseTabsContainer.className = "leetcode-case-row";
     resultCaseTabsContainer.style.display = "flex";
     resultCaseTabsContainer.innerHTML = "";
 
     testResults.forEach((r, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "btn btn-xs " + (idx === activeResultCaseIndex ? "btn-primary" : "btn-outline");
+      btn.className = "leetcode-case-btn" + (idx === activeResultCaseIndex ? " active" : "");
       const icon = r.passed
         ? '<i class="fa-solid fa-check text-success" style="color: var(--success); margin-left: 0.25rem;"></i>'
         : '<i class="fa-solid fa-times text-danger" style="color: var(--destructive); margin-left: 0.25rem;"></i>';
@@ -705,7 +701,7 @@
   function renderResultTabsSelection() {
     const btns = resultCaseTabsContainer.querySelectorAll("button");
     btns.forEach((btn, idx) => {
-      btn.className = "btn btn-xs " + (idx === activeResultCaseIndex ? "btn-primary" : "btn-outline");
+      btn.className = "leetcode-case-btn" + (idx === activeResultCaseIndex ? " active" : "");
     });
   }
 
@@ -713,37 +709,39 @@
     if (!lastTestResults || !lastTestResults[activeResultCaseIndex]) return;
     const r = lastTestResults[activeResultCaseIndex];
 
-    let inputLines = "";
+    let inputHtml = "";
     if (q.takes_input !== false) {
       const params = q.parameters || [];
       if (params.length > 0) {
-        inputLines = params.map((p) => {
+        params.forEach((p) => {
           const val = r.input_params && r.input_params[p.name] !== undefined ? r.input_params[p.name] : "";
-          return `${p.name} =\n${val}`;
-        }).join("\n\n");
+          inputHtml += `
+            <div class="leetcode-label">${escapeHtml(p.name)} =</div>
+            <div class="leetcode-box">${escapeHtml(val || "(none)")}</div>
+          `;
+        });
       } else {
-        inputLines = r.input_data || "(none)";
+        inputHtml = `
+          <div class="leetcode-label">input =</div>
+          <div class="leetcode-box">${escapeHtml(r.input_data || "(none)")}</div>
+        `;
       }
     } else {
-      inputLines = "(No input required)";
+      inputHtml = `
+        <div class="leetcode-label">input =</div>
+        <div class="leetcode-box">(No input required)</div>
+      `;
     }
 
     const outputColor = r.passed ? "var(--success)" : "var(--destructive)";
     resultCaseDetail.innerHTML = `
-      <div class="mb-2">
-        <span class="text-xs text-muted">Input:</span>
-        <pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono">${escapeHtml(inputLines)}</pre>
-      </div>
-      <div class="mb-2">
-        <span class="text-xs text-muted">Output:</span>
-        <pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono" style="color: ${outputColor}; font-weight: 600;">${escapeHtml(r.actual_output || "(No output)")}</pre>
-      </div>
-      <div class="mb-2">
-        <span class="text-xs text-muted">Expected:</span>
-        <pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono">${escapeHtml(r.expected_output || "")}</pre>
-      </div>
-      ${r.stdout ? `<div class="mb-2"><span class="text-xs text-muted">Stdout:</span><pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono">${escapeHtml(r.stdout)}</pre></div>` : ""}
-      ${r.error ? `<div class="mb-2"><span class="text-xs text-danger">Errors:</span><pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono text-danger">${escapeHtml(r.error)}</pre></div>` : ""}
+      ${inputHtml}
+      <div class="leetcode-label">output =</div>
+      <div class="leetcode-box" style="color: ${outputColor}; font-weight: 600;">${escapeHtml(r.actual_output || "(No output)")}</div>
+      <div class="leetcode-label">expected =</div>
+      <div class="leetcode-box">${escapeHtml(r.expected_output || "")}</div>
+      ${r.stdout ? `<div class="leetcode-label">stdout =</div><div class="leetcode-box">${escapeHtml(r.stdout)}</div>` : ""}
+      ${r.error ? `<div class="leetcode-label" style="color: var(--destructive);">error =</div><div class="leetcode-box" style="color: var(--destructive);">${escapeHtml(r.error)}</div>` : ""}
     `;
   }
 
