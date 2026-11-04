@@ -2,133 +2,180 @@
 {% load static %}
 {% block title %}{{ lab_class.display_name }} | LabCast{% endblock %}
 {% block content %}
-  <a href="{% url 'batch-detail' lab_class.batch.pk %}" class="back-link"><i class="fa-solid fa-arrow-left"></i> {{ lab_class.batch.name }}</a>
-  <h1>{{ lab_class.display_name }} <span class="mono text-sm text-muted">#{{ lab_class.code }}</span></h1>
-  <div class="class-meta">
-    <div class="class-meta-item">
-      <span class="meta-label">Status:</span>
-      <span class="badge badge-{{ lab_class.status|lower }}">{{ lab_class.get_status_display }}</span>
+  <a href="{% url 'batch-detail' lab_class.batch.pk %}" class="back-link">
+    <i class="fa-solid fa-arrow-left"></i> {{ lab_class.batch.name }}
+  </a>
+
+  <div class="flex flex-wrap items-center justify-between gap-1 mb-3">
+    <div>
+      <h1 style="margin-bottom: 0.25rem;">
+        {{ lab_class.display_name }}
+        <span class="mono text-sm text-muted">#{{ lab_class.code }}</span>
+      </h1>
+      <p class="text-sm text-muted">
+        Cohort: <strong>{{ lab_class.batch.name }}</strong>
+        {% if lab_class.semester %}
+          &middot; Semester <strong>{{ lab_class.semester }}</strong>
+        {% endif %}
+        &middot; Created: <span class="mono">{{ lab_class.created_at|date:"Y-m-d H:i" }}</span>
+        &middot; Status:
+        {% if lab_class.status == "ACTIVE" %}
+          <span class="badge badge-active">Live In Progress</span>
+        {% elif lab_class.status == "ENDED" %}
+          <span class="badge badge-ended">Ended</span>
+        {% else %}
+          <span class="badge badge-pending">Pending</span>
+        {% endif %}
+      </p>
     </div>
-    <span class="class-meta-divider">&middot;</span>
-    <div class="class-meta-item">
-      <span class="meta-label">Batch:</span>
-      <a href="{% url 'batch-detail' lab_class.batch.pk %}">{{ lab_class.batch.name }}</a>
+    <div class="flex gap-1 items-center">
+      {% if lab_class.status == "PENDING" %}
+        <form method="post" action="{% url 'classes:start' lab_class.code %}" class="inline-form">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-primary">
+            <i class="fa-solid fa-play"></i> Start class
+          </button>
+        </form>
+      {% elif lab_class.status == "ACTIVE" %}
+        <form method="post" action="{% url 'classes:stop' lab_class.code %}" class="inline-form" onsubmit="return confirm('End this class now? Students will be disconnected.')">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline btn-outline-danger">
+            <i class="fa-solid fa-stop"></i> End class
+          </button>
+        </form>
+      {% endif %}
+      {% if lab_class.status != "ACTIVE" %}
+        <form method="post" action="{% url 'classes:delete' lab_class.code %}" class="inline-form" onsubmit="return confirm('Delete this class?')">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline btn-outline-danger">
+            <i class="fa-solid fa-trash"></i> Delete class
+          </button>
+        </form>
+      {% endif %}
     </div>
-    {% if lab_class.semester %}
-      <span class="class-meta-divider">&middot;</span>
-      <div class="class-meta-item">
-        <span class="meta-label">Semester:</span>
-        <span class="badge badge-outline">Sem {{ lab_class.semester }}</span>
-      </div>
+  </div>
+
+  {% if lab_class.status == "ACTIVE" or lab_class.status == "PENDING" %}
+  <div class="pin-banner">
+    <span class="pin-banner-label">Classroom PIN &middot; Project for Students</span>
+    <div class="pin-display">{{ lab_class.code }}</div>
+    {% if join_url %}
+    <div class="pin-banner-link-row">
+      <i class="fa-solid fa-link pin-banner-link-icon"></i>
+      <input type="text" id="detail-join-url" readonly value="{{ join_url }}" class="pin-banner-url-input" onclick="this.select()" title="Click to copy URL">
+      <button type="button" class="pin-banner-copy-btn" id="detail-copy-btn" onclick="copyDetailUrl()">
+        <i class="fa-solid fa-copy"></i>
+        <span>Copy Link</span>
+      </button>
+    </div>
     {% endif %}
-    <span class="class-meta-divider">&middot;</span>
-    <div class="class-meta-item">
-      <span class="meta-label">Created:</span>
-      <span class="mono">{{ lab_class.created_at|date:"Y-m-d H:i" }}</span>
-    </div>
-  </div>
-
-  {% if lab_class.status == "ACTIVE" %}
-  <div class="card mb-2">
-    <div class="card-body">
-      <div class="broadcast-bar">
-        <div class="broadcast-status">
-          <span class="dot" id="status-dot"></span>
-          <span style="color: var(--muted-foreground); font-size: 0.875rem;">Status:</span>
-          <strong id="status">Ready</strong>
-        </div>
-        <div class="broadcast-status">
-          <span style="color: var(--muted-foreground); font-size: 0.875rem;">Viewers:</span>
-          <strong id="viewer-count">0</strong>
-        </div>
-        <div class="broadcast-actions">
-          <button id="start-btn" class="btn btn-primary" onclick="startBroadcast()"><i class="fa-solid fa-tv"></i> Share Screen</button>
-          <button id="stop-btn" class="btn btn-danger" disabled>Stop</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="card mb-2" style="background: var(--surface-container-low); border: 1.5px solid var(--surface-container-highest);">
-    <div class="card-body">
-      <div class="pin-display-group">
-        <div>
-          <span class="stat-label">CLASS PIN</span>
-          <div class="pin-code-large mt-1">
-            <span class="pin-code-digits">{{ lab_class.code }}</span>
-          </div>
-        </div>
-        <div style="flex: 1; min-width: 280px;">
-          <label class="form-label" for="detail-join-url">Student Join Link</label>
-          <div class="url-copy-box">
-            <div class="url-copy-field">
-              <i class="fa-solid fa-link url-copy-prefix-icon"></i>
-              <input type="text" id="detail-join-url" readonly value="{{ join_url }}" class="url-copy-input" onclick="this.select()" title="Click to select URL">
-            </div>
-            <button type="button" class="btn btn-outline url-copy-btn" id="detail-copy-btn" onclick="copyDetailUrl()">
-              <i class="fa-solid fa-copy"></i>
-              <span>Copy Link</span>
-            </button>
-          </div>
-          <p class="form-hint" style="margin-top: 0.35rem; margin-bottom: 0;">Students can open this link directly or enter PIN {{ lab_class.code }} on the home page.</p>
-        </div>
-      </div>
-      <span class="sr-only" data-legacy-url="/class/{{ lab_class.code }}/" style="display:none">/class/{{ lab_class.code }}/</span>
-    </div>
-  </div>
-
-  <div id="preview-wrapper" style="display:none;margin-bottom:1rem;">
-    <div class="mb-1" style="max-width:800px;">
-      <span class="text-sm text-muted"><i class="fa-solid fa-circle-check text-success"></i> Screen sharing is live.</span>
-    </div>
-    <video id="preview" muted playsinline autoplay style="max-width:800px;width:100%;border-radius:var(--radius-lg);border:1px solid var(--border);"></video>
+    <p class="pin-banner-hint">Students join at the home page by entering this 6-digit PIN or using the link above.</p>
+    <span class="sr-only" data-legacy-url="/class/{{ lab_class.code }}/" style="display:none">/class/{{ lab_class.code }}/</span>
   </div>
   {% endif %}
 
-  <div class="flex flex-wrap items-center gap-1 mb-3">
-    {% if lab_class.status == "PENDING" %}
-      <form method="post" action="{% url 'classes:start' lab_class.code %}" class="inline-form">
-        {% csrf_token %}<button type="submit" class="btn btn-primary">Start class</button>
-      </form>
-    {% elif lab_class.status == "ACTIVE" %}
-      <form method="post" action="{% url 'classes:stop' lab_class.code %}" class="inline-form" onsubmit="return confirm('End this class?')">
-        {% csrf_token %}<button type="submit" class="btn btn-danger">Stop class</button>
-      </form>
-    {% endif %}
-    {% if lab_class.status != "ACTIVE" %}
-      <form method="post" action="{% url 'classes:delete' lab_class.code %}" class="inline-form" onsubmit="return confirm('Delete this class?')">
-        {% csrf_token %}<button type="submit" class="btn btn-outline btn-outline-danger"><i class="fa-solid fa-trash"></i> Delete class</button>
-      </form>
-    {% endif %}
+  {% if lab_class.status == "ACTIVE" %}
+  <section class="stats-grid mb-3">
+    <div class="stat-card">
+      <h3>Enrolled Roster</h3>
+      <span class="stat-value">{{ total_students }}</span>
+      <span class="stat-label">TOTAL ON ROSTER</span>
+    </div>
+    <div class="stat-card">
+      <h3>In Class</h3>
+      <span class="stat-value" id="stat-roster-count">{{ joined_count }}</span>
+      <span class="stat-label">STUDENTS JOINED</span>
+    </div>
+    <div class="stat-card">
+      <h3>Live Viewers</h3>
+      <span class="stat-value" id="viewer-count">0</span>
+      <span class="stat-label">WATCHING STREAM</span>
+    </div>
+    <div class="stat-card">
+      <h3>Screen Broadcast</h3>
+      <div class="stat-status-line">
+        <span class="dot" id="status-dot"></span>
+        <span class="stat-value-sub" id="status" style="font-weight: 700; font-size: 1.25rem;">Ready</span>
+      </div>
+      <span class="stat-label">STREAM STATUS</span>
+    </div>
+  </section>
+
+  <div class="card mb-3">
+    <div class="card-body">
+      <div class="flex flex-wrap items-center justify-between gap-1">
+        <div class="flex items-center gap-1">
+          <i class="fa-solid fa-tv text-primary" style="font-size: 1.125rem;"></i>
+          <div>
+            <h2 style="font-size: 1rem; margin: 0; font-weight: 600;">Screen Broadcast</h2>
+            <span class="text-xs text-muted">Stream your display to all connected student screens</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="start-btn" class="btn btn-primary" onclick="startBroadcast()">
+            <i class="fa-solid fa-desktop"></i> Share Screen
+          </button>
+          <button id="stop-btn" class="btn btn-outline btn-outline-danger" disabled>
+            <i class="fa-solid fa-stop"></i> Stop Sharing
+          </button>
+        </div>
+      </div>
+
+      <div id="preview-wrapper" style="display:none; margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 1rem;">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-xs text-muted"><i class="fa-solid fa-circle-check text-success"></i> Screen sharing is active. Students are viewing your screen.</span>
+        </div>
+        <div class="preview-video-container">
+          <video id="preview" muted playsinline autoplay></video>
+        </div>
+      </div>
+    </div>
   </div>
+  {% endif %}
 
   {% if lab_class.status == "ENDED" %}
-    <div class="stats-grid mb-3">
+    <section class="stats-grid mb-3">
+      <div class="stat-card">
+        <h3>Enrolled Roster</h3>
+        <span class="stat-value">{{ total_students }}</span>
+        <span class="stat-label">TOTAL ON ROSTER</span>
+      </div>
       <div class="stat-card">
         <h3>Attended</h3>
         <span class="stat-value">{{ attendance_count }}</span>
-        <span class="stat-label">OF {{ total_students }}</span>
+        <span class="stat-label">PRESENT IN CLASS</span>
       </div>
       <div class="stat-card">
         <h3>Absent</h3>
         <span class="stat-value">{{ absent_count }}</span>
         <span class="stat-label">ON THE ROSTER</span>
       </div>
-    </div>
+    </section>
 
-    <div class="section-heading"><h2>Attendance: {{ lab_class.ended_at|date:"Y-m-d" }}</h2></div>
     <div class="card mb-3">
+      <div class="card-body pb-0">
+        <h2>Attendance Record &middot; {{ lab_class.ended_at|date:"Y-m-d H:i" }}</h2>
+      </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>ROLL</th><th>NAME</th><th>PRESENT</th></tr></thead>
+          <thead>
+            <tr>
+              <th>ROLL</th>
+              <th>STUDENT NAME</th>
+              <th>STATUS</th>
+            </tr>
+          </thead>
           <tbody>
             {% for row in attendance_rows %}
               <tr>
-                <td class="mono">{{ row.roll_number }}</td>
+                <td class="mono font-semibold">{{ row.roll_number }}</td>
                 <td>{{ row.name }}</td>
                 <td>
-                  {% if row.present %}<span class="badge badge-approved">Present</span>
-                  {% else %}<span class="badge badge-blocked">Absent</span>{% endif %}
+                  {% if row.present %}
+                    <span class="badge badge-success"><i class="fa-solid fa-check"></i> Present</span>
+                  {% else %}
+                    <span class="badge badge-danger">Absent</span>
+                  {% endif %}
                 </td>
               </tr>
             {% endfor %}
@@ -137,31 +184,60 @@
       </div>
     </div>
   {% else %}
-    <div class="section-heading flex flex-wrap gap-1" style="justify-content:space-between;align-items:center;">
-      <h2>In class now</h2>
-      <button class="btn btn-sm btn-ghost" onclick="fetchRoster()"><i class="fa-solid fa-rotate-right"></i> Refresh</button>
-    </div>
     <div class="card mb-3">
+      <div class="card-body pb-0 flex items-center justify-between">
+        <h2>In class now</h2>
+        <div class="flex items-center gap-1">
+          {% if lab_class.status == "ACTIVE" %}
+            <span class="text-xs text-muted" id="roster-poll-indicator">
+              <i class="fa-solid fa-rotate fa-spin"></i> Live auto-refreshing
+            </span>
+          {% endif %}
+          <button type="button" class="btn btn-xs btn-outline" onclick="fetchRoster()">
+            <i class="fa-solid fa-arrows-rotate"></i> Refresh
+          </button>
+        </div>
+      </div>
       <div class="table-wrap">
-        <table><thead><tr><th>ROLL</th><th>NAME</th><th>JOINED</th><th></th></tr></thead><tbody id="roster-body">
-          {% for row in roster %}
+        <table>
+          <thead>
             <tr>
-              <td class="mono">{{ row.roll_number }}</td>
-              <td>{{ row.name }}</td>
-              <td class="text-sm text-muted">{{ row.joined_at|date:"H:i" }}</td>
-              <td>
-                <form method="post" action="{% url 'classes:kick' lab_class.code row.pk %}" class="inline-form">
-                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i class="fa-solid fa-trash"></i> Remove</button>
-                </form>
-                <form method="post" action="{% url 'classes:ban' lab_class.code row.pk %}" class="inline-form" onsubmit="return confirm('Ban {{ row.roll_number }} from this batch?')">
-                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i class="fa-solid fa-shield-halved"></i> Ban</button>
-                </form>
-              </td>
+              <th>ROLL</th>
+              <th>STUDENT NAME</th>
+              <th>JOINED</th>
+              <th style="text-align: right;">ACTIONS</th>
             </tr>
-          {% empty %}
-            <tr><td colspan="4" class="text-sm text-muted">No students have joined yet.</td></tr>
-          {% endfor %}
-        </tbody></table>
+          </thead>
+          <tbody id="roster-body">
+            {% for row in roster %}
+              <tr>
+                <td class="mono font-semibold">{{ row.roll_number }}</td>
+                <td>{{ row.name }}</td>
+                <td class="text-sm text-muted">{{ row.joined_at|date:"H:i" }}</td>
+                <td style="text-align: right;">
+                  <form method="post" action="{% url 'classes:kick' lab_class.code row.pk %}" class="inline-form">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-xs btn-outline btn-outline-danger">
+                      <i class="fa-solid fa-trash"></i> Remove
+                    </button>
+                  </form>
+                  <form method="post" action="{% url 'classes:ban' lab_class.code row.pk %}" class="inline-form" onsubmit="return confirm('Ban {{ row.roll_number }} from this batch?')">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-xs btn-outline btn-outline-danger">
+                      <i class="fa-solid fa-shield-halved"></i> Ban
+                    </button>
+                  </form>
+                </td>
+              </tr>
+            {% empty %}
+              <tr id="empty-roster-row">
+                <td colspan="4" class="text-center text-muted" style="padding: 2rem;">
+                  No students have joined yet.
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
     </div>
   {% endif %}
@@ -181,6 +257,7 @@ const TURN_ICE_SERVERS = JSON.parse(document.getElementById("turn-ice-servers").
 {% endif %}
 <script>
 const CODE = "{{ lab_class.code }}";
+const IS_ACTIVE = {% if lab_class.status == "ACTIVE" %}true{% else %}false{% endif %};
 
 function copyDetailUrl() {
   const input = document.getElementById('detail-join-url');
@@ -210,35 +287,51 @@ function copyDetailUrl() {
   }
 }
 
-// Live roster refresh while the class is running.
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 function fetchRoster() {
   if (!CODE) return;
   fetch("/classes/" + CODE + "/roster/")
     .then(r => r.json())
     .then(data => {
       const tbody = document.getElementById("roster-body");
+      const statCount = document.getElementById("stat-roster-count");
+      if (statCount && typeof data.count !== "undefined") {
+        statCount.textContent = data.count;
+      }
       if (!tbody || !data.students) return;
       const csrf = "{{ csrf_token }}";
       tbody.innerHTML = data.students.length
         ? data.students.map(s => `
           <tr>
-            <td class="mono">${s.roll_number}</td>
-            <td>${s.name}</td>
+            <td class="mono font-semibold">${escapeHtml(s.roll_number)}</td>
+            <td>${escapeHtml(s.name)}</td>
             <td class="text-sm text-muted">${new Date(s.joined_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</td>
-            <td>
+            <td style="text-align: right;">
               <form method="post" action="/classes/${CODE}/joined/${s.id}/kick/" class="inline-form">
                 <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
-                <button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i class="fa-solid fa-trash"></i> Remove</button>
+                <button type="submit" class="btn btn-xs btn-outline btn-outline-danger"><i class="fa-solid fa-trash"></i> Remove</button>
               </form>
-              <form method="post" action="/classes/${CODE}/joined/${s.id}/ban/" class="inline-form" onsubmit="return confirm('Ban ${s.roll_number} from this batch?')">
+              <form method="post" action="/classes/${CODE}/joined/${s.id}/ban/" class="inline-form" onsubmit="return confirm('Ban ${escapeHtml(s.roll_number)} from this batch?')">
                 <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
-                <button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i class="fa-solid fa-shield-halved"></i> Ban</button>
+                <button type="submit" class="btn btn-xs btn-outline btn-outline-danger"><i class="fa-solid fa-shield-halved"></i> Ban</button>
               </form>
             </td>
           </tr>`).join("")
-        : '<tr><td colspan="4" class="text-sm text-muted">No students have joined yet.</td></tr>';
+        : '<tr id="empty-roster-row"><td colspan="4" class="text-center text-muted" style="padding: 2rem;">No students have joined yet.</td></tr>';
     })
     .catch(() => {});
+}
+
+if (IS_ACTIVE) {
+  setInterval(fetchRoster, 4000);
 }
 </script>
 {% endblock %}

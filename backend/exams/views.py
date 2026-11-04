@@ -11,6 +11,7 @@ from django.contrib import messages
 from django.db import transaction
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.generic import DetailView, View
 
 from accounts.views import TeacherRequiredMixin
@@ -245,6 +246,9 @@ class ExamMonitorView(TeacherRequiredMixin, DetailView):
         ctx["joined_count"] = participants.count()
         ctx["submitted_count"] = participants.filter(status=ParticipantStatus.SUBMITTED).count()
         ctx["total_roster"] = exam.batch.students.count()
+        ctx["join_url"] = self.request.build_absolute_uri(
+            reverse("classes:join", kwargs={"code": exam.code})
+        )
         return ctx
 
 

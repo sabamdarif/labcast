@@ -4,22 +4,6 @@
 
 {% block extra_css %}
 <style>
-.pin-banner {
-  background: var(--surface-container-high);
-  border: 2px dashed var(--primary);
-  border-radius: var(--radius-lg);
-  padding: 1.25rem 2rem;
-  text-align: center;
-  margin-bottom: 2rem;
-}
-.pin-display {
-  font-family: var(--font-mono);
-  font-size: 2.75rem;
-  font-weight: 800;
-  letter-spacing: 0.25em;
-  color: var(--primary);
-  margin: 0.25rem 0;
-}
 .submission-modal-code {
   background: var(--surface-dim);
   border: 1px solid var(--border);
@@ -85,9 +69,19 @@
 
 {% if exam.status == "ACTIVE" %}
 <div class="pin-banner">
-  <span class="text-xs uppercase text-muted tracking-wide">Classroom PIN &middot; Project for Students</span>
+  <span class="pin-banner-label">Classroom PIN &middot; Project for Students</span>
   <div class="pin-display">{{ exam.code }}</div>
-  <p class="text-xs text-muted mb-0">Students join at the home page by entering this 6-digit PIN and their roll number.</p>
+  {% if join_url %}
+  <div class="pin-banner-link-row">
+    <i class="fa-solid fa-link pin-banner-link-icon"></i>
+    <input type="text" id="exam-join-url" readonly value="{{ join_url }}" class="pin-banner-url-input" onclick="this.select()" title="Click to copy URL">
+    <button type="button" class="pin-banner-copy-btn" id="exam-copy-btn" onclick="copyExamUrl()">
+      <i class="fa-solid fa-copy"></i>
+      <span>Copy Link</span>
+    </button>
+  </div>
+  {% endif %}
+  <p class="pin-banner-hint">Students join at the home page by entering this 6-digit PIN or using the link above.</p>
 </div>
 {% endif %}
 
@@ -318,5 +312,33 @@
       .replace(/'/g, '&#039;');
   }
 })();
+
+function copyExamUrl() {
+  var input = document.getElementById('exam-join-url');
+  if (!input || !input.value) return;
+
+  function onCopied() {
+    var btn = document.getElementById('exam-copy-btn');
+    if (!btn) return;
+    btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Copied!</span>';
+    btn.classList.add('copied');
+    setTimeout(function() {
+      btn.innerHTML = '<i class="fa-solid fa-copy"></i> <span>Copy Link</span>';
+      btn.classList.remove('copied');
+    }, 2000);
+  }
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(input.value).then(onCopied).catch(function() {
+      input.select();
+      document.execCommand('copy');
+      onCopied();
+    });
+  } else {
+    input.select();
+    document.execCommand('copy');
+    onCopied();
+  }
+}
 </script>
 {% endblock %}
