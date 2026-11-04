@@ -44,18 +44,9 @@
       Cohort: <strong>{{ exam.batch.name }}</strong>
       &middot; Semester {{ exam.semester|default:"-" }}
       &middot; Languages: <strong>{{ exam.allowed_languages|join:", "|upper }}</strong>
-      &middot; Status:
-      {% if exam.status == "ACTIVE" %}
-        <span class="badge badge-active">Live In Progress</span>
-      {% else %}
-        <span class="badge badge-ended">Ended</span>
-      {% endif %}
     </p>
   </div>
   <div class="flex gap-1 items-center">
-    <a href="{% url 'exams:export' exam.pk %}" class="btn btn-outline">
-      <i class="fa-solid fa-file-csv"></i> Export CSV
-    </a>
     {% if exam.status == "ACTIVE" %}
       <form method="post" action="{% url 'exams:end' exam.pk %}" class="inline-form" onsubmit="return confirm('End this exam now? Students will no longer be able to submit.')">
         {% csrf_token %}

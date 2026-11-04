@@ -18,14 +18,6 @@
           &middot; Semester <strong>{{ lab_class.semester }}</strong>
         {% endif %}
         &middot; Created: <span class="mono">{{ lab_class.created_at|date:"Y-m-d H:i" }}</span>
-        &middot; Status:
-        {% if lab_class.status == "ACTIVE" %}
-          <span class="badge badge-active">Live In Progress</span>
-        {% elif lab_class.status == "ENDED" %}
-          <span class="badge badge-ended">Ended</span>
-        {% else %}
-          <span class="badge badge-pending">Pending</span>
-        {% endif %}
       </p>
     </div>
     <div class="flex gap-1 items-center">
