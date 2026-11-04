@@ -56,7 +56,7 @@ def test_exam_creation_and_defaults(client, teacher, batch):
     assert exam is not None
     assert exam.title == "DSA Midterm Lab"
     assert exam.status == ExamStatus.DRAFT
-    assert len(exam.code) == 6
+    assert exam.code is None
     assert exam.allowed_languages == ["python", "cpp"]
     assert exam.semester == 3
 
@@ -131,6 +131,8 @@ def test_publish_validation_and_start(client, teacher, batch):
     exam.refresh_from_db()
     assert exam.status == ExamStatus.ACTIVE
     assert exam.started_at is not None
+    assert exam.code is not None
+    assert len(exam.code) == 6
 
 
 @pytest.mark.django_db

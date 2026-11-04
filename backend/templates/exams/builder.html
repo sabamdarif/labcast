@@ -101,16 +101,13 @@
     <h1 style="margin-bottom: 0.25rem;">{{ exam.title }}</h1>
     <p class="text-sm text-muted">
       Cohort: <strong>{{ exam.batch.name }}</strong>
-      &middot; PIN: <span class="mono font-semibold">#{{ exam.code }}</span>
       &middot; Languages: <strong>{{ exam.allowed_languages|join:", "|upper }}</strong>
-      &middot; Status: <span class="badge badge-pending">{{ exam.get_status_display }}</span>
     </p>
   </div>
   <div class="flex gap-1 items-center">
-    <a href="{% url 'batch-detail' exam.batch.pk %}" class="btn btn-outline">Done editing</a>
-    <form method="post" action="{% url 'exams:publish' exam.pk %}" class="inline-form" onsubmit="return confirm('Publish this exam? Students will be able to join using PIN {{ exam.code }}.')">
+    <form method="post" action="{% url 'exams:publish' exam.pk %}" class="inline-form" id="publish-exam-form" onsubmit="return confirm('Publish and start this exam now? Students will be able to join once started.')">
       {% csrf_token %}
-      <button type="submit" class="btn btn-primary">
+      <button type="submit" class="btn btn-primary" id="btn-publish-start">
         <i class="fa-solid fa-play"></i> Publish &amp; Start
       </button>
     </form>
@@ -190,9 +187,7 @@
         <button type="button" id="btn-delete-question" class="btn btn-outline btn-outline-danger btn-sm">
           <i class="fa-solid fa-trash"></i> Delete question
         </button>
-        <button type="button" id="btn-save-question" class="btn btn-primary">
-          <i class="fa-solid fa-floppy-disk"></i> Save question
-        </button>
+        <span class="text-xs text-muted"><i class="fa-solid fa-cloud-arrow-up"></i> Auto-saves automatically</span>
       </div>
     </div>
   </main>

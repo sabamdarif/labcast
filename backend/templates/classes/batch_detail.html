@@ -129,7 +129,7 @@
                     <span class="text-xs text-muted">-</span>
                   {% endif %}
                 </td>
-                <td class="mono">{{ cls.code }}</td>
+                <td class="mono">{% if cls.status == "ACTIVE" or cls.status == "ENDED" %}{{ cls.code }}{% else %}<span class="text-xs text-muted">Not started</span>{% endif %}</td>
                 <td><span class="badge badge-{{ cls.status|lower }}">{{ cls.get_status_display }}</span></td>
                 <td class="text-sm text-muted">{{ cls.present_count }}</td>
                 <td class="text-sm text-muted">{{ cls.created_at|date:"Y-m-d H:i" }}</td>
@@ -220,7 +220,7 @@
                     <span class="text-xs text-muted">-</span>
                   {% endif %}
                 </td>
-                <td class="mono font-semibold">{{ exam.code }}</td>
+                <td class="mono font-semibold">{% if exam.code %}{{ exam.code }}{% else %}<span class="text-xs text-muted">Not started</span>{% endif %}</td>
                 <td>
                   {% if exam.status == "DRAFT" %}
                     <span class="badge badge-pending">Draft</span>

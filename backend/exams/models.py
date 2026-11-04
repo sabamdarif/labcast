@@ -71,6 +71,8 @@ class Exam(models.Model):
     code = models.CharField(
         max_length=6,
         unique=True,
+        null=True,
+        blank=True,
         editable=False,
         help_text="6-digit public PIN code.",
     )
@@ -96,16 +98,18 @@ class Exam(models.Model):
         return f"{self.title} [{self.status}]"
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        if not self.code:
+        if self.status == ExamStatus.ACTIVE and not self.code:
             self.code = unique_exam_code()
         super().save(*args, **kwargs)
 
     def publish_and_start(self) -> None:
         """Mark exam as active and record start time."""
         if self.status != ExamStatus.ACTIVE:
+            if not self.code:
+                self.code = unique_exam_code()
             self.status = ExamStatus.ACTIVE
             self.started_at = timezone.now()
-            self.save(update_fields=["status", "started_at"])
+            self.save(update_fields=["code", "status", "started_at"])
 
     def end(self) -> None:
         """Mark exam as ended."""
