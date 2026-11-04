@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-// Student exam workspace: question navigation, monaco editor, local test runner.
+// Student exam workspace: question navigation, monaco editor, LeetCode-style test runner.
 
 /* global require, monaco, marked, STUDENT_EXAM_DATA */
 
@@ -9,6 +9,9 @@
 
   const questions = Array.isArray(data.questions) ? data.questions : [];
   let activeQIndex = 0;
+  let activeTestcaseIndex = 0;
+  let activeResultCaseIndex = 0;
+  let lastTestResults = [];
 
   const pillsContainer = document.getElementById("question-pills-container");
   const progressTextEl = document.getElementById("exam-progress-text");
@@ -17,41 +20,133 @@
   const markdownViewEl = document.getElementById("question-markdown-view");
   const sampleCasesEl = document.getElementById("sample-cases-container");
   const langSelect = document.getElementById("code-language");
-  const runCodeBtn = document.getElementById("btn-run-code");
-  const runTestcasesBtn = document.getElementById("btn-test-cases");
+  const runBtn = document.getElementById("btn-run");
   const resetCodeBtn = document.getElementById("btn-reset-code");
   const runStatus = document.getElementById("run-status");
-  const consoleOutput = document.getElementById("console-output");
-  const clearConsoleBtn = document.getElementById("btn-clear-console");
-  const testResultsList = document.getElementById("test-results-list");
-  const testSummaryEl = document.getElementById("test-cases-summary");
 
+  // Drawer tabs
+  const tabTestcaseBtn = document.getElementById("tab-btn-testcase");
   const tabResultsBtn = document.getElementById("tab-btn-test-results");
-  const tabRawBtn = document.getElementById("tab-btn-raw-console");
+  const drawerTestcase = document.getElementById("drawer-tab-testcase");
   const drawerResults = document.getElementById("drawer-tab-results");
-  const drawerRaw = document.getElementById("console-output");
+
+  // Testcase tab elements
+  const testcaseTabsContainer = document.getElementById("testcase-tabs-container");
+  const testcaseParamsDisplay = document.getElementById("testcase-params-display");
+
+  // Result tab elements
+  const resultStatusBanner = document.getElementById("result-status-banner");
+  const resultCaseTabsContainer = document.getElementById("result-case-tabs-container");
+  const resultCaseDetail = document.getElementById("result-case-detail");
 
   let monacoInstance = null;
   let codeWorker = null;
   let activeExecutionId = 0;
 
-  const STARTER_CODE = {
-    python: `# Python 3 Solution\nimport sys\n\ndef solve():\n    # Read input from standard input\n    # lines = sys.stdin.read().splitlines()\n    pass\n\nif __name__ == '__main__':\n    solve()\n`,
-    c: `#include <stdio.h>\n\nint main() {\n    // Write your solution here\n    return 0;\n}\n`,
-    cpp: `#include <iostream>\nusing namespace std;\n\nint main() {\n    // Write your solution here\n    return 0;\n}\n`,
-    java: `import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        // Write your solution here\n    }\n}\n`,
-  };
+  // ---------------------------------------------------------------------------
+  // LeetCode Boilerplate Generators
+  // ---------------------------------------------------------------------------
+  function mapCppType(pyType) {
+    const t = (pyType || "").trim();
+    if (t === "int") return "int";
+    if (t === "str") return "string";
+    if (t === "bool") return "bool";
+    if (t === "float") return "double";
+    if (t === "list[int]") return "vector<int>";
+    if (t === "list[str]") return "vector<string>";
+    if (t === "list[list[int]]") return "vector<vector<int>>";
+    if (t === "void" || !t) return "void";
+    return t;
+  }
+
+  function mapJavaType(pyType) {
+    const t = (pyType || "").trim();
+    if (t === "int") return "int";
+    if (t === "str") return "String";
+    if (t === "bool") return "boolean";
+    if (t === "float") return "double";
+    if (t === "list[int]") return "int[]";
+    if (t === "list[str]") return "String[]";
+    if (t === "list[list[int]]") return "int[][]";
+    if (t === "void" || !t) return "void";
+    return t;
+  }
+
+  function mapCType(pyType) {
+    const t = (pyType || "").trim();
+    if (t === "int") return "int";
+    if (t === "str") return "char*";
+    if (t === "bool") return "bool";
+    if (t === "float") return "double";
+    if (t === "list[int]") return "int*";
+    if (t === "list[str]") return "char**";
+    if (t === "void" || !t) return "void";
+    return t;
+  }
+
+  function getGeneratedBoilerplate(q, lang) {
+    const fn = q.function_name || "solve";
+    const ret = q.return_type || "void";
+    const takesInput = q.takes_input !== false;
+    const safeParams = takesInput && Array.isArray(q.parameters) ? q.parameters : [];
+
+    if (lang === "python") {
+      const paramStr = safeParams.length > 0
+        ? safeParams.map((p) => `${p.name}: ${p.type || "any"}`).join(", ")
+        : "";
+      const retStr = ret === "void" ? "None" : ret;
+      const args = paramStr ? `self, ${paramStr}` : "self";
+      return `class Solution:\n    def ${fn}(${args}) -> ${retStr}:\n        pass\n`;
+    }
+
+    if (lang === "cpp") {
+      const cppRet = mapCppType(ret);
+      const paramStr = safeParams.length > 0
+        ? safeParams.map((p) => {
+            const cppT = mapCppType(p.type);
+            const ref = cppT.includes("vector") || cppT === "string" ? "&" : "";
+            return `${cppT}${ref} ${p.name}`;
+          }).join(", ")
+        : "";
+      return `class Solution {\npublic:\n    ${cppRet} ${fn}(${paramStr}) {\n        \n    }\n};\n`;
+    }
+
+    if (lang === "java") {
+      const javaRet = mapJavaType(ret);
+      const paramStr = safeParams.length > 0
+        ? safeParams.map((p) => `${mapJavaType(p.type)} ${p.name}`).join(", ")
+        : "";
+      return `class Solution {\n    public ${javaRet} ${fn}(${paramStr}) {\n        \n    }\n}\n`;
+    }
+
+    if (lang === "c") {
+      const cRet = mapCType(ret);
+      const paramStr = safeParams.length > 0
+        ? safeParams.map((p) => `${mapCType(p.type)} ${p.name}`).join(", ")
+        : "void";
+      return `${cRet} ${fn}(${paramStr}) {\n    \n}\n`;
+    }
+
+    return `// Write your ${lang} solution here\n`;
+  }
+
+  function getQuestionStarterCode(q, lang) {
+    if (q.starter_code && q.starter_code[lang]) {
+      return q.starter_code[lang];
+    }
+    return getGeneratedBoilerplate(q, lang);
+  }
 
   // ---------------------------------------------------------------------------
-  // Local storage helpers per exam and question
+  // Local storage helpers
   // ---------------------------------------------------------------------------
   function getStorageKey(qId, lang) {
     return `exam_${data.examCode}_q${qId}_${lang}`;
   }
 
-  function getSavedCode(qId, lang, fallbackSubmitted) {
+  function getSavedCode(q, lang, fallbackSubmitted) {
     if (fallbackSubmitted) return fallbackSubmitted;
-    return localStorage.getItem(getStorageKey(qId, lang)) || STARTER_CODE[lang] || "";
+    return localStorage.getItem(getStorageKey(q.id, lang)) || getQuestionStarterCode(q, lang);
   }
 
   function saveCode(qId, lang, code) {
@@ -95,7 +190,7 @@
       const activeQ = questions[activeQIndex] || {};
       const initialLang = activeQ.submitted_language || langSelect.value || "python";
       langSelect.value = initialLang;
-      const initialCode = getSavedCode(activeQ.id, initialLang, activeQ.submitted_code);
+      const initialCode = getSavedCode(activeQ, initialLang, activeQ.submitted_code);
 
       monacoInstance = monaco.editor.create(container, {
         value: initialCode,
@@ -131,9 +226,9 @@
         saveCode(questions[activeQIndex].id, currentLang, currentCode);
       });
 
-      // Keyboard shortcut Ctrl+Enter to run test cases
+      // Ctrl+Enter or Cmd+Enter to run test cases
       monacoInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, function () {
-        runTestcasesBtn.click();
+        if (runBtn) runBtn.click();
       });
     });
   }
@@ -144,16 +239,16 @@
     const model = monacoInstance.getModel();
     if (model) {
       monaco.editor.setModelLanguage(model, getMonacoLang(newLang));
-      const code = getSavedCode(questions[activeQIndex].id, newLang);
+      const code = getSavedCode(questions[activeQIndex], newLang);
       monacoInstance.setValue(code);
     }
   });
 
   resetCodeBtn.addEventListener("click", function () {
-    if (!monacoInstance) return;
+    if (!monacoInstance || !questions[activeQIndex]) return;
     const currentLang = langSelect.value;
-    if (confirm(`Reset code for Question ${activeQIndex + 1} to default template?`)) {
-      const defaultCode = STARTER_CODE[currentLang] || "";
+    if (confirm(`Reset code for Question ${activeQIndex + 1} to default boilerplate?`)) {
+      const defaultCode = getQuestionStarterCode(questions[activeQIndex], currentLang);
       monacoInstance.setValue(defaultCode);
     }
   });
@@ -168,7 +263,7 @@
     return codeWorker;
   }
 
-  function executeCodeOnce(language, code, stdinText, onStdout, onStderr, onDone) {
+  function executeCodeOnce(language, code, stdinText, harnessMeta, onStdout, onStderr, onDone) {
     const worker = getCodeWorker();
     const id = ++activeExecutionId;
 
@@ -183,7 +278,106 @@
     }
 
     worker.addEventListener("message", handleMessage);
-    worker.postMessage({ id, language, code, stdin: stdinText || "" });
+    worker.postMessage({
+      id,
+      language,
+      code,
+      stdin: stdinText || "",
+      harnessMeta: harnessMeta || null,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Drawer Tab Switching
+  // ---------------------------------------------------------------------------
+  window.switchDrawerTab = function (tab) {
+    if (tab === "testcase") {
+      tabTestcaseBtn.classList.add("active");
+      tabResultsBtn.classList.remove("active");
+      drawerTestcase.style.display = "block";
+      drawerResults.style.display = "none";
+    } else {
+      tabResultsBtn.classList.add("active");
+      tabTestcaseBtn.classList.remove("active");
+      drawerResults.style.display = "block";
+      drawerTestcase.style.display = "none";
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // Testcase Tab UI Rendering
+  // ---------------------------------------------------------------------------
+  function renderTestcaseDrawer() {
+    testcaseTabsContainer.innerHTML = "";
+    testcaseParamsDisplay.innerHTML = "";
+
+    const q = questions[activeQIndex];
+    if (!q) return;
+
+    const testCases = (q.test_cases || []).filter((tc) => !tc.is_hidden);
+    if (testCases.length === 0) {
+      testcaseTabsContainer.innerHTML = "<span class='text-xs text-muted'>No public test cases.</span>";
+      return;
+    }
+
+    if (activeTestcaseIndex >= testCases.length) {
+      activeTestcaseIndex = 0;
+    }
+
+    testCases.forEach((tc, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-xs " + (idx === activeTestcaseIndex ? "btn-primary" : "btn-outline");
+      btn.textContent = `Case ${idx + 1}`;
+      btn.addEventListener("click", () => {
+        activeTestcaseIndex = idx;
+        renderTestcaseDrawer();
+      });
+      testcaseTabsContainer.appendChild(btn);
+    });
+
+    const activeCase = testCases[activeTestcaseIndex];
+    if (!activeCase) return;
+
+    let contentHtml = "";
+    if (q.takes_input !== false) {
+      const params = q.parameters || [];
+      if (params.length === 0) {
+        contentHtml += `
+          <div class="mb-2">
+            <span class="text-xs text-muted">stdin =</span>
+            <pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono">${escapeHtml(activeCase.input_data || "(empty)")}</pre>
+          </div>
+        `;
+      } else {
+        params.forEach((p) => {
+          const val = activeCase.input_params && activeCase.input_params[p.name] !== undefined
+            ? activeCase.input_params[p.name]
+            : "";
+          contentHtml += `
+            <div class="mb-2">
+              <span class="text-xs text-muted">${escapeHtml(p.name)} =</span>
+              <pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono">${escapeHtml(val || "(none)")}</pre>
+            </div>
+          `;
+        });
+      }
+    } else {
+      contentHtml += `
+        <div class="p-1 mb-2 text-xs text-muted" style="background: var(--surface-dim); border-radius: var(--radius-sm);">
+          <i class="fa-solid fa-info-circle"></i> This question takes no input parameters.
+        </div>
+      `;
+    }
+
+    contentHtml += `
+      <div class="mb-2">
+        <span class="text-xs text-muted">Expected Output =</span>
+        <pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono">${escapeHtml(activeCase.expected_output || "")}</pre>
+      </div>
+    `;
+
+    testcaseParamsDisplay.innerHTML = contentHtml;
   }
 
   // ---------------------------------------------------------------------------
@@ -212,15 +406,27 @@
   function selectQuestion(idx) {
     if (idx === activeQIndex && monacoInstance) return;
 
-    // Save previous code
     if (monacoInstance && questions[activeQIndex]) {
       const prevLang = langSelect.value;
       saveCode(questions[activeQIndex].id, prevLang, monacoInstance.getValue());
     }
 
     activeQIndex = idx;
+    activeTestcaseIndex = 0;
+    activeResultCaseIndex = 0;
+    lastTestResults = [];
+
     renderNavigationPills();
     loadActiveQuestionDetails();
+    renderTestcaseDrawer();
+    clearResultsDrawer();
+  }
+
+  function clearResultsDrawer() {
+    resultStatusBanner.innerHTML = "<div class='text-xs text-muted'>Click <strong>Run</strong> to evaluate against test cases.</div>";
+    resultCaseTabsContainer.style.display = "none";
+    resultCaseTabsContainer.innerHTML = "";
+    resultCaseDetail.innerHTML = "";
   }
 
   function loadActiveQuestionDetails() {
@@ -238,7 +444,7 @@
     const rawMarkdown = q.description_markdown || "No problem statement provided.";
     markdownViewEl.innerHTML = typeof marked.parse === "function" ? marked.parse(rawMarkdown) : rawMarkdown;
 
-    // Sample test cases
+    // Sample test cases on left pane
     sampleCasesEl.innerHTML = "";
     const visibleCases = (q.test_cases || []).filter((tc) => !tc.is_hidden);
     if (visibleCases.length === 0) {
@@ -247,12 +453,27 @@
       visibleCases.forEach((tc, cIdx) => {
         const item = document.createElement("div");
         item.className = "testcase-result-card mb-1";
+
+        let sampleInputHtml = "";
+        if (q.takes_input !== false) {
+          const params = q.parameters || [];
+          if (params.length > 0) {
+            const lines = params.map((p) => {
+              const val = tc.input_params && tc.input_params[p.name] !== undefined ? tc.input_params[p.name] : "";
+              return `${p.name} = ${val}`;
+            }).join(", ");
+            sampleInputHtml = `<div class="text-xs text-muted">Input:</div><pre style="margin: 0.25rem 0; padding: 0.4rem; background: var(--surface-dim); border-radius: var(--radius-sm); font-size: 0.8rem;">${escapeHtml(lines)}</pre>`;
+          } else if (tc.input_data) {
+            sampleInputHtml = `<div class="text-xs text-muted">Input:</div><pre style="margin: 0.25rem 0; padding: 0.4rem; background: var(--surface-dim); border-radius: var(--radius-sm); font-size: 0.8rem;">${escapeHtml(tc.input_data)}</pre>`;
+          }
+        }
+
         item.innerHTML = `
           <div class="flex items-center justify-between mb-1">
-            <strong>Sample Case #${cIdx + 1}</strong>
+            <strong>Example ${cIdx + 1}</strong>
           </div>
-          ${tc.input_data ? `<div class="text-xs text-muted">Input:</div><pre style="margin: 0.25rem 0; padding: 0.4rem; background: var(--surface-dim); border-radius: var(--radius-sm); font-size: 0.8rem;">${escapeHtml(tc.input_data)}</pre>` : ""}
-          <div class="text-xs text-muted">Expected Output:</div>
+          ${sampleInputHtml}
+          <div class="text-xs text-muted">Output:</div>
           <pre style="margin: 0.25rem 0; padding: 0.4rem; background: var(--surface-dim); border-radius: var(--radius-sm); font-size: 0.8rem;">${escapeHtml(tc.expected_output)}</pre>
         `;
         sampleCasesEl.appendChild(item);
@@ -263,7 +484,7 @@
     if (monacoInstance) {
       const preferredLang = q.submitted_language || langSelect.value;
       langSelect.value = preferredLang;
-      const code = getSavedCode(q.id, preferredLang, q.submitted_code);
+      const code = getSavedCode(q, preferredLang, q.submitted_code);
       monacoInstance.setValue(code);
       const model = monacoInstance.getModel();
       if (model) monaco.editor.setModelLanguage(model, getMonacoLang(preferredLang));
@@ -271,170 +492,260 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Console & Results Tabs
+  // Run Button & Test Evaluation (LeetCode Style)
   // ---------------------------------------------------------------------------
-  window.switchConsoleTab = function (tab) {
-    if (tab === "results") {
-      tabResultsBtn.classList.add("active");
-      tabRawBtn.classList.remove("active");
-      drawerResults.style.display = "block";
-      drawerRaw.style.display = "none";
-    } else {
-      tabRawBtn.classList.add("active");
-      tabResultsBtn.classList.remove("active");
-      drawerRaw.style.display = "block";
-      drawerResults.style.display = "none";
-    }
-  };
+  if (runBtn) {
+    runBtn.addEventListener("click", function () {
+      if (!monacoInstance || !questions[activeQIndex]) return;
 
-  clearConsoleBtn.addEventListener("click", function () {
-    consoleOutput.textContent = "";
-    testResultsList.innerHTML = "";
-    testSummaryEl.innerHTML = "Console cleared.";
-  });
-
-  // ---------------------------------------------------------------------------
-  // Run Code (Quick Execution)
-  // ---------------------------------------------------------------------------
-  runCodeBtn.addEventListener("click", function () {
-    if (!monacoInstance) return;
-    const code = monacoInstance.getValue();
-    const lang = langSelect.value;
-
-    window.switchConsoleTab("raw");
-    consoleOutput.textContent = "Running code...\n";
-    runStatus.textContent = "Running...";
-
-    executeCodeOnce(
-      lang,
-      code,
-      "",
-      function (text) { consoleOutput.textContent += text; },
-      function (err) { consoleOutput.textContent += err; },
-      function (done) {
-        runStatus.textContent = `Finished in ${done.durationMs}ms`;
-      }
-    );
-  });
-
-  // ---------------------------------------------------------------------------
-  // Run Test Cases (Sequential Evaluation)
-  // ---------------------------------------------------------------------------
-  runTestcasesBtn.addEventListener("click", function () {
-    if (!monacoInstance || !questions[activeQIndex]) return;
-
-    const q = questions[activeQIndex];
-    const testCases = q.test_cases || [];
-    if (testCases.length === 0) {
-      alert("This question has no test cases configured.");
-      return;
-    }
-
-    const code = monacoInstance.getValue();
-    const lang = langSelect.value;
-
-    window.switchConsoleTab("results");
-    runStatus.textContent = "Evaluating test cases...";
-    testResultsList.innerHTML = "";
-    testSummaryEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Running ${testCases.length} test case(s)...`;
-
-    let passedCount = 0;
-    const testResults = [];
-    let currentIdx = 0;
-
-    function runNextTestCase() {
-      if (currentIdx >= testCases.length) {
-        // Evaluation finished
-        const allPassed = passedCount === testCases.length;
-        if (allPassed) {
-          testSummaryEl.innerHTML = `<span class="badge badge-success"><i class="fa-solid fa-check"></i> Passed All ${testCases.length} Test Cases!</span> Question solved and saved.`;
-          q.passed = true;
-          q.submitted_code = code;
-          q.submitted_language = lang;
-          renderNavigationPills();
-          paneStatusEl.innerHTML = '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Solved</span>';
-        } else {
-          testSummaryEl.innerHTML = `<span class="badge badge-pending">Passed ${passedCount} / ${testCases.length} test cases</span>. Fix failed cases to submit.`;
-        }
-        runStatus.textContent = allPassed ? "All cases passed!" : "Some cases failed";
-
-        // Send submission to backend
-        fetch(data.submitApiUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-CSRFToken": data.csrfToken,
-          },
-          body: JSON.stringify({
-            question_id: q.id,
-            language: lang,
-            code: code,
-            passed: allPassed,
-            test_results: testResults,
-          }),
-        })
-          .then((res) => res.json())
-          .then((resData) => {
-            if (resData.all_passed) {
-              progressTextEl.textContent = `${questions.length} / ${questions.length} Solved`;
-            }
-          })
-          .catch((_) => {});
-
+      const q = questions[activeQIndex];
+      const testCases = q.test_cases || [];
+      if (testCases.length === 0) {
+        alert("This question has no test cases configured.");
         return;
       }
 
-      const tc = testCases[currentIdx];
-      let stdoutBuffer = "";
-      let stderrBuffer = "";
+      const code = monacoInstance.getValue();
+      const lang = langSelect.value;
 
-      executeCodeOnce(
-        lang,
-        code,
-        tc.input_data || "",
-        function (out) { stdoutBuffer += out; },
-        function (err) { stderrBuffer += err; },
-        function (_) {
-          const expectedClean = (tc.expected_output || "").replace(/\r\n/g, "\n").trim();
-          const actualClean = stdoutBuffer.replace(/\r\n/g, "\n").trim();
-          const isMatch = actualClean === expectedClean;
+      window.switchDrawerTab("results");
+      runStatus.textContent = "Running...";
+      resultStatusBanner.innerHTML = `
+        <div class="flex items-center gap-1 text-sm">
+          <i class="fa-solid fa-spinner fa-spin text-primary"></i>
+          <span>Evaluating test cases...</span>
+        </div>
+      `;
+      resultCaseTabsContainer.style.display = "none";
+      resultCaseDetail.innerHTML = "";
 
-          if (isMatch) passedCount++;
+      let passedCount = 0;
+      let totalDuration = 0;
+      const testResults = [];
+      let currentIdx = 0;
 
-          const caseResult = {
-            order: tc.order,
-            is_hidden: tc.is_hidden,
-            passed: isMatch,
-            actual_output: actualClean,
-            error: stderrBuffer,
-          };
-          testResults.push(caseResult);
-
-          // Render card
-          const card = document.createElement("div");
-          card.className = "testcase-result-card " + (isMatch ? "passed" : "failed");
-          const caseLabel = tc.is_hidden ? `Case #${currentIdx + 1} (Hidden Evaluation)` : `Case #${currentIdx + 1}`;
-          card.innerHTML = `
-            <div class="flex items-center justify-between mb-1">
-              <strong>${caseLabel}</strong>
-              <span class="badge badge-${isMatch ? "success" : "ended"}">${isMatch ? "Passed" : "Failed"}</span>
-            </div>
-            ${!tc.is_hidden && tc.input_data ? `<div class="text-xs text-muted">Input:</div><pre style="margin: 0.2rem 0; font-size: 0.75rem;">${escapeHtml(tc.input_data)}</pre>` : ""}
-            ${!tc.is_hidden ? `<div class="text-xs text-muted">Expected Output:</div><pre style="margin: 0.2rem 0; font-size: 0.75rem;">${escapeHtml(tc.expected_output)}</pre>` : ""}
-            <div class="text-xs text-muted">Your Output:</div>
-            <pre style="margin: 0.2rem 0; font-size: 0.75rem; color: ${isMatch ? "var(--success-foreground)" : "var(--error)"};">${escapeHtml(actualClean || "(No output)")}</pre>
-            ${stderrBuffer ? `<div class="text-xs text-danger mt-1">Errors:<pre style="color: var(--error);">${escapeHtml(stderrBuffer)}</pre></div>` : ""}
-          `;
-          testResultsList.appendChild(card);
-
-          currentIdx++;
-          runNextTestCase();
+      function runNextTestCase() {
+        if (currentIdx >= testCases.length) {
+          // All test cases finished
+          renderFinalTestResults(q, testResults, passedCount, totalDuration, code, lang);
+          return;
         }
-      );
+
+        const tc = testCases[currentIdx];
+        let stdoutBuffer = "";
+        let stderrBuffer = "";
+
+        // Build args list for LeetCode harness
+        const argsList = [];
+        if (q.takes_input !== false && Array.isArray(q.parameters)) {
+          q.parameters.forEach((p) => {
+            const rawVal = tc.input_params && tc.input_params[p.name] !== undefined
+              ? tc.input_params[p.name]
+              : "";
+            let parsed = rawVal;
+            try {
+              parsed = JSON.parse(rawVal);
+            } catch (_) {}
+            argsList.push(parsed);
+          });
+        }
+
+        const harnessMeta = {
+          functionName: q.function_name || "solve",
+          returnType: q.return_type || "void",
+          takesInput: q.takes_input !== false,
+          parameters: q.parameters || [],
+          argsList: argsList,
+        };
+
+        const caseStart = Date.now();
+        executeCodeOnce(
+          lang,
+          code,
+          tc.input_data || "",
+          harnessMeta,
+          function (out) { stdoutBuffer += out; },
+          function (err) { stderrBuffer += err; },
+          function (done) {
+            const caseDuration = Date.now() - caseStart;
+            totalDuration += caseDuration;
+
+            // Check if returned value was emitted via __LABCAST_RETURN__:
+            let actualValue = "";
+            let cleanedStdout = "";
+            const lines = stdoutBuffer.split("\n");
+            const cleanLines = [];
+
+            for (const line of lines) {
+              if (line.startsWith("__LABCAST_RETURN__:")) {
+                actualValue = line.substring("__LABCAST_RETURN__:".length).trim();
+              } else {
+                cleanLines.push(line);
+              }
+            }
+            cleanedStdout = cleanLines.join("\n").trim();
+
+            if (!actualValue) {
+              actualValue = cleanedStdout;
+            }
+
+            // Normalization comparison (JSON or string)
+            const expectedClean = (tc.expected_output || "").replace(/\r\n/g, "\n").trim();
+            const actualClean = actualValue.replace(/\r\n/g, "\n").trim();
+
+            let isMatch = actualClean === expectedClean;
+            if (!isMatch) {
+              try {
+                const jActual = JSON.parse(actualClean);
+                const jExpected = JSON.parse(expectedClean);
+                isMatch = JSON.stringify(jActual) === JSON.stringify(jExpected);
+              } catch (_) {}
+            }
+
+            if (isMatch) passedCount++;
+
+            testResults.push({
+              order: tc.order || currentIdx + 1,
+              is_hidden: tc.is_hidden,
+              passed: isMatch,
+              actual_output: actualClean,
+              expected_output: expectedClean,
+              input_params: tc.input_params || {},
+              input_data: tc.input_data || "",
+              stdout: cleanedStdout,
+              error: stderrBuffer,
+              durationMs: caseDuration,
+            });
+
+            currentIdx++;
+            runNextTestCase();
+          }
+        );
+      }
+
+      runNextTestCase();
+    });
+  }
+
+  function renderFinalTestResults(q, testResults, passedCount, totalDuration, code, lang) {
+    lastTestResults = testResults;
+    const allPassed = passedCount === testResults.length;
+    runStatus.textContent = allPassed ? "Accepted" : "Wrong Answer";
+
+    // Overall banner
+    if (allPassed) {
+      resultStatusBanner.innerHTML = `
+        <div class="flex items-center gap-2 mb-1">
+          <h3 class="text-success mb-0" style="color: var(--success);"><i class="fa-solid fa-check"></i> Accepted</h3>
+          <span class="text-xs text-muted">Runtime: ${totalDuration} ms</span>
+        </div>
+      `;
+      q.passed = true;
+      q.submitted_code = code;
+      q.submitted_language = lang;
+      renderNavigationPills();
+      paneStatusEl.innerHTML = '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Solved</span>';
+    } else {
+      const anyError = testResults.some((r) => r.error);
+      const titleText = anyError ? "Runtime Error" : "Wrong Answer";
+      resultStatusBanner.innerHTML = `
+        <div class="flex items-center gap-2 mb-1">
+          <h3 class="text-danger mb-0" style="color: var(--destructive);"><i class="fa-solid fa-times"></i> ${titleText}</h3>
+          <span class="text-xs text-muted">Runtime: ${totalDuration} ms &middot; ${passedCount}/${testResults.length} passed</span>
+        </div>
+      `;
     }
 
-    runNextTestCase();
-  });
+    // Render case selector tabs
+    resultCaseTabsContainer.style.display = "flex";
+    resultCaseTabsContainer.innerHTML = "";
+
+    testResults.forEach((r, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-xs " + (idx === activeResultCaseIndex ? "btn-primary" : "btn-outline");
+      const icon = r.passed
+        ? '<i class="fa-solid fa-check text-success" style="color: var(--success); margin-left: 0.25rem;"></i>'
+        : '<i class="fa-solid fa-times text-danger" style="color: var(--destructive); margin-left: 0.25rem;"></i>';
+      btn.innerHTML = `Case ${idx + 1} ${icon}`;
+      btn.addEventListener("click", () => {
+        activeResultCaseIndex = idx;
+        renderActiveResultCaseDetail(q);
+        renderResultTabsSelection();
+      });
+      resultCaseTabsContainer.appendChild(btn);
+    });
+
+    renderActiveResultCaseDetail(q);
+
+    // Save to backend
+    fetch(data.submitApiUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": data.csrfToken,
+      },
+      body: JSON.stringify({
+        question_id: q.id,
+        language: lang,
+        code: code,
+        passed: allPassed,
+        test_results: testResults,
+      }),
+    })
+      .then((res) => res.json())
+      .then((resData) => {
+        if (resData.all_passed) {
+          progressTextEl.textContent = `${questions.length} / ${questions.length} Solved`;
+        }
+      })
+      .catch((_) => {});
+  }
+
+  function renderResultTabsSelection() {
+    const btns = resultCaseTabsContainer.querySelectorAll("button");
+    btns.forEach((btn, idx) => {
+      btn.className = "btn btn-xs " + (idx === activeResultCaseIndex ? "btn-primary" : "btn-outline");
+    });
+  }
+
+  function renderActiveResultCaseDetail(q) {
+    if (!lastTestResults || !lastTestResults[activeResultCaseIndex]) return;
+    const r = lastTestResults[activeResultCaseIndex];
+
+    let inputLines = "";
+    if (q.takes_input !== false) {
+      const params = q.parameters || [];
+      if (params.length > 0) {
+        inputLines = params.map((p) => {
+          const val = r.input_params && r.input_params[p.name] !== undefined ? r.input_params[p.name] : "";
+          return `${p.name} =\n${val}`;
+        }).join("\n\n");
+      } else {
+        inputLines = r.input_data || "(none)";
+      }
+    } else {
+      inputLines = "(No input required)";
+    }
+
+    const outputColor = r.passed ? "var(--success)" : "var(--destructive)";
+    resultCaseDetail.innerHTML = `
+      <div class="mb-2">
+        <span class="text-xs text-muted">Input:</span>
+        <pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono">${escapeHtml(inputLines)}</pre>
+      </div>
+      <div class="mb-2">
+        <span class="text-xs text-muted">Output:</span>
+        <pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono" style="color: ${outputColor}; font-weight: 600;">${escapeHtml(r.actual_output || "(No output)")}</pre>
+      </div>
+      <div class="mb-2">
+        <span class="text-xs text-muted">Expected:</span>
+        <pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono">${escapeHtml(r.expected_output || "")}</pre>
+      </div>
+      ${r.stdout ? `<div class="mb-2"><span class="text-xs text-muted">Stdout:</span><pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono">${escapeHtml(r.stdout)}</pre></div>` : ""}
+      ${r.error ? `<div class="mb-2"><span class="text-xs text-danger">Errors:</span><pre class="p-1 mt-0.5 bg-surface-dim rounded font-mono text-danger">${escapeHtml(r.error)}</pre></div>` : ""}
+    `;
+  }
 
   // ---------------------------------------------------------------------------
   // Finish & Submit Exam Modal
@@ -453,7 +764,7 @@
           <strong class="text-danger"><i class="fa-solid fa-triangle-exclamation"></i> Cannot submit yet</strong>
           <p class="text-sm text-muted mt-1 mb-0">
             You have only passed <strong>${solvedCount}</strong> of <strong>${totalCount}</strong> questions.
-            All test cases must pass before you can submit this exam.
+            All questions must pass before you can submit this exam.
           </p>
         </div>
       `;
@@ -476,9 +787,12 @@
     if (modal) modal.style.display = "none";
   };
 
-  document.getElementById("finish-exam-modal").addEventListener("click", function (e) {
-    if (e.target === this) closeFinishExamModal();
-  });
+  const finishModalEl = document.getElementById("finish-exam-modal");
+  if (finishModalEl) {
+    finishModalEl.addEventListener("click", function (e) {
+      if (e.target === this) closeFinishExamModal();
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // Resizable Split-View (Horizontal gutter dragging)
@@ -712,5 +1026,6 @@
   // Initial startup
   renderNavigationPills();
   loadActiveQuestionDetails();
+  renderTestcaseDrawer();
   setupMonaco();
 })();

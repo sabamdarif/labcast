@@ -41,13 +41,13 @@
   margin-bottom: 1rem;
   background: var(--surface-container-lowest);
 }
-.markdown-tabs {
+.markdown-tabs, .lang-tabs {
   display: flex;
   gap: 0.5rem;
   border-bottom: 1px solid var(--border);
   margin-bottom: 0.75rem;
 }
-.markdown-tab-btn {
+.markdown-tab-btn, .lang-tab-btn {
   background: none;
   border: none;
   padding: 0.5rem 0.75rem;
@@ -57,20 +57,20 @@
   cursor: pointer;
   border-bottom: 2px solid transparent;
 }
-.markdown-tab-btn.active {
+.markdown-tab-btn.active, .lang-tab-btn.active {
   color: var(--primary);
   border-bottom-color: var(--primary);
 }
-#question-markdown-input {
-  min-height: 360px;
-  font-size: 0.95rem;
-  line-height: 1.6;
+#question-markdown-input, #starter-code-input {
+  min-height: 220px;
+  font-size: 0.9rem;
+  line-height: 1.5;
   resize: vertical;
   width: 100%;
 }
 .markdown-preview-pane {
-  min-height: 360px;
-  max-height: 650px;
+  min-height: 220px;
+  max-height: 500px;
   overflow-y: auto;
   padding: 1rem;
   background: var(--surface-container-low);
@@ -87,6 +87,30 @@
 .markdown-preview-pane code {
   font-family: var(--font-mono);
   font-size: 0.9em;
+}
+.signature-box {
+  background: var(--surface-container-low);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.65rem 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--foreground);
+  overflow-x: auto;
+}
+.param-table-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+.tc-param-grid {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
 }
 </style>
 {% endblock %}
@@ -140,7 +164,71 @@
 
       <div class="form-group mb-2">
         <label class="form-label" for="question-title-input">Question title</label>
-        <input type="text" id="question-title-input" class="form-input" placeholder="e.g. Reverse an Array" autocomplete="off">
+        <input type="text" id="question-title-input" class="form-input" placeholder="e.g. 1. Two Sum" autocomplete="off">
+      </div>
+
+      <!-- LeetCode Function Signature Section -->
+      <div class="card p-2 mb-2" style="background: var(--surface-container-low); border: 1px solid var(--border);">
+        <h4 class="mb-1 text-sm"><i class="fa-solid fa-code"></i> Function &amp; Parameter Signature (LeetCode Style)</h4>
+        <div class="flex flex-wrap gap-1 items-end mb-2">
+          <div style="flex: 2; min-width: 180px;">
+            <label class="form-label text-xs" for="fn-name-input">Function Name</label>
+            <input type="text" id="fn-name-input" class="form-input font-mono" placeholder="twoSum" value="solve">
+          </div>
+          <div style="flex: 1; min-width: 140px;">
+            <label class="form-label text-xs" for="fn-ret-type-input">Return Type</label>
+            <input type="text" id="fn-ret-type-input" class="form-input font-mono" placeholder="list[int]" value="void" list="common-types-list">
+            <datalist id="common-types-list">
+              <option value="void">
+              <option value="int">
+              <option value="str">
+              <option value="bool">
+              <option value="float">
+              <option value="list[int]">
+              <option value="list[str]">
+              <option value="list[list[int]]">
+            </datalist>
+          </div>
+          <div style="padding-bottom: 0.4rem;">
+            <label class="checkbox-label text-xs">
+              <input type="checkbox" id="fn-takes-input" class="form-checkbox" checked>
+              <span>Takes input parameters</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Parameter List -->
+        <div id="parameters-section">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-semibold text-muted">Input Parameters (e.g. nums: list[int], target: int)</span>
+            <button type="button" id="btn-add-param" class="btn btn-xs btn-outline">
+              <i class="fa-solid fa-plus"></i> Add Parameter
+            </button>
+          </div>
+          <div id="parameters-container">
+            <!-- Rendered by exam_builder.js -->
+          </div>
+        </div>
+
+        <div class="mt-2">
+          <span class="text-xs text-muted">Signature Preview:</span>
+          <div id="signature-preview-box" class="signature-box mt-1"></div>
+        </div>
+      </div>
+
+      <!-- Boilerplate / Starter Code Editor -->
+      <div class="card p-2 mb-2" style="background: var(--surface-container-low); border: 1px solid var(--border);">
+        <div class="flex items-center justify-between mb-1">
+          <h4 class="mb-0 text-sm"><i class="fa-solid fa-file-code"></i> Starter Boilerplate Code</h4>
+          <button type="button" id="btn-regenerate-template" class="btn btn-xs btn-outline" title="Re-generate template from function signature">
+            <i class="fa-solid fa-rotate"></i> Reset to generated
+          </button>
+        </div>
+        <p class="form-hint text-xs mb-1">Custom starter code provided to students when they open this question.</p>
+        <div class="lang-tabs" id="starter-lang-tabs">
+          <!-- Rendered by exam_builder.js based on allowed_languages -->
+        </div>
+        <textarea id="starter-code-input" class="form-textarea font-mono" rows="8" placeholder="Starter code boilerplate for selected language..."></textarea>
       </div>
 
       <div class="form-group mb-2">
@@ -157,8 +245,8 @@
         </div>
 
         <div id="markdown-write-pane">
-          <textarea id="question-markdown-input" class="form-textarea font-mono" rows="14" placeholder="Write problem statement in Markdown... e.g.&#10;&#10;Given an array of integers, reverse it in-place and output the result.&#10;&#10;### Input format&#10;First line contains integer N..."></textarea>
-          <p class="form-hint">Supports headings, bold, code blocks (` ```python `), and lists.</p>
+          <textarea id="question-markdown-input" class="form-textarea font-mono" rows="10" placeholder="Write problem statement in Markdown... e.g.&#10;&#10;Given an array of integers `nums` and an integer `target`, return indices of the two numbers such that they add up to target.&#10;&#10;### Example 1:&#10;**Input:** nums = [2,7,11,15], target = 9&#10;**Output:** [0,1]"></textarea>
+          <p class="form-hint">Supports headings, bold, code blocks, examples, and constraints.</p>
         </div>
 
         <div id="markdown-preview-pane" class="markdown-preview-pane" style="display: none;">
@@ -171,7 +259,7 @@
         <div class="flex items-center justify-between mb-2">
           <div>
             <h3 class="mb-0">Test cases</h3>
-            <p class="form-hint">Define inputs (stdin) and expected outputs (stdout) for evaluation.</p>
+            <p class="form-hint">Define input variable values and expected return/output for evaluation.</p>
           </div>
           <button type="button" id="btn-add-testcase" class="btn btn-sm btn-outline">
             <i class="fa-solid fa-plus"></i> Add test case
@@ -199,6 +287,7 @@ window.EXAM_DATA = {
   examId: {{ exam.pk }},
   saveUrl: "{% url 'exams:api-question' exam.pk %}",
   csrfToken: "{{ csrf_token }}",
+  allowedLanguages: {{ allowed_languages_json|safe }},
   questions: {{ questions_json|safe }}
 };
 </script>

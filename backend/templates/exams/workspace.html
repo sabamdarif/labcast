@@ -138,7 +138,7 @@
     <div class="gutter-handle"></div>
   </div>
 
-  <!-- Right Pane: Monaco Editor and Test Results Console -->
+  <!-- Right Pane: Monaco Editor and LeetCode Test Drawer -->
   <section id="workspace-editor-pane" class="workspace-pane">
     <div class="workspace-pane-header editor-toolbar">
       <div class="toolbar-left">
@@ -148,11 +148,8 @@
             <option value="{{ lang }}">{{ lang|upper }}</option>
           {% endfor %}
         </select>
-        <button type="button" id="btn-run-code" class="btn btn-outline btn-sm" title="Quick run code">
-          <i class="fa-solid fa-play"></i> Run Code
-        </button>
-        <button type="button" id="btn-test-cases" class="btn btn-primary btn-sm" title="Run all test cases for this question">
-          <i class="fa-solid fa-check-double"></i> Run Test Cases
+        <button type="button" id="btn-run" class="btn btn-primary btn-sm" title="Run test cases">
+          <i class="fa-solid fa-play"></i> Run
         </button>
         <span id="run-status" class="run-status-text"></span>
       </div>
@@ -170,32 +167,33 @@
       <div class="console-gutter-handle"></div>
     </div>
 
-    <!-- Bottom Test Case / Console Drawer -->
+    <!-- Bottom LeetCode Test Drawer -->
     <div id="console-drawer" class="console-drawer">
       <div class="console-header" id="console-header">
         <div class="flex gap-1 items-center">
-          <button type="button" class="btn btn-xs btn-ghost active" id="tab-btn-test-results" onclick="switchConsoleTab('results')">
-            <i class="fa-solid fa-list-check"></i> Test Results
+          <button type="button" class="btn btn-xs btn-ghost active" id="tab-btn-testcase" onclick="switchDrawerTab('testcase')">
+            <i class="fa-solid fa-square-check"></i> Testcase
           </button>
-          <button type="button" class="btn btn-xs btn-ghost" id="tab-btn-raw-console" onclick="switchConsoleTab('raw')">
-            <i class="fa-solid fa-terminal"></i> Console Output
+          <button type="button" class="btn btn-xs btn-ghost" id="tab-btn-test-results" onclick="switchDrawerTab('results')">
+            <i class="fa-solid fa-terminal"></i> Test Result
           </button>
         </div>
-        <div class="console-actions">
-          <button type="button" id="btn-clear-console" class="btn btn-outline btn-xs">Clear</button>
-        </div>
+      </div>
+
+      <!-- Testcase Definition Tab -->
+      <div id="drawer-tab-testcase" class="p-1" style="height: calc(100% - 35px); overflow-y: auto;">
+        <div class="flex gap-1 mb-2" id="testcase-tabs-container"></div>
+        <div id="testcase-params-display" class="font-mono text-xs"></div>
       </div>
 
       <!-- Test Results Tab -->
-      <div id="drawer-tab-results" class="p-1" style="height: calc(100% - 35px); overflow-y: auto;">
-        <div id="test-cases-summary" class="text-xs text-muted mb-1">
-          Click <strong>Run Test Cases</strong> to evaluate your code.
+      <div id="drawer-tab-results" class="p-1" style="display: none; height: calc(100% - 35px); overflow-y: auto;">
+        <div id="result-status-banner" class="mb-2">
+          <div class="text-xs text-muted">Click <strong>Run</strong> to evaluate against test cases.</div>
         </div>
-        <div id="test-results-list"></div>
+        <div class="flex gap-1 mb-2" id="result-case-tabs-container" style="display: none;"></div>
+        <div id="result-case-detail" class="font-mono text-xs"></div>
       </div>
-
-      <!-- Raw Console Output Tab -->
-      <pre id="console-output" class="console-output" style="display: none; height: calc(100% - 35px);" tabindex="0">Click 'Run Code' or 'Run Test Cases' to view output.</pre>
     </div>
   </section>
 </div>

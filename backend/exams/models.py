@@ -126,6 +126,32 @@ class ExamQuestion(models.Model):
     order = models.PositiveIntegerField(default=1)
     title = models.CharField(max_length=255)
     description_markdown = models.TextField(help_text="Problem statement in Markdown format.")
+    function_name = models.CharField(
+        max_length=100,
+        default="solve",
+        blank=True,
+        help_text="Name of the entry method or function.",
+    )
+    return_type = models.CharField(
+        max_length=50,
+        default="void",
+        blank=True,
+        help_text="Return type such as int, str, bool, list[int], or void.",
+    )
+    takes_input = models.BooleanField(
+        default=True,
+        help_text="Whether this question accepts input parameters.",
+    )
+    parameters = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="List of parameters with name and type.",
+    )
+    starter_code = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Map of language to default starter boilerplate.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -140,6 +166,11 @@ class QuestionTestCase(models.Model):
 
     question = models.ForeignKey(ExamQuestion, on_delete=models.CASCADE, related_name="test_cases")
     order = models.PositiveIntegerField(default=1)
+    input_params = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Map of parameter name to value string.",
+    )
     input_data = models.TextField(blank=True, help_text="Standard input passed to student code.")
     expected_output = models.TextField(help_text="Expected standard output.")
     is_hidden = models.BooleanField(

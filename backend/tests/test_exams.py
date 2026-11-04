@@ -106,6 +106,109 @@ def test_author_question_and_test_cases(client, teacher, batch):
 
 
 @pytest.mark.django_db
+def test_author_leetcode_style_question_with_parameters(client, teacher, batch):
+    client.force_login(teacher)
+    exam = Exam.objects.create(
+        teacher=teacher,
+        batch=batch,
+        title="LeetCode TwoSum Exam",
+        allowed_languages=["python", "cpp", "java", "c"],
+    )
+
+    api_url = reverse("exams:api-question", kwargs={"pk": exam.pk})
+    payload = {
+        "title": "1. Two Sum",
+        "description_markdown": "Given array nums and target integer...",
+        "function_name": "twoSum",
+        "return_type": "list[int]",
+        "takes_input": True,
+        "parameters": [
+            {"name": "nums", "type": "list[int]"},
+            {"name": "target", "type": "int"},
+        ],
+        "starter_code": {
+            "python": (
+                "class Solution:\n"
+                "    def twoSum(self, nums: list[int], target: int) -> list[int]:\n"
+                "        pass\n"
+            ),
+            "cpp": (
+                "class Solution {\n"
+                "public:\n"
+                "    vector<int> twoSum(vector<int>& nums, int target) {\n"
+                "        \n"
+                "    }\n"
+                "};\n"
+            ),
+        },
+        "test_cases": [
+            {
+                "input_params": {"nums": "[2,7,11,15]", "target": "9"},
+                "expected_output": "[0,1]",
+                "is_hidden": False,
+            },
+            {
+                "input_params": {"nums": "[3,2,4]", "target": "6"},
+                "expected_output": "[1,2]",
+                "is_hidden": True,
+            },
+        ],
+    }
+
+    resp = client.post(api_url, data=json.dumps(payload), content_type="application/json")
+    assert resp.status_code == 200
+    res_data = resp.json()
+    assert res_data["status"] == "ok"
+    q_data = res_data["question"]
+    assert q_data["function_name"] == "twoSum"
+    assert q_data["return_type"] == "list[int]"
+    assert q_data["takes_input"] is True
+    assert len(q_data["parameters"]) == 2
+    assert q_data["parameters"][0]["name"] == "nums"
+    assert q_data["test_cases"][0]["input_params"] == {"nums": "[2,7,11,15]", "target": "9"}
+    assert q_data["test_cases"][0]["expected_output"] == "[0,1]"
+
+
+@pytest.mark.django_db
+def test_author_question_without_inputs(client, teacher, batch):
+    client.force_login(teacher)
+    exam = Exam.objects.create(
+        teacher=teacher,
+        batch=batch,
+        title="Basic Print Exam",
+        allowed_languages=["python"],
+    )
+
+    api_url = reverse("exams:api-question", kwargs={"pk": exam.pk})
+    payload = {
+        "title": "Print Hello World",
+        "description_markdown": "Output the string Hello World",
+        "function_name": "printHelloWorld",
+        "return_type": "void",
+        "takes_input": False,
+        "parameters": [],
+        "starter_code": {
+            "python": "class Solution:\n    def printHelloWorld(self) -> None:\n        pass\n"
+        },
+        "test_cases": [
+            {
+                "input_params": {},
+                "expected_output": "Hello World",
+                "is_hidden": False,
+            }
+        ],
+    }
+
+    resp = client.post(api_url, data=json.dumps(payload), content_type="application/json")
+    assert resp.status_code == 200
+    res_data = resp.json()
+    q_data = res_data["question"]
+    assert q_data["takes_input"] is False
+    assert q_data["parameters"] == []
+    assert q_data["test_cases"][0]["expected_output"] == "Hello World"
+
+
+@pytest.mark.django_db
 def test_publish_validation_and_start(client, teacher, batch):
     client.force_login(teacher)
     exam = Exam.objects.create(teacher=teacher, batch=batch, title="Algorithm Test")

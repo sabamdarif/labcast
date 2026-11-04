@@ -87,16 +87,24 @@ class ExamBuilderView(TeacherRequiredMixin, DetailView):
         exam = self.object
         questions = exam.questions.prefetch_related("test_cases").all()
         ctx["questions"] = questions
+        ctx["allowed_languages"] = exam.allowed_languages
+        ctx["allowed_languages_json"] = json.dumps(exam.allowed_languages)
         ctx["questions_json"] = json.dumps([
             {
                 "id": q.pk,
                 "order": q.order,
                 "title": q.title,
                 "description_markdown": q.description_markdown,
+                "function_name": q.function_name,
+                "return_type": q.return_type,
+                "takes_input": q.takes_input,
+                "parameters": q.parameters,
+                "starter_code": q.starter_code,
                 "test_cases": [
                     {
                         "id": tc.pk,
                         "order": tc.order,
+                        "input_params": tc.input_params,
                         "input_data": tc.input_data,
                         "expected_output": tc.expected_output,
                         "is_hidden": tc.is_hidden,
@@ -125,6 +133,11 @@ class ExamQuestionSaveAPI(TeacherRequiredMixin, View):
         q_id = data.get("id")
         title = (data.get("title") or "").strip()
         markdown = (data.get("description_markdown") or "").strip()
+        function_name = (data.get("function_name") or "solve").strip()
+        return_type = (data.get("return_type") or "void").strip()
+        takes_input = bool(data.get("takes_input", True))
+        parameters = data.get("parameters", []) if takes_input else []
+        starter_code = data.get("starter_code", {}) or {}
         test_cases_data = data.get("test_cases", [])
 
         if not title:
@@ -135,6 +148,11 @@ class ExamQuestionSaveAPI(TeacherRequiredMixin, View):
                 question = get_object_or_404(ExamQuestion, pk=q_id, exam=exam)
                 question.title = title
                 question.description_markdown = markdown
+                question.function_name = function_name
+                question.return_type = return_type
+                question.takes_input = takes_input
+                question.parameters = parameters
+                question.starter_code = starter_code
                 question.save()
             else:
                 next_order = exam.questions.count() + 1
@@ -143,6 +161,11 @@ class ExamQuestionSaveAPI(TeacherRequiredMixin, View):
                     order=next_order,
                     title=title,
                     description_markdown=markdown,
+                    function_name=function_name,
+                    return_type=return_type,
+                    takes_input=takes_input,
+                    parameters=parameters,
+                    starter_code=starter_code,
                 )
 
             # Recreate or sync test cases
@@ -154,6 +177,7 @@ class ExamQuestionSaveAPI(TeacherRequiredMixin, View):
                 QuestionTestCase.objects.create(
                     question=question,
                     order=idx,
+                    input_params=tc_data.get("input_params", {}) if takes_input else {},
                     input_data=tc_data.get("input_data", ""),
                     expected_output=expected,
                     is_hidden=bool(tc_data.get("is_hidden", False)),
@@ -166,10 +190,16 @@ class ExamQuestionSaveAPI(TeacherRequiredMixin, View):
                 "order": question.order,
                 "title": question.title,
                 "description_markdown": question.description_markdown,
+                "function_name": question.function_name,
+                "return_type": question.return_type,
+                "takes_input": question.takes_input,
+                "parameters": question.parameters,
+                "starter_code": question.starter_code,
                 "test_cases": [
                     {
                         "id": tc.pk,
                         "order": tc.order,
+                        "input_params": tc.input_params,
                         "input_data": tc.input_data,
                         "expected_output": tc.expected_output,
                         "is_hidden": tc.is_hidden,
@@ -428,6 +458,11 @@ class ExamWorkspaceView(View):
                 "order": q.order,
                 "title": q.title,
                 "description_markdown": q.description_markdown,
+                "function_name": q.function_name,
+                "return_type": q.return_type,
+                "takes_input": q.takes_input,
+                "parameters": q.parameters,
+                "starter_code": q.starter_code,
                 "passed": sub.passed if sub else False,
                 "submitted_code": sub.code if sub else "",
                 "submitted_language": sub.language if sub else "",
@@ -435,6 +470,7 @@ class ExamWorkspaceView(View):
                     {
                         "id": tc.pk,
                         "order": tc.order,
+                        "input_params": tc.input_params,
                         "input_data": tc.input_data,
                         "expected_output": tc.expected_output,
                         "is_hidden": tc.is_hidden,

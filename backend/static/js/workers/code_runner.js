@@ -13,6 +13,11 @@ function loadRuntime(lang, customUrl) {
   try {
     if (lang === 'python' && !brythonLoaded) {
       importScripts(customUrl || '/static/vendor/compilers/python.min.js');
+      try {
+        importScripts('/static/vendor/runners/brython_stdlib.min.js');
+      } catch (_) {
+        // Continue if stdlib already registered
+      }
       if (typeof self.brython === 'function') {
         self.brython({ debug: 1, indexedDB: false });
       }
@@ -35,7 +40,7 @@ function loadRuntime(lang, customUrl) {
 // ---------------------------------------------------------------------------
 // Python Runner (via Brython WebAssembly / JS engine)
 // ---------------------------------------------------------------------------
-function runPython(code, emitStdout, emitStderr, runtimeUrl, stdinText) {
+function runPython(code, emitStdout, emitStderr, runtimeUrl, stdinText, harnessMeta) {
   loadRuntime('python', runtimeUrl);
 
   if (self.__BRYTHON__) {
@@ -80,8 +85,41 @@ function runPython(code, emitStdout, emitStderr, runtimeUrl, stdinText) {
   try {
     let scriptToRun = code;
     if (stdinText) {
-      scriptToRun = `import sys, io\nsys.stdin = io.StringIO(${JSON.stringify(stdinText)})\n` + code;
+      scriptToRun = `import sys, io\nsys.stdin = io.StringIO(${JSON.stringify(stdinText)})\n` + scriptToRun;
     }
+
+    if (harnessMeta && harnessMeta.functionName) {
+      const fnName = harnessMeta.functionName;
+      const argsList = harnessMeta.argsList || [];
+      const harnessScript = `
+\n# LabCast LeetCode Evaluator Harness
+try:
+    import sys, json
+    __sol = Solution() if 'Solution' in globals() else None
+    __fn = None
+    if __sol and hasattr(__sol, ${JSON.stringify(fnName)}):
+        __fn = getattr(__sol, ${JSON.stringify(fnName)})
+    elif ${JSON.stringify(fnName)} in globals():
+        __fn = globals()[${JSON.stringify(fnName)}]
+    elif 'solve' in globals():
+        __fn = globals()['solve']
+    elif 'main' in globals():
+        __fn = globals()['main']
+
+    if __fn is not None:
+        __args = ${JSON.stringify(argsList)}
+        __ret = __fn(*__args)
+        if __ret is not None:
+            sys.stdout.write("__LABCAST_RETURN__:" + json.dumps(__ret) + "\\n")
+    else:
+        sys.stderr.write("Method '${fnName}' not found in Solution class.\\n")
+except Exception as __ex:
+    import traceback
+    traceback.print_exc(file=sys.stderr)
+`;
+      scriptToRun += harnessScript;
+    }
+
     const scriptId = 'py_' + Math.random().toString(36).substring(2);
     self.__BRYTHON__.runPythonSource(scriptToRun, scriptId);
   } catch (err) {
@@ -93,7 +131,7 @@ function runPython(code, emitStdout, emitStderr, runtimeUrl, stdinText) {
 // ---------------------------------------------------------------------------
 // C Runner (PicoC WebAssembly compiler with fallback interpreter)
 // ---------------------------------------------------------------------------
-function runC(code, emitStdout, emitStderr, runtimeUrl) {
+function runC(code, emitStdout, emitStderr, runtimeUrl, stdinText, harnessMeta) {
   loadRuntime('c', runtimeUrl);
 
   if (self.picocjs && typeof self.picocjs.runC === 'function') {
@@ -109,10 +147,10 @@ function runC(code, emitStdout, emitStderr, runtimeUrl) {
   }
 
   // Fallback lightweight C runner
-  fallbackRunC(code, emitStdout, emitStderr);
+  fallbackRunC(code, emitStdout, emitStderr, harnessMeta);
 }
 
-function fallbackRunC(code, emitStdout, emitStderr) {
+function fallbackRunC(code, emitStdout, emitStderr, harnessMeta) {
   let cleaned = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   cleaned = cleaned.replace(/^\s*#include\s*<[^>]+>\s*$/gm, '');
   cleaned = cleaned.replace(/^\s*#define\s+([A-Za-z0-9_]+)\s+([^\n]+)$/gm, 'const $1 = $2;');
@@ -166,15 +204,37 @@ function fallbackRunC(code, emitStdout, emitStderr) {
     const tan = Math.tan;
   `;
 
-  try {
-    const wrapped = `
-      ${mathContext}
-      ${cleaned}
+  let callerCode = '';
+  if (harnessMeta && harnessMeta.functionName) {
+    const fnName = harnessMeta.functionName;
+    const argsJson = JSON.stringify(harnessMeta.argsList || []);
+    callerCode = `
+      if (typeof ${fnName} === 'function') {
+        const __res = ${fnName}(...${argsJson});
+        if (__res !== undefined) {
+          __puts("__LABCAST_RETURN__:" + JSON.stringify(__res));
+        }
+      } else if (typeof __main__ === 'function') {
+        __main__();
+      } else {
+        throw new Error("Function '${fnName}' not found in C program.");
+      }
+    `;
+  } else {
+    callerCode = `
       if (typeof __main__ === 'function') {
         __main__();
       } else {
         throw new Error("No main() function found in C program.");
       }
+    `;
+  }
+
+  try {
+    const wrapped = `
+      ${mathContext}
+      ${cleaned}
+      ${callerCode}
     `;
     const fn = new Function('__printf', '__puts', wrapped);
     fn(__printf, __puts);
@@ -186,7 +246,7 @@ function fallbackRunC(code, emitStdout, emitStderr) {
 // ---------------------------------------------------------------------------
 // C++ Runner (Dedicated runtime with stream emulation)
 // ---------------------------------------------------------------------------
-function runCpp(code, emitStdout, emitStderr, runtimeUrl) {
+function runCpp(code, emitStdout, emitStderr, runtimeUrl, stdinText, harnessMeta) {
   loadRuntime('cpp', runtimeUrl);
 
   if (self.LabCastCpp && typeof self.LabCastCpp.run === 'function') {
@@ -194,10 +254,10 @@ function runCpp(code, emitStdout, emitStderr, runtimeUrl) {
     return;
   }
 
-  fallbackRunCpp(code, emitStdout, emitStderr);
+  fallbackRunCpp(code, emitStdout, emitStderr, harnessMeta);
 }
 
-function fallbackRunCpp(code, emitStdout, emitStderr) {
+function fallbackRunCpp(code, emitStdout, emitStderr, harnessMeta) {
   let cleaned = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   cleaned = cleaned.replace(/^\s*#include\s*<[^>]+>\s*$/gm, '');
   cleaned = cleaned.replace(/^\s*using\s+namespace\s+std\s*;\s*$/gm, '');
@@ -231,12 +291,22 @@ function fallbackRunCpp(code, emitStdout, emitStderr) {
     return '__cout_print(' + mapped.join(', ') + ');';
   });
 
+  // Handle class Solution { public: ... }
+  cleaned = cleaned.replace(/\bclass\s+Solution\s*\{([\s\S]*?)\};?/g, (m, body) => {
+    let cleanBody = body.replace(/\b(?:public|private|protected)\s*:/g, '');
+    cleanBody = cleanBody.replace(/\b(?:int|float|double|char|long|short|void|bool|auto|string|std::string|vector<[^>]+>)\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m2, fnName, args) => {
+      const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop().replace(/^[&*]+/, '')).filter(Boolean).join(', ');
+      return fnName + '(' + cleanArgs + ') {';
+    });
+    return 'class Solution {\n' + cleanBody + '\n}';
+  });
+
   cleaned = cleaned.replace(/\b(?:int|void)\s+main\s*\([^)]*\)\s*\{/, 'function __main__() {');
-  cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|void|bool|auto|string|std::string)\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m, fnName, args) => {
-    const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop()).filter(Boolean).join(', ');
+  cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|void|bool|auto|string|std::string|vector<[^>]+>)\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m, fnName, args) => {
+    const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop().replace(/^[&*]+/, '')).filter(Boolean).join(', ');
     return 'function ' + fnName + '(' + cleanArgs + ') {';
   });
-  cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|unsigned|auto|bool|size_t|string|std::string)\b\s+([^;]+);/g, (m, vars) => {
+  cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|unsigned|auto|bool|size_t|string|std::string|vector<[^>]+>)\b\s+([^;]+);/g, (m, vars) => {
     return 'let ' + vars + ';';
   });
 
@@ -286,15 +356,47 @@ function fallbackRunCpp(code, emitStdout, emitStderr) {
     const tan = Math.tan;
   `;
 
-  try {
-    const wrapped = `
-      ${mathContext}
-      ${cleaned}
+  let callerCode = '';
+  if (harnessMeta && harnessMeta.functionName) {
+    const fnName = harnessMeta.functionName;
+    const argsJson = JSON.stringify(harnessMeta.argsList || []);
+    callerCode = `
+      if (typeof Solution === 'function') {
+        const __sol = new Solution();
+        if (typeof __sol.${fnName} === 'function') {
+          const __res = __sol.${fnName}(...${argsJson});
+          if (__res !== undefined) {
+            __cout_print("__LABCAST_RETURN__:" + JSON.stringify(__res) + "\\n");
+          }
+        } else {
+          throw new Error("Method '${fnName}' not found in Solution class.");
+        }
+      } else if (typeof ${fnName} === 'function') {
+        const __res = ${fnName}(...${argsJson});
+        if (__res !== undefined) {
+          __cout_print("__LABCAST_RETURN__:" + JSON.stringify(__res) + "\\n");
+        }
+      } else if (typeof __main__ === 'function') {
+        __main__();
+      } else {
+        throw new Error("No Solution class or '${fnName}' function found in C++ program.");
+      }
+    `;
+  } else {
+    callerCode = `
       if (typeof __main__ === 'function') {
         __main__();
       } else {
         throw new Error("No main() function found in C++ program.");
       }
+    `;
+  }
+
+  try {
+    const wrapped = `
+      ${mathContext}
+      ${cleaned}
+      ${callerCode}
     `;
     const fn = new Function('__printf', '__puts', '__cout_print', '__endl', wrapped);
     fn(__printf, __puts, __cout_print, __endl);
@@ -306,7 +408,7 @@ function fallbackRunCpp(code, emitStdout, emitStderr) {
 // ---------------------------------------------------------------------------
 // Java Runner (Dedicated runtime with class isolation)
 // ---------------------------------------------------------------------------
-function runJava(code, emitStdout, emitStderr, runtimeUrl) {
+function runJava(code, emitStdout, emitStderr, runtimeUrl, stdinText, harnessMeta) {
   loadRuntime('java', runtimeUrl);
 
   if (self.LabCastJava && typeof self.LabCastJava.run === 'function') {
@@ -314,12 +416,20 @@ function runJava(code, emitStdout, emitStderr, runtimeUrl) {
     return;
   }
 
-  fallbackRunJava(code, emitStdout, emitStderr);
+  fallbackRunJava(code, emitStdout, emitStderr, harnessMeta);
 }
 
-function fallbackRunJava(code, emitStdout, emitStderr) {
+function fallbackRunJava(code, emitStdout, emitStderr, harnessMeta) {
   let cleaned = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   cleaned = cleaned.replace(/^\s*(?:package|import)\s+[^;]+;\s*$/gm, '');
+
+  cleaned = cleaned.replace(/\bclass\s+Solution\s*\{([\s\S]*?)\};?/g, (m, body) => {
+    let cleanBody = body.replace(/\b(?:public|private|protected)\s+(?:static\s+)?(?:int|float|double|char|long|String|boolean|void|int\[\]|String\[\])\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m2, fnName, args) => {
+      const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop().replace(/\[\]/, '')).filter(Boolean).join(', ');
+      return fnName + '(' + cleanArgs + ') {';
+    });
+    return 'class Solution {\n' + cleanBody + '\n}';
+  });
 
   cleaned = cleaned.replace(/\b(?:public\s+)?class\s+\w+\s*\{/, '');
   const lastBrace = cleaned.lastIndexOf('}');
@@ -328,8 +438,8 @@ function fallbackRunJava(code, emitStdout, emitStderr) {
   }
 
   cleaned = cleaned.replace(/\b(?:public\s+|private\s+|protected\s+)?(?:static\s+)?void\s+main\s*\([^)]*\)\s*\{/, '__main__ = function() {');
-  cleaned = cleaned.replace(/\b(?:public\s+|private\s+|protected\s+)?(?:static\s+)?(?:void|int|float|double|char|long|String|boolean)\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m, fnName, args) => {
-    const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop()).filter(Boolean).join(', ');
+  cleaned = cleaned.replace(/\b(?:public\s+|private\s+|protected\s+)?(?:static\s+)?(?:void|int|float|double|char|long|String|boolean|int\[\]|String\[\])\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m, fnName, args) => {
+    const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop().replace(/\[\]/, '')).filter(Boolean).join(', ');
     return 'function ' + fnName + '(' + cleanArgs + ') {';
   });
 
@@ -348,15 +458,47 @@ function fallbackRunJava(code, emitStdout, emitStderr) {
     emitStdout((arg !== undefined ? String(arg) : '') + '\n');
   };
 
-  try {
-    const wrapped = `
-      let __main__ = null;
-      ${cleaned}
+  let callerCode = '';
+  if (harnessMeta && harnessMeta.functionName) {
+    const fnName = harnessMeta.functionName;
+    const argsJson = JSON.stringify(harnessMeta.argsList || []);
+    callerCode = `
+      if (typeof Solution === 'function') {
+        const __sol = new Solution();
+        if (typeof __sol.${fnName} === 'function') {
+          const __res = __sol.${fnName}(...${argsJson});
+          if (__res !== undefined) {
+            __println("__LABCAST_RETURN__:" + JSON.stringify(__res));
+          }
+        } else {
+          throw new Error("Method '${fnName}' not found in Solution class.");
+        }
+      } else if (typeof ${fnName} === 'function') {
+        const __res = ${fnName}(...${argsJson});
+        if (__res !== undefined) {
+          __println("__LABCAST_RETURN__:" + JSON.stringify(__res));
+        }
+      } else if (typeof __main__ === 'function') {
+        __main__();
+      } else {
+        throw new Error("No Solution class or '${fnName}' method found in Java program.");
+      }
+    `;
+  } else {
+    callerCode = `
       if (typeof __main__ === 'function') {
         __main__();
       } else {
         throw new Error("No public static void main(String[] args) method found.");
       }
+    `;
+  }
+
+  try {
+    const wrapped = `
+      let __main__ = null;
+      ${cleaned}
+      ${callerCode}
     `;
     const fn = new Function('__print', '__println', wrapped);
     fn(__print, __println);
@@ -369,7 +511,7 @@ function fallbackRunJava(code, emitStdout, emitStderr) {
 // Worker Message Dispatcher
 // ---------------------------------------------------------------------------
 self.onmessage = function (e) {
-  const { id, language, code, runtimeUrl, stdin } = e.data;
+  const { id, language, code, runtimeUrl, stdin, harnessMeta } = e.data;
   const start = Date.now();
 
   function emitStdout(text) {
@@ -382,13 +524,13 @@ self.onmessage = function (e) {
 
   try {
     if (language === 'python') {
-      runPython(code, emitStdout, emitStderr, runtimeUrl, stdin);
+      runPython(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
     } else if (language === 'c') {
-      runC(code, emitStdout, emitStderr, runtimeUrl);
+      runC(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
     } else if (language === 'cpp') {
-      runCpp(code, emitStdout, emitStderr, runtimeUrl);
+      runCpp(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
     } else if (language === 'java') {
-      runJava(code, emitStdout, emitStderr, runtimeUrl);
+      runJava(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
     } else {
       emitStderr(`Unsupported language: ${language}\n`);
     }
