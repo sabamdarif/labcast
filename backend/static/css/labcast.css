@@ -1037,7 +1037,6 @@ code, .mono {
 /* ── Tables ── */
 .table-wrap {
   overflow-x: auto;
-  border-radius: var(--radius-lg);
 }
 
 table {

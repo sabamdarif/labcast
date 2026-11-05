@@ -141,6 +141,17 @@ async function connectViewer() {
     el.style.display = "block";
     el.muted = true;
     el.setAttribute("playsinline", "");
+    el.addEventListener("pause", () => {
+      el.play().catch(() => {});
+    });
+    if ("mediaSession" in navigator) {
+      try {
+        navigator.mediaSession.setActionHandler("pause", null);
+        navigator.mediaSession.setActionHandler("play", () => {
+          el.play().catch(() => {});
+        });
+      } catch (_) {}
+    }
     if (container) {
       container.innerHTML = "";
       container.appendChild(el);

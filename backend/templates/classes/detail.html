@@ -245,11 +245,6 @@
       <div class="card-body pb-0 flex items-center justify-between">
         <h2>In class now</h2>
         <div class="flex items-center gap-1">
-          {% if lab_class.status == "ACTIVE" %}
-            <span class="text-xs text-muted" id="roster-poll-indicator">
-              <i class="fa-solid fa-rotate fa-spin"></i> Live auto-refreshing
-            </span>
-          {% endif %}
           <button type="button" class="btn btn-xs btn-outline" onclick="fetchRoster()">
             <i class="fa-solid fa-arrows-rotate"></i> Refresh
           </button>
