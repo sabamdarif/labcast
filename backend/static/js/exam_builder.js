@@ -38,11 +38,12 @@
   const btnRegenerateTemplate = document.getElementById("btn-regenerate-template");
 
   // Problem description elements
+  const markdownContainer = document.getElementById("markdown-container");
   const markdownInput = document.getElementById("question-markdown-input");
-  const writePane = document.getElementById("markdown-write-pane");
   const previewPane = document.getElementById("markdown-preview-pane");
   const tabBtnWrite = document.getElementById("tab-btn-write");
   const tabBtnPreview = document.getElementById("tab-btn-preview");
+  const tabBtnSplit = document.getElementById("tab-btn-split");
 
   // Test cases elements
   const testcasesContainer = document.getElementById("testcases-container");
@@ -154,28 +155,56 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Markdown Tabs
+  // Markdown Rendering (marked.js)
   // ---------------------------------------------------------------------------
-  window.switchMarkdownTab = function (mode) {
-    if (mode === "preview") {
-      tabBtnWrite.classList.remove("active");
-      tabBtnPreview.classList.add("active");
-      writePane.style.display = "none";
-      previewPane.style.display = "block";
-      const raw = markdownInput.value.trim();
-      if (raw) {
-        previewPane.innerHTML = typeof marked.parse === "function" ? marked.parse(raw) : raw;
-      } else {
-        previewPane.innerHTML = "<p class='text-muted'>Nothing to preview.</p>";
+  function renderMarkdown(rawText) {
+    const raw = (rawText || "").trim();
+    if (!raw) {
+      return "<p class='text-muted'>Nothing to preview.</p>";
+    }
+    if (typeof window.marked !== "undefined") {
+      const parseFn = typeof window.marked.parse === "function"
+        ? window.marked.parse
+        : (typeof window.marked === "function" ? window.marked : null);
+      if (parseFn) {
+        try {
+          if (typeof window.marked.setOptions === "function") {
+            window.marked.setOptions({ gfm: true, breaks: true });
+          }
+          return parseFn(raw);
+        } catch (err) {
+          console.error("marked parsing error:", err);
+        }
       }
-    } else {
-      tabBtnPreview.classList.remove("active");
-      tabBtnWrite.classList.add("active");
-      previewPane.style.display = "none";
-      writePane.style.display = "block";
+    }
+    return escapeHtml(raw);
+  }
+
+  function updateMarkdownPreview() {
+    if (!previewPane) return;
+    previewPane.innerHTML = renderMarkdown(markdownInput ? markdownInput.value : "");
+  }
+
+  window.switchMarkdownTab = function (mode) {
+    if (tabBtnWrite) tabBtnWrite.classList.toggle("active", mode === "write");
+    if (tabBtnPreview) tabBtnPreview.classList.toggle("active", mode === "preview");
+    if (tabBtnSplit) tabBtnSplit.classList.toggle("active", mode === "split");
+
+    if (markdownContainer) {
+      markdownContainer.classList.remove("mode-write", "mode-preview", "mode-split");
+      markdownContainer.classList.add(`mode-${mode}`);
+    }
+
+    updateMarkdownPreview();
+
+    if ((mode === "write" || mode === "split") && markdownInput) {
       markdownInput.focus();
     }
   };
+
+  if (tabBtnWrite) tabBtnWrite.addEventListener("click", () => window.switchMarkdownTab("write"));
+  if (tabBtnPreview) tabBtnPreview.addEventListener("click", () => window.switchMarkdownTab("preview"));
+  if (tabBtnSplit) tabBtnSplit.addEventListener("click", () => window.switchMarkdownTab("split"));
 
   // ---------------------------------------------------------------------------
   // Starter Code Tabs
@@ -495,7 +524,7 @@
     paramsContainer.innerHTML = "";
     starterCodeInput.value = "";
     markdownInput.value = "";
-    previewPane.innerHTML = "";
+    updateMarkdownPreview();
     testcasesContainer.innerHTML = "<p class='text-sm text-muted'>Add a question first.</p>";
     deleteQuestionBtn.disabled = true;
     addTestcaseBtn.disabled = true;
@@ -519,6 +548,7 @@
     editorHeadingEl.textContent = `Question ${activeIndex + 1}`;
     titleInput.value = q.title || "";
     markdownInput.value = q.description_markdown || "";
+    updateMarkdownPreview();
 
     fnNameInput.value = q.function_name || "solve";
     fnRetTypeInput.value = q.return_type || "void";
@@ -688,7 +718,10 @@
   // Input Auto-Save Event Listeners
   // ---------------------------------------------------------------------------
   titleInput.addEventListener("input", scheduleAutoSave);
-  markdownInput.addEventListener("input", scheduleAutoSave);
+  markdownInput.addEventListener("input", () => {
+    updateMarkdownPreview();
+    scheduleAutoSave();
+  });
 
   // ---------------------------------------------------------------------------
   // Question Actions (Add, Delete)

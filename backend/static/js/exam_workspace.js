@@ -424,6 +424,32 @@
     resultCaseDetail.innerHTML = "";
   }
 
+  // ---------------------------------------------------------------------------
+  // Markdown Rendering (marked.js)
+  // ---------------------------------------------------------------------------
+  function renderMarkdown(rawText) {
+    const raw = (rawText || "").trim();
+    if (!raw) {
+      return "<p class='text-muted'>No problem statement provided.</p>";
+    }
+    if (typeof window.marked !== "undefined") {
+      const parseFn = typeof window.marked.parse === "function"
+        ? window.marked.parse
+        : (typeof window.marked === "function" ? window.marked : null);
+      if (parseFn) {
+        try {
+          if (typeof window.marked.setOptions === "function") {
+            window.marked.setOptions({ gfm: true, breaks: true });
+          }
+          return parseFn(raw);
+        } catch (err) {
+          console.error("marked parsing error:", err);
+        }
+      }
+    }
+    return escapeHtml(raw);
+  }
+
   function loadActiveQuestionDetails() {
     const q = questions[activeQIndex];
     if (!q) return;
@@ -436,8 +462,8 @@
     }
 
     // Markdown problem statement
-    const rawMarkdown = q.description_markdown || "No problem statement provided.";
-    markdownViewEl.innerHTML = typeof marked.parse === "function" ? marked.parse(rawMarkdown) : rawMarkdown;
+    const rawMarkdown = q.description_markdown || "";
+    markdownViewEl.innerHTML = renderMarkdown(rawMarkdown);
 
     // Sample test cases on left pane
     sampleCasesEl.innerHTML = "";
