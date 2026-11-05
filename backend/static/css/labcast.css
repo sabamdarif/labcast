@@ -936,12 +936,10 @@ code, .mono {
 
 .preview-video-container {
   width: 100%;
-  max-width: 860px;
   background: #090d16;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   overflow: hidden;
-  margin-top: 0.75rem;
 }
 
 .preview-video-container video {
