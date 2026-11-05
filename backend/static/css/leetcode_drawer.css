@@ -1,6 +1,13 @@
 /* SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com> */
 /* LeetCode-style test drawer, case chips, input boxes, and status banners. */
 
+.question-pills-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  overflow-x: auto;
+}
+
 .q-pill {
   display: inline-flex;
   align-items: center;

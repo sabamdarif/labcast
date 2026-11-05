@@ -40,6 +40,7 @@
   const activeStatsEl = document.getElementById("active-challenge-stats");
   const withdrawActiveBtn = document.getElementById("btn-withdraw-active");
   const publishActiveBtn = document.getElementById("btn-publish-active");
+  const withdrawToolbarBtn = document.getElementById("btn-withdraw-toolbar");
 
   // Form Elements from _question_builder_form.html
   const editorHeadingEl = document.getElementById("editor-heading");
@@ -82,25 +83,41 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Toggle Workbench
+  // Toggle Workbench & Form State
   // ---------------------------------------------------------------------------
   function openWorkbench() {
     if (!workbenchCard) return;
     workbenchCard.style.display = "block";
-    if (toggleBtn) {
-      toggleBtn.innerHTML = '<i class="fa-solid fa-chevron-up"></i> Hide Question Editor';
-    }
+    updateToolbarButtons();
+  }
+
+  function closeWorkbench() {
+    if (!workbenchCard) return;
+    workbenchCard.style.display = "none";
+    updateToolbarButtons();
   }
 
   function toggleWorkbench() {
-    if (!workbenchCard) return;
-    const isHidden = workbenchCard.style.display === "none";
-    workbenchCard.style.display = isHidden ? "block" : "none";
-    if (toggleBtn) {
-      toggleBtn.innerHTML = isHidden
-        ? '<i class="fa-solid fa-chevron-up"></i> Hide Question Editor'
-        : '<i class="fa-solid fa-pen-to-square"></i> Open Question Editor';
+    if (!workbenchCard || questions.length === 0) return;
+    if (workbenchCard.style.display === "none") {
+      openWorkbench();
+    } else {
+      closeWorkbench();
     }
+  }
+
+  function clearEditorForm() {
+    if (editorHeadingEl) editorHeadingEl.textContent = "Question Editor";
+    if (titleInput) titleInput.value = "";
+    if (markdownInput) markdownInput.value = "";
+    if (previewPane) previewPane.innerHTML = "<p class='text-muted'>Live Markdown preview will appear here.</p>";
+    if (fnNameInput) fnNameInput.value = "solve";
+    if (fnRetTypeSelect) fnRetTypeSelect.value = "int";
+    if (paramsContainer) paramsContainer.innerHTML = "";
+    if (signaturePreviewBox) signaturePreviewBox.textContent = "";
+    if (starterCodeInput) starterCodeInput.value = "";
+    if (testcasesContainer) testcasesContainer.innerHTML = "";
+    if (saveStatusEl) saveStatusEl.textContent = "";
   }
 
   if (toggleBtn) {
@@ -615,18 +632,32 @@
     renderTestCases(q.test_cases || []);
     if (saveStatusEl) saveStatusEl.textContent = "";
 
-    updatePublishActionButtons();
+    updateToolbarButtons();
   }
 
-  function updatePublishActionButtons() {
-    if (!publishActiveBtn || !withdrawActiveBtn || activeIndex < 0 || !questions[activeIndex]) return;
+  function updateToolbarButtons() {
+    if (questions.length === 0 || activeIndex < 0 || !questions[activeIndex]) {
+      if (toggleBtn) toggleBtn.style.display = "none";
+      if (publishActiveBtn) publishActiveBtn.style.display = "none";
+      if (withdrawToolbarBtn) withdrawToolbarBtn.style.display = "none";
+      return;
+    }
+
+    if (toggleBtn) {
+      toggleBtn.style.display = "inline-flex";
+      const isClosed = !workbenchCard || workbenchCard.style.display === "none";
+      toggleBtn.innerHTML = isClosed
+        ? '<i class="fa-solid fa-pen-to-square"></i> Open Question Editor'
+        : '<i class="fa-solid fa-chevron-up"></i> Hide Question Editor';
+    }
+
     const q = questions[activeIndex];
     if (q.is_published) {
-      publishActiveBtn.style.display = "none";
-      withdrawActiveBtn.style.display = "inline-flex";
+      if (publishActiveBtn) publishActiveBtn.style.display = "none";
+      if (withdrawToolbarBtn) withdrawToolbarBtn.style.display = "inline-flex";
     } else {
-      publishActiveBtn.style.display = "inline-flex";
-      withdrawActiveBtn.style.display = "none";
+      if (publishActiveBtn) publishActiveBtn.style.display = "inline-flex";
+      if (withdrawToolbarBtn) withdrawToolbarBtn.style.display = "none";
     }
   }
 
@@ -654,6 +685,7 @@
   }
 
   function selectQuestion(idx, shouldOpenWorkbench = false) {
+    if (idx < 0 || idx >= questions.length) return;
     if (idx === activeIndex && questions[activeIndex]) {
       if (shouldOpenWorkbench) openWorkbench();
       return;
@@ -664,6 +696,7 @@
     activeIndex = idx;
     renderQuestionPills();
     loadQuestionIntoEditor(questions[activeIndex]);
+    updateToolbarButtons();
     if (shouldOpenWorkbench) openWorkbench();
   }
 
@@ -679,10 +712,13 @@
 
   if (addQPillBtn) {
     addQPillBtn.addEventListener("click", () => {
-      if (activeIndex >= 0) syncCurrentQuestionFromDOM();
+      if (activeIndex >= 0 && questions[activeIndex]) {
+        syncCurrentQuestionFromDOM();
+      }
+      const newIdx = questions.length + 1;
       const newQ = {
         id: null,
-        title: "New Challenge",
+        title: `Question ${newIdx}`,
         description_markdown: "",
         function_name: "solve",
         return_type: "int",
@@ -701,9 +737,14 @@
         question_mode: "function",
       };
       questions.push(newQ);
-      selectQuestion(questions.length - 1, true);
-      if (titleInput && workbenchCard && workbenchCard.style.display !== "none") {
+      activeIndex = questions.length - 1;
+      renderQuestionPills();
+      loadQuestionIntoEditor(questions[activeIndex]);
+      openWorkbench();
+      updateToolbarButtons();
+      if (titleInput) {
         titleInput.focus();
+        titleInput.select();
       }
       scheduleAutoSave();
     });
@@ -715,11 +756,26 @@
       const q = questions[activeIndex];
       if (!confirm(`Delete "${q.title || "this question"}"?`)) return;
 
-      if (!q.id) {
+      function onDeleted() {
         questions.splice(activeIndex, 1);
-        activeIndex = Math.max(0, questions.length - 1);
+        if (questions.length === 0) {
+          activeIndex = -1;
+          closeWorkbench();
+          renderQuestionPills();
+          updateToolbarButtons();
+          checkActiveQuestionBanner();
+          clearEditorForm();
+          return;
+        }
+        activeIndex = Math.max(0, Math.min(activeIndex, questions.length - 1));
         renderQuestionPills();
         loadQuestionIntoEditor(questions[activeIndex]);
+        updateToolbarButtons();
+        checkActiveQuestionBanner();
+      }
+
+      if (!q.id) {
+        onDeleted();
         return;
       }
 
@@ -734,11 +790,7 @@
         .then((r) => r.json())
         .then((res) => {
           if (res.status === "ok") {
-            questions.splice(activeIndex, 1);
-            activeIndex = Math.max(0, questions.length - 1);
-            renderQuestionPills();
-            loadQuestionIntoEditor(questions[activeIndex]);
-            checkActiveQuestionBanner();
+            onDeleted();
           } else {
             alert(res.error || "Failed to delete question.");
           }
@@ -844,7 +896,7 @@
           });
           q.is_published = true;
           renderQuestionPills();
-          updatePublishActionButtons();
+          updateToolbarButtons();
           checkActiveQuestionBanner();
 
           // Push LiveKit WebRTC DataChannel packet (<10ms instant delivery to 250 students)
@@ -861,40 +913,51 @@
     });
   }
 
-  if (withdrawActiveBtn) {
-    withdrawActiveBtn.addEventListener("click", async () => {
-      if (activeIndex < 0 || !questions[activeIndex]) return;
-      const q = questions[activeIndex];
-      if (!q.id || !q.is_published) return;
+  async function withdrawQuestion(q) {
+    if (!q || !q.id || !q.is_published) return;
 
-      const confirmed = confirm(`Withdraw "${q.title}" from student screens?`);
-      if (!confirmed) return;
+    const confirmed = confirm(`Withdraw "${q.title}" from student screens?`);
+    if (!confirmed) return;
 
-      try {
-        const resp = await fetch(`/classes/${classCode}/questions/${q.id}/withdraw/`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-CSRFToken": getCsrfToken(),
-          },
-        });
-        const resData = await resp.json();
-        if (resData.status === "ok") {
-          q.is_published = false;
-          renderQuestionPills();
-          updatePublishActionButtons();
-          checkActiveQuestionBanner();
+    try {
+      const resp = await fetch(`/classes/${classCode}/questions/${q.id}/withdraw/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": getCsrfToken(),
+        },
+      });
+      const resData = await resp.json();
+      if (resData.status === "ok") {
+        q.is_published = false;
+        renderQuestionPills();
+        updateToolbarButtons();
+        checkActiveQuestionBanner();
 
-          // Push LiveKit DataChannel withdrawal
-          if (typeof window.broadcastLiveKitData === "function") {
-            window.broadcastLiveKitData({
-              type: "QUESTION_WITHDRAWN",
-              question_id: q.id,
-            });
-          }
+        // Push LiveKit DataChannel withdrawal
+        if (typeof window.broadcastLiveKitData === "function") {
+          window.broadcastLiveKitData({
+            type: "QUESTION_WITHDRAWN",
+            question_id: q.id,
+          });
         }
-      } catch (err) {
-        alert("Error withdrawing question: " + err);
+      }
+    } catch (err) {
+      alert("Error withdrawing question: " + err);
+    }
+  }
+
+  if (withdrawActiveBtn) {
+    withdrawActiveBtn.addEventListener("click", () => {
+      const activeQ = getActiveQuestion();
+      if (activeQ) withdrawQuestion(activeQ);
+    });
+  }
+
+  if (withdrawToolbarBtn) {
+    withdrawToolbarBtn.addEventListener("click", () => {
+      if (activeIndex >= 0 && questions[activeIndex] && questions[activeIndex].is_published) {
+        withdrawQuestion(questions[activeIndex]);
       }
     });
   }
@@ -1071,32 +1134,18 @@
 
   // Initial load
   if (questions.length === 0) {
-    const defaultQ = {
-      id: null,
-      title: "New Challenge",
-      description_markdown: "",
-      function_name: "solve",
-      return_type: "int",
-      takes_input: true,
-      parameters: [{ name: "nums", type: "list[int]" }],
-      starter_code: {},
-      test_cases: [
-        {
-          input_params: {},
-          input_data: "",
-          expected_output: "",
-          is_hidden: false,
-        },
-      ],
-      is_published: false,
-      question_mode: "function",
-    };
-    questions.push(defaultQ);
-    selectQuestion(0, false);
-    scheduleAutoSave();
-  } else {
+    activeIndex = -1;
     renderQuestionPills();
-    loadQuestionIntoEditor(questions[0]);
+    updateToolbarButtons();
+    closeWorkbench();
+    checkActiveQuestionBanner();
+  } else {
+    const pubIndex = questions.findIndex((q) => q.is_published);
+    activeIndex = pubIndex >= 0 ? pubIndex : 0;
+    renderQuestionPills();
+    loadQuestionIntoEditor(questions[activeIndex]);
+    updateToolbarButtons();
+    closeWorkbench();
     checkActiveQuestionBanner();
   }
 })();
