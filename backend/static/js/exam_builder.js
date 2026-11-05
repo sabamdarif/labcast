@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-// Exam question authoring: LeetCode-style signature, per-language boilerplate, and test cases.
+// Exam question authoring: dual mode (Console stdin/stdout vs Function signature), starter presets, friendly types, and test cases.
 
 /* global marked, EXAM_DATA */
 
@@ -23,11 +23,17 @@
   const editorHeadingEl = document.getElementById("editor-heading");
   const titleInput = document.getElementById("question-title-input");
 
+  // Mode elements
+  const modeRadioConsole = document.getElementById("mode-radio-console");
+  const modeRadioFunction = document.getElementById("mode-radio-function");
+  const modeOptConsole = document.getElementById("mode-opt-console");
+  const modeOptFunction = document.getElementById("mode-opt-function");
+  const consoleModeNotice = document.getElementById("console-mode-notice");
+  const functionSignatureSection = document.getElementById("function-signature-section");
+
   // Signature and parameter elements
   const fnNameInput = document.getElementById("fn-name-input");
-  const fnRetTypeInput = document.getElementById("fn-ret-type-input");
-  const fnTakesInputCheckbox = document.getElementById("fn-takes-input");
-  const paramsSection = document.getElementById("parameters-section");
+  const fnRetTypeSelect = document.getElementById("fn-ret-type-select");
   const paramsContainer = document.getElementById("parameters-container");
   const addParamBtn = document.getElementById("btn-add-param");
   const signaturePreviewBox = document.getElementById("signature-preview-box");
@@ -35,7 +41,6 @@
   // Starter code elements
   const starterLangTabs = document.getElementById("starter-lang-tabs");
   const starterCodeInput = document.getElementById("starter-code-input");
-  const btnRegenerateTemplate = document.getElementById("btn-regenerate-template");
 
   // Problem description elements
   const markdownContainer = document.getElementById("markdown-container");
@@ -43,7 +48,6 @@
   const previewPane = document.getElementById("markdown-preview-pane");
   const tabBtnWrite = document.getElementById("tab-btn-write");
   const tabBtnPreview = document.getElementById("tab-btn-preview");
-  const tabBtnSplit = document.getElementById("tab-btn-split");
 
   // Test cases elements
   const testcasesContainer = document.getElementById("testcases-container");
@@ -53,85 +57,216 @@
   const publishForm = document.getElementById("publish-exam-form");
 
   // ---------------------------------------------------------------------------
-  // LeetCode Type & Boilerplate Generators
+  // Canonical Multi-Language Type Mapping
   // ---------------------------------------------------------------------------
-  function mapCppType(pyType) {
-    const t = (pyType || "").trim();
+  const CANONICAL_TYPES = {
+    void: { c: "void", cpp: "void", java: "void", python: "void" },
+    int: { c: "int", cpp: "int", java: "int", python: "int" },
+    str: { c: "char*", cpp: "string", java: "String", python: "str" },
+    bool: { c: "bool", cpp: "bool", java: "boolean", python: "bool" },
+    float: { c: "double", cpp: "double", java: "double", python: "float" },
+    "list[int]": { c: "int*", cpp: "vector<int>", java: "int[]", python: "list[int]" },
+    "list[str]": { c: "char**", cpp: "vector<string>", java: "String[]", python: "list[str]" },
+    "list[list[int]]": { c: "int**", cpp: "vector<vector<int>>", java: "int[][]", python: "list[list[int]]" },
+  };
+
+  const FRIENDLY_TYPES = [
+    { value: "int", label: "Number (int)" },
+    { value: "float", label: "Decimal (float)" },
+    { value: "str", label: "Text (string)" },
+    { value: "bool", label: "True / False (bool)" },
+    { value: "list[int]", label: "List of Numbers (array)" },
+    { value: "list[str]", label: "List of Text" },
+    { value: "list[list[int]]", label: "2D Matrix of Numbers" },
+  ];
+
+  const STARTER_PRESETS = {
+    add_numbers: {
+      title: "Add Two Numbers",
+      fnName: "add",
+      retType: "int",
+      params: [
+        { name: "a", type: "int" },
+        { name: "b", type: "int" },
+      ],
+      description: "Write a function `add(a, b)` that returns the sum of two integers.\n\n### Example 1:\n**Input:** a = 5, b = 7\n**Output:** 12",
+      testCases: [
+        { input_params: { a: "5", b: "7" }, input_data: "", expected_output: "12", is_hidden: false },
+        { input_params: { a: "-3", b: "8" }, input_data: "", expected_output: "5", is_hidden: false },
+      ],
+    },
+    array_sum: {
+      title: "Array Sum",
+      fnName: "sumArray",
+      retType: "int",
+      params: [
+        { name: "nums", type: "list[int]" },
+      ],
+      description: "Write a function `sumArray(nums)` that returns the sum of all elements in the array `nums`.\n\n### Example 1:\n**Input:** nums = [1, 2, 3, 4, 5]\n**Output:** 15",
+      testCases: [
+        { input_params: { nums: "[1, 2, 3, 4, 5]" }, input_data: "", expected_output: "15", is_hidden: false },
+        { input_params: { nums: "[10, -2, 5]" }, input_data: "", expected_output: "13", is_hidden: false },
+      ],
+    },
+    two_sum: {
+      title: "Two Sum",
+      fnName: "twoSum",
+      retType: "list[int]",
+      params: [
+        { name: "nums", type: "list[int]" },
+        { name: "target", type: "int" },
+      ],
+      description: "Given an array of integers `nums` and an integer `target`, return indices of the two numbers such that they add up to `target`.\n\n### Example 1:\n**Input:** nums = [2, 7, 11, 15], target = 9\n**Output:** [0, 1]",
+      testCases: [
+        { input_params: { nums: "[2, 7, 11, 15]", target: "9" }, input_data: "", expected_output: "[0, 1]", is_hidden: false },
+        { input_params: { nums: "[3, 2, 4]", target: "6" }, input_data: "", expected_output: "[1, 2]", is_hidden: false },
+      ],
+    },
+    palindrome: {
+      title: "Valid Palindrome",
+      fnName: "isPalindrome",
+      retType: "bool",
+      params: [
+        { name: "s", type: "str" },
+      ],
+      description: "Given a string `s`, return `true` if it is a palindrome, or `false` otherwise.\n\n### Example 1:\n**Input:** s = \"racecar\"\n**Output:** true",
+      testCases: [
+        { input_params: { s: '"racecar"' }, input_data: "", expected_output: "true", is_hidden: false },
+        { input_params: { s: '"hello"' }, input_data: "", expected_output: "false", is_hidden: false },
+      ],
+    },
+  };
+
+  function toCanonicalType(typeStr) {
+    const t = (typeStr || "").trim();
+    if (!t || t === "void" || t === "None") return "void";
     if (t === "int") return "int";
-    if (t === "str") return "string";
-    if (t === "bool") return "bool";
-    if (t === "float") return "double";
-    if (t === "list[int]") return "vector<int>";
-    if (t === "list[str]") return "vector<string>";
-    if (t === "list[list[int]]") return "vector<vector<int>>";
-    if (t === "void" || !t) return "void";
+    if (t === "str" || t === "string" || t === "String" || t === "char*" || t === "char *") return "str";
+    if (t === "bool" || t === "boolean") return "bool";
+    if (t === "float" || t === "double") return "float";
+    if (t === "list[int]" || t === "int*" || t === "int *" || t === "int[]" || t === "vector<int>") return "list[int]";
+    if (t === "list[str]" || t === "char**" || t === "char **" || t === "String[]" || t === "vector<string>") return "list[str]";
+    if (t === "list[list[int]]" || t === "int[][]" || t === "int**" || t === "vector<vector<int>>") return "list[list[int]]";
     return t;
   }
 
-  function mapJavaType(pyType) {
-    const t = (pyType || "").trim();
-    if (t === "int") return "int";
-    if (t === "str") return "String";
-    if (t === "bool") return "boolean";
-    if (t === "float") return "double";
-    if (t === "list[int]") return "int[]";
-    if (t === "list[str]") return "String[]";
-    if (t === "list[list[int]]") return "int[][]";
-    if (t === "void" || !t) return "void";
-    return t;
+  function fromCanonicalType(canonicalType, lang) {
+    const c = toCanonicalType(canonicalType);
+    if (CANONICAL_TYPES[c] && CANONICAL_TYPES[c][lang]) {
+      return CANONICAL_TYPES[c][lang];
+    }
+    return canonicalType || "void";
   }
 
-  function mapCType(pyType) {
-    const t = (pyType || "").trim();
-    if (t === "int") return "int";
-    if (t === "str") return "char*";
-    if (t === "bool") return "bool";
-    if (t === "float") return "double";
-    if (t === "list[int]") return "int*";
-    if (t === "list[str]") return "char**";
-    if (t === "void" || !t) return "void";
-    return t;
+  function isQuestionInConsoleMode(q) {
+    if (!q) return false;
+    if (q.question_mode === "console") return true;
+    if (q.question_mode === "function") return false;
+    const hasParams = Array.isArray(q.parameters) && q.parameters.length > 0;
+    const isMainOrEmpty = !q.function_name || q.function_name === "main";
+    const hasStdin = (q.test_cases || []).some((tc) => (tc.input_data || "").trim().length > 0);
+    return isMainOrEmpty && !hasParams && hasStdin;
   }
 
-  function generateBoilerplate(lang, fnName, retType, takesInput, params) {
-    const fn = fnName || "solve";
-    const ret = retType || "void";
-    const safeParams = takesInput && Array.isArray(params) ? params : [];
+  function normalizeArrayInput(rawVal) {
+    const s = (rawVal || "").trim();
+    if (!s) return s;
+    if (s.startsWith("[") && s.endsWith("]")) return s;
+    if (s.includes(",")) {
+      const items = s.split(",").map((x) => x.trim()).filter((x) => x.length > 0);
+      const isAllNum = items.every((x) => !isNaN(Number(x)));
+      if (isAllNum) {
+        return `[${items.join(", ")}]`;
+      }
+      const quoted = items.map((x) => {
+        if ((x.startsWith('"') && x.endsWith('"')) || (x.startsWith("'") && x.endsWith("'"))) {
+          return JSON.stringify(x.slice(1, -1));
+        }
+        return JSON.stringify(x);
+      });
+      return `[${quoted.join(", ")}]`;
+    }
+    return s;
+  }
+
+  function normalizeExpectedOutput(rawVal) {
+    const s = (rawVal || "").trim();
+    if (s.toLowerCase() === "true") return "true";
+    if (s.toLowerCase() === "false") return "false";
+    return s;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Boilerplate Generators & Signatures
+  // ---------------------------------------------------------------------------
+  function generateConsoleBoilerplate(lang) {
+    if (lang === "python") {
+      return "# Read input from standard input (stdin)\n# Example:\n# n = int(input().strip())\n# print(n)\n";
+    }
+    if (lang === "c") {
+      return "#include <stdio.h>\n\nint main() {\n    // Read input using scanf or fgets\n    \n    return 0;\n}\n";
+    }
+    if (lang === "cpp") {
+      return "#include <iostream>\nusing namespace std;\n\nint main() {\n    // Read input using cin\n    \n    return 0;\n}\n";
+    }
+    if (lang === "java") {
+      return "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner scanner = new Scanner(System.in);\n        // Read input using scanner\n        \n    }\n}\n";
+    }
+    return `// Write your ${lang} program here\n`;
+  }
+
+  function generateBoilerplate(lang, fnName, canonicalRetType, params, isConsole) {
+    if (isConsole) {
+      return generateConsoleBoilerplate(lang);
+    }
+    const fn = (fnName || "").trim() || "solve";
+    const canonRet = toCanonicalType(canonicalRetType);
+    const safeParams = Array.isArray(params) ? params : [];
 
     if (lang === "python") {
       const paramStr = safeParams.length > 0
-        ? safeParams.map((p) => `${p.name}: ${p.type || "any"}`).join(", ")
+        ? safeParams.map((p, i) => `${(p.name || "").trim() || `arg${i + 1}`}: ${fromCanonicalType(p.type, "python")}`).join(", ")
         : "";
-      const retStr = ret === "void" ? "None" : ret;
+      const retStr = canonRet === "void" ? "None" : fromCanonicalType(canonRet, "python");
       const args = paramStr ? `self, ${paramStr}` : "self";
       return `class Solution:\n    def ${fn}(${args}) -> ${retStr}:\n        pass\n`;
     }
 
     if (lang === "cpp") {
-      const cppRet = mapCppType(ret);
-      const paramStr = safeParams.length > 0
-        ? safeParams.map((p) => {
-            const cppT = mapCppType(p.type);
-            const ref = cppT.includes("vector") || cppT === "string" ? "&" : "";
-            return `${cppT}${ref} ${p.name}`;
-          }).join(", ")
-        : "";
+      const cppRet = fromCanonicalType(canonRet, "cpp");
+      const paramParts = safeParams.map((p, i) => {
+        const cppT = fromCanonicalType(p.type, "cpp");
+        const isComplex = cppT.includes("vector") || cppT === "string";
+        const pName = (p.name || "").trim() || `arg${i + 1}`;
+        return isComplex ? `const ${cppT}& ${pName}` : `${cppT} ${pName}`;
+      });
+      const paramStr = paramParts.join(", ");
       return `class Solution {\npublic:\n    ${cppRet} ${fn}(${paramStr}) {\n        \n    }\n};\n`;
     }
 
     if (lang === "java") {
-      const javaRet = mapJavaType(ret);
+      const javaRet = fromCanonicalType(canonRet, "java");
       const paramStr = safeParams.length > 0
-        ? safeParams.map((p) => `${mapJavaType(p.type)} ${p.name}`).join(", ")
+        ? safeParams.map((p, i) => `${fromCanonicalType(p.type, "java")} ${(p.name || "").trim() || `arg${i + 1}`}`).join(", ")
         : "";
       return `class Solution {\n    public ${javaRet} ${fn}(${paramStr}) {\n        \n    }\n}\n`;
     }
 
     if (lang === "c") {
-      const cRet = mapCType(ret);
-      const paramStr = safeParams.length > 0
-        ? safeParams.map((p) => `${mapCType(p.type)} ${p.name}`).join(", ")
-        : "void";
+      const cRet = fromCanonicalType(canonRet, "c");
+      const paramParts = [];
+      safeParams.forEach((p, i) => {
+        const pName = (p.name || "").trim() || `arg${i + 1}`;
+        const cType = fromCanonicalType(p.type, "c");
+        const isArr = (p.type || "").includes("list") || (p.type || "").includes("*") || (p.type || "").includes("[]");
+        if (isArr) {
+          paramParts.push(`const ${cType} ${pName}`);
+          paramParts.push(`int ${pName}_len`);
+        } else {
+          paramParts.push(`${cType} ${pName}`);
+        }
+      });
+      const paramStr = paramParts.length > 0 ? paramParts.join(", ") : "void";
       return `${cRet} ${fn}(${paramStr}) {\n    \n}\n`;
     }
 
@@ -139,19 +274,63 @@
   }
 
   function updateSignaturePreview() {
-    const fnName = fnNameInput.value.trim() || "solve";
-    const retType = fnRetTypeInput.value.trim() || "void";
-    const takesInput = fnTakesInputCheckbox.checked;
-    const currentQ = activeIndex >= 0 ? questions[activeIndex] : null;
-    const params = currentQ && takesInput ? currentQ.parameters || [] : [];
-
-    let paramText = "";
-    if (takesInput && params.length > 0) {
-      paramText = params.map((p) => `${p.name}: ${p.type || "any"}`).join(", ");
+    if (!signaturePreviewBox || activeIndex < 0 || !questions[activeIndex]) return;
+    const q = questions[activeIndex];
+    const isConsole = isQuestionInConsoleMode(q);
+    if (isConsole) {
+      signaturePreviewBox.textContent = "// Standard Console Program (stdin -> stdout)";
+      return;
     }
 
-    const pySig = `def ${fnName}(self${paramText ? ", " + paramText : ""}) -> ${retType === "void" ? "None" : retType}`;
-    signaturePreviewBox.textContent = pySig;
+    const fn = (fnNameInput.value || "").trim() || "solve";
+    const canonRet = toCanonicalType(q.return_type);
+    const lang = activeStarterLang || "python";
+    const params = Array.isArray(q.parameters) ? q.parameters : [];
+
+    let sigText = "";
+    if (lang === "c") {
+      const ret = fromCanonicalType(canonRet, "c");
+      const paramParts = [];
+      params.forEach((p, i) => {
+        const pName = (p.name || "").trim() || `arg${i + 1}`;
+        const cType = fromCanonicalType(p.type, "c");
+        const isArr = (p.type || "").includes("list") || (p.type || "").includes("*") || (p.type || "").includes("[]");
+        if (isArr) {
+          paramParts.push(`const ${cType} ${pName}`);
+          paramParts.push(`int ${pName}_len`);
+        } else {
+          paramParts.push(`${cType} ${pName}`);
+        }
+      });
+      const paramStr = paramParts.length > 0 ? paramParts.join(", ") : "void";
+      sigText = `${ret} ${fn}(${paramStr})`;
+    } else if (lang === "cpp") {
+      const ret = fromCanonicalType(canonRet, "cpp");
+      const paramParts = params.map((p, i) => {
+        const cppT = fromCanonicalType(p.type, "cpp");
+        const isComplex = cppT.includes("vector") || cppT === "string";
+        const pName = (p.name || "").trim() || `arg${i + 1}`;
+        return isComplex ? `const ${cppT}& ${pName}` : `${cppT} ${pName}`;
+      });
+      const paramStr = paramParts.join(", ");
+      sigText = `${ret} ${fn}(${paramStr})`;
+    } else if (lang === "java") {
+      const ret = fromCanonicalType(canonRet, "java");
+      const paramStr = params.length > 0
+        ? params.map((p, i) => `${fromCanonicalType(p.type, "java")} ${(p.name || "").trim() || `arg${i + 1}`}`).join(", ")
+        : "";
+      sigText = `public ${ret} ${fn}(${paramStr})`;
+    } else {
+      const ret = fromCanonicalType(canonRet, "python");
+      const retStr = ret === "void" ? "None" : ret;
+      const paramStr = params.length > 0
+        ? params.map((p, i) => `${(p.name || "").trim() || `arg${i + 1}`}: ${fromCanonicalType(p.type, "python")}`).join(", ")
+        : "";
+      const args = paramStr ? `self, ${paramStr}` : "self";
+      sigText = `def ${fn}(${args}) -> ${retStr}:`;
+    }
+
+    signaturePreviewBox.textContent = sigText;
   }
 
   // ---------------------------------------------------------------------------
@@ -186,88 +365,98 @@
   }
 
   window.switchMarkdownTab = function (mode) {
-    if (tabBtnWrite) tabBtnWrite.classList.toggle("active", mode === "write");
-    if (tabBtnPreview) tabBtnPreview.classList.toggle("active", mode === "preview");
-    if (tabBtnSplit) tabBtnSplit.classList.toggle("active", mode === "split");
+    const isWrite = mode === "write";
+    if (tabBtnWrite) tabBtnWrite.classList.toggle("active", isWrite);
+    if (tabBtnPreview) tabBtnPreview.classList.toggle("active", !isWrite);
 
     if (markdownContainer) {
-      markdownContainer.classList.remove("mode-write", "mode-preview", "mode-split");
-      markdownContainer.classList.add(`mode-${mode}`);
+      markdownContainer.classList.remove("mode-write", "mode-preview");
+      markdownContainer.classList.add(isWrite ? "mode-write" : "mode-preview");
     }
 
-    updateMarkdownPreview();
-
-    if ((mode === "write" || mode === "split") && markdownInput) {
+    if (!isWrite) {
+      updateMarkdownPreview();
+    } else if (markdownInput) {
       markdownInput.focus();
     }
   };
 
   if (tabBtnWrite) tabBtnWrite.addEventListener("click", () => window.switchMarkdownTab("write"));
   if (tabBtnPreview) tabBtnPreview.addEventListener("click", () => window.switchMarkdownTab("preview"));
-  if (tabBtnSplit) tabBtnSplit.addEventListener("click", () => window.switchMarkdownTab("split"));
 
   // ---------------------------------------------------------------------------
-  // Starter Code Tabs
+  // Starter Code Tabs & Real-Time Sync
   // ---------------------------------------------------------------------------
   function renderStarterLangTabs() {
+    if (!starterLangTabs) return;
     starterLangTabs.innerHTML = "";
+
     allowedLanguages.forEach((lang) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "lang-tab-btn" + (lang === activeStarterLang ? " active" : "");
       btn.textContent = lang.toUpperCase();
       btn.addEventListener("click", () => {
-        saveCurrentStarterCode();
-        activeStarterLang = lang;
-        renderStarterLangTabs();
-        loadStarterCodeForLang(lang);
+        switchLanguageTab(lang);
       });
       starterLangTabs.appendChild(btn);
     });
   }
 
-  function saveCurrentStarterCode() {
+  function switchLanguageTab(lang) {
+    if (activeIndex >= 0 && questions[activeIndex]) {
+      saveCurrentStarterCode();
+    }
+
+    activeStarterLang = lang;
+    renderStarterLangTabs();
+
+    if (activeIndex >= 0 && questions[activeIndex]) {
+      updateSignaturePreview();
+      loadStarterCodeForLang(lang);
+    }
+  }
+
+  function autoUpdateStarterCode() {
     if (activeIndex < 0 || !questions[activeIndex]) return;
+    const q = questions[activeIndex];
+    if (!q.starter_code) q.starter_code = {};
+
+    const isConsole = isQuestionInConsoleMode(q);
+    const fn = (fnNameInput.value || "").trim() || "solve";
+    const ret = q.return_type || "void";
+    const params = q.parameters || [];
+
+    allowedLanguages.forEach((lang) => {
+      const code = generateBoilerplate(lang, fn, ret, params, isConsole);
+      q.starter_code[lang] = code;
+      if (lang === activeStarterLang && starterCodeInput) {
+        starterCodeInput.value = code;
+      }
+    });
+  }
+
+  function saveCurrentStarterCode() {
+    if (activeIndex < 0 || !questions[activeIndex] || !starterCodeInput) return;
     const q = questions[activeIndex];
     if (!q.starter_code) q.starter_code = {};
     q.starter_code[activeStarterLang] = starterCodeInput.value;
   }
 
   function loadStarterCodeForLang(lang) {
-    if (activeIndex < 0 || !questions[activeIndex]) return;
+    if (activeIndex < 0 || !questions[activeIndex] || !starterCodeInput) return;
     const q = questions[activeIndex];
     if (!q.starter_code) q.starter_code = {};
 
-    if (q.starter_code[lang] !== undefined) {
+    if (q.starter_code[lang] !== undefined && q.starter_code[lang].trim() !== "") {
       starterCodeInput.value = q.starter_code[lang];
     } else {
-      const gen = generateBoilerplate(
-        lang,
-        q.function_name,
-        q.return_type,
-        q.takes_input,
-        q.parameters
-      );
+      const isConsole = isQuestionInConsoleMode(q);
+      const gen = generateBoilerplate(lang, q.function_name, q.return_type, q.parameters || [], isConsole);
       starterCodeInput.value = gen;
       q.starter_code[lang] = gen;
     }
   }
-
-  btnRegenerateTemplate.addEventListener("click", () => {
-    if (activeIndex < 0 || !questions[activeIndex]) return;
-    const q = questions[activeIndex];
-    const gen = generateBoilerplate(
-      activeStarterLang,
-      fnNameInput.value.trim(),
-      fnRetTypeInput.value.trim(),
-      fnTakesInputCheckbox.checked,
-      q.parameters || []
-    );
-    starterCodeInput.value = gen;
-    if (!q.starter_code) q.starter_code = {};
-    q.starter_code[activeStarterLang] = gen;
-    scheduleAutoSave();
-  });
 
   starterCodeInput.addEventListener("input", () => {
     saveCurrentStarterCode();
@@ -275,24 +464,149 @@
   });
 
   // ---------------------------------------------------------------------------
+  // Mode Selection (Console vs Function)
+  // ---------------------------------------------------------------------------
+  function setQuestionMode(mode) {
+    if (activeIndex < 0 || !questions[activeIndex]) return;
+    const q = questions[activeIndex];
+    q.question_mode = mode;
+
+    const isConsole = mode === "console";
+    if (modeRadioConsole) modeRadioConsole.checked = isConsole;
+    if (modeRadioFunction) modeRadioFunction.checked = !isConsole;
+    if (modeOptConsole) modeOptConsole.classList.toggle("active", isConsole);
+    if (modeOptFunction) modeOptFunction.classList.toggle("active", !isConsole);
+
+    if (consoleModeNotice) consoleModeNotice.style.display = isConsole ? "flex" : "none";
+    if (functionSignatureSection) functionSignatureSection.style.display = isConsole ? "none" : "block";
+
+    if (isConsole) {
+      if (Array.isArray(q.parameters) && q.parameters.length > 0) {
+        q._cached_parameters = [...q.parameters];
+      }
+      q.function_name = "main";
+      q.takes_input = false;
+      q.parameters = [];
+    } else {
+      if (q.function_name === "main" || !q.function_name) {
+        q.function_name = "solve";
+      }
+      q.takes_input = true;
+      if (Array.isArray(q._cached_parameters) && q._cached_parameters.length > 0) {
+        q.parameters = [...q._cached_parameters];
+      } else if (!Array.isArray(q.parameters) || q.parameters.length === 0) {
+        q.parameters = [{ name: "nums", type: "list[int]" }];
+      }
+    }
+
+    renderParameters(q.parameters || []);
+    updateSignaturePreview();
+    autoUpdateStarterCode();
+    renderTestCases(q.test_cases || []);
+    scheduleAutoSave();
+  }
+
+  if (modeRadioConsole) {
+    modeRadioConsole.addEventListener("change", () => setQuestionMode("console"));
+  }
+  if (modeRadioFunction) {
+    modeRadioFunction.addEventListener("change", () => setQuestionMode("function"));
+  }
+  if (modeOptConsole) {
+    modeOptConsole.addEventListener("click", () => setQuestionMode("console"));
+  }
+  if (modeOptFunction) {
+    modeOptFunction.addEventListener("click", () => setQuestionMode("function"));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Starter Presets
+  // ---------------------------------------------------------------------------
+  function applyPreset(presetKey) {
+    if (activeIndex < 0 || !questions[activeIndex]) return;
+    const preset = STARTER_PRESETS[presetKey];
+    if (!preset) return;
+
+    const q = questions[activeIndex];
+    const hasCustomContent = (titleInput.value.trim() && !titleInput.value.startsWith("Question") && titleInput.value !== "New Question") ||
+      (markdownInput.value.trim().length > 10);
+
+    if (hasCustomContent) {
+      const ok = confirm(`Apply preset "${preset.title}"? This will replace your current question title, description, and test cases.`);
+      if (!ok) return;
+    }
+
+    q.question_mode = "function";
+
+    titleInput.value = preset.title;
+    q.title = preset.title;
+
+    fnNameInput.value = preset.fnName;
+    q.function_name = preset.fnName;
+
+    if (fnRetTypeSelect) {
+      fnRetTypeSelect.value = preset.retType;
+    }
+    q.return_type = preset.retType;
+    q.takes_input = true;
+    q.parameters = JSON.parse(JSON.stringify(preset.params));
+
+    markdownInput.value = preset.description;
+    q.description_markdown = preset.description;
+    updateMarkdownPreview();
+
+    q.test_cases = JSON.parse(JSON.stringify(preset.testCases));
+
+    setQuestionMode("function");
+    renderParameters(q.parameters);
+    updateSignaturePreview();
+    autoUpdateStarterCode();
+    renderTestCases(q.test_cases);
+    scheduleAutoSave();
+  }
+
+  document.querySelectorAll(".preset-chip").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      const chip = e.currentTarget;
+      const key = chip.dataset.preset;
+      applyPreset(key);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
   // Parameters Section
   // ---------------------------------------------------------------------------
   function renderParameters(params) {
+    if (!paramsContainer) return;
     paramsContainer.innerHTML = "";
     const list = Array.isArray(params) ? params : [];
 
     if (list.length === 0) {
-      paramsContainer.innerHTML = "<p class='text-xs text-muted mb-1'>No parameters defined. Click '+ Add Parameter'.</p>";
+      paramsContainer.innerHTML = `
+        <p class="text-xs text-muted mb-1" style="font-style: italic;">
+          No parameters defined. The function will be called with no arguments: <code>solve()</code>
+        </p>
+      `;
       return;
     }
 
     list.forEach((p, idx) => {
       const row = document.createElement("div");
       row.className = "param-table-row";
+      const canon = toCanonicalType(p.type);
+
+      let optionsHtml = "";
+      FRIENDLY_TYPES.forEach((ft) => {
+        const selected = ft.value === canon ? "selected" : "";
+        optionsHtml += `<option value="${escapeHtml(ft.value)}" ${selected}>${escapeHtml(ft.label)}</option>`;
+      });
+
       row.innerHTML = `
-        <input type="text" class="form-input font-mono text-xs param-name" placeholder="name (e.g. nums)" value="${escapeHtml(p.name || "")}">
-        <input type="text" class="form-input font-mono text-xs param-type" placeholder="type (e.g. list[int])" value="${escapeHtml(p.type || "int")}">
-        <button type="button" class="btn btn-xs btn-outline btn-outline-danger btn-del-param" data-index="${idx}" title="Remove parameter">
+        <input type="text" class="form-input font-mono text-sm param-name" placeholder="name (e.g. nums)" value="${escapeHtml(p.name || "")}" autocomplete="off">
+        <select class="form-select font-mono text-sm param-type">
+          ${optionsHtml}
+        </select>
+        <button type="button" class="btn btn-outline btn-outline-danger btn-del-param" data-index="${idx}" title="Remove parameter" style="height: 2.5rem; width: 2.5rem; padding: 0; display: inline-flex; align-items: center; justify-content: center;">
           <i class="fa-solid fa-times"></i>
         </button>
       `;
@@ -306,10 +620,21 @@
       });
     });
 
-    paramsContainer.querySelectorAll(".param-name, .param-type").forEach((el) => {
+    paramsContainer.querySelectorAll(".param-name").forEach((el) => {
       el.addEventListener("input", () => {
         syncParametersFromDOM();
         updateSignaturePreview();
+        autoUpdateStarterCode();
+        renderTestCases(questions[activeIndex].test_cases || []);
+        scheduleAutoSave();
+      });
+    });
+
+    paramsContainer.querySelectorAll(".param-type").forEach((el) => {
+      el.addEventListener("change", () => {
+        syncParametersFromDOM();
+        updateSignaturePreview();
+        autoUpdateStarterCode();
         renderTestCases(questions[activeIndex].test_cases || []);
         scheduleAutoSave();
       });
@@ -317,7 +642,7 @@
   }
 
   function addParameter() {
-    if (activeIndex < 0) return;
+    if (activeIndex < 0 || !questions[activeIndex]) return;
     const q = questions[activeIndex];
     if (!q.parameters) q.parameters = [];
     syncParametersFromDOM();
@@ -326,63 +651,87 @@
     q.parameters.push({ name: `arg${nextIdx}`, type: "int" });
     renderParameters(q.parameters);
     updateSignaturePreview();
+    autoUpdateStarterCode();
     renderTestCases(q.test_cases || []);
     scheduleAutoSave();
   }
 
   function removeParameter(idx) {
-    if (activeIndex < 0) return;
+    if (activeIndex < 0 || !questions[activeIndex]) return;
     const q = questions[activeIndex];
     syncParametersFromDOM();
     q.parameters.splice(idx, 1);
     renderParameters(q.parameters);
     updateSignaturePreview();
+    autoUpdateStarterCode();
     renderTestCases(q.test_cases || []);
     scheduleAutoSave();
   }
 
   function syncParametersFromDOM() {
-    if (activeIndex < 0 || !questions[activeIndex]) return;
+    if (activeIndex < 0 || !questions[activeIndex] || !paramsContainer) return;
+    const q = questions[activeIndex];
+    const oldParams = Array.isArray(q.parameters) ? q.parameters : [];
     const rows = paramsContainer.querySelectorAll(".param-table-row");
     const updated = [];
-    rows.forEach((row) => {
+    const renameMap = {};
+
+    rows.forEach((row, i) => {
       const nameEl = row.querySelector(".param-name");
       const typeEl = row.querySelector(".param-type");
       if (nameEl) {
+        let rawName = nameEl.value.trim().replace(/\s+/g, "_");
+        const rawType = typeEl ? typeEl.value : "int";
+        if (!rawName) {
+          rawName = `arg${i + 1}`;
+        }
+        const oldName = oldParams[i] ? oldParams[i].name : null;
+        if (oldName && oldName !== rawName) {
+          renameMap[oldName] = rawName;
+        }
         updated.push({
-          name: nameEl.value.trim().replace(/\s+/g, "_"),
-          type: typeEl ? typeEl.value.trim() : "int",
+          name: rawName,
+          type: toCanonicalType(rawType),
         });
       }
     });
-    questions[activeIndex].parameters = updated;
+
+    // Migrate renamed parameters in existing test cases
+    if (Object.keys(renameMap).length > 0 && Array.isArray(q.test_cases)) {
+      q.test_cases.forEach((tc) => {
+        if (tc.input_params) {
+          for (const [oldK, newK] of Object.entries(renameMap)) {
+            if (tc.input_params[oldK] !== undefined) {
+              tc.input_params[newK] = tc.input_params[oldK];
+              delete tc.input_params[oldK];
+            }
+          }
+        }
+      });
+    }
+
+    q.parameters = updated;
   }
 
-  addParamBtn.addEventListener("click", addParameter);
-
-  fnTakesInputCheckbox.addEventListener("change", () => {
-    if (activeIndex < 0 || !questions[activeIndex]) return;
-    const takesInput = fnTakesInputCheckbox.checked;
-    questions[activeIndex].takes_input = takesInput;
-    paramsSection.style.display = takesInput ? "block" : "none";
-    updateSignaturePreview();
-    renderTestCases(questions[activeIndex].test_cases || []);
-    scheduleAutoSave();
-  });
+  if (addParamBtn) addParamBtn.addEventListener("click", addParameter);
 
   fnNameInput.addEventListener("input", () => {
     if (activeIndex < 0 || !questions[activeIndex]) return;
     questions[activeIndex].function_name = fnNameInput.value.trim();
     updateSignaturePreview();
+    autoUpdateStarterCode();
     scheduleAutoSave();
   });
 
-  fnRetTypeInput.addEventListener("input", () => {
-    if (activeIndex < 0 || !questions[activeIndex]) return;
-    questions[activeIndex].return_type = fnRetTypeInput.value.trim();
-    updateSignaturePreview();
-    scheduleAutoSave();
-  });
+  if (fnRetTypeSelect) {
+    fnRetTypeSelect.addEventListener("change", () => {
+      if (activeIndex < 0 || !questions[activeIndex]) return;
+      questions[activeIndex].return_type = toCanonicalType(fnRetTypeSelect.value);
+      updateSignaturePreview();
+      autoUpdateStarterCode();
+      scheduleAutoSave();
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // Auto-Save Management
@@ -417,9 +766,19 @@
     const currentQ = questions[activeIndex];
     currentQ.title = title;
     currentQ.description_markdown = markdownInput.value;
-    currentQ.function_name = fnNameInput.value.trim() || "solve";
-    currentQ.return_type = fnRetTypeInput.value.trim() || "void";
-    currentQ.takes_input = fnTakesInputCheckbox.checked;
+
+    const isConsole = isQuestionInConsoleMode(currentQ);
+    if (isConsole) {
+      currentQ.function_name = "main";
+      currentQ.return_type = "void";
+      currentQ.takes_input = false;
+      currentQ.parameters = [];
+    } else {
+      currentQ.function_name = fnNameInput.value.trim() || "solve";
+      currentQ.return_type = toCanonicalType(fnRetTypeSelect ? fnRetTypeSelect.value : currentQ.return_type);
+      const hasParams = (currentQ.parameters || []).length > 0;
+      currentQ.takes_input = hasParams;
+    }
 
     if (saveStatusEl) {
       saveStatusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
@@ -519,9 +878,8 @@
     editorHeadingEl.textContent = "Question Editor";
     titleInput.value = "";
     fnNameInput.value = "solve";
-    fnRetTypeInput.value = "void";
-    fnTakesInputCheckbox.checked = true;
-    paramsContainer.innerHTML = "";
+    if (fnRetTypeSelect) fnRetTypeSelect.value = "int";
+    if (paramsContainer) paramsContainer.innerHTML = "";
     starterCodeInput.value = "";
     markdownInput.value = "";
     updateMarkdownPreview();
@@ -550,10 +908,20 @@
     markdownInput.value = q.description_markdown || "";
     updateMarkdownPreview();
 
-    fnNameInput.value = q.function_name || "solve";
-    fnRetTypeInput.value = q.return_type || "void";
-    fnTakesInputCheckbox.checked = q.takes_input !== false;
-    paramsSection.style.display = q.takes_input !== false ? "block" : "none";
+    const isConsole = isQuestionInConsoleMode(q);
+    q.question_mode = isConsole ? "console" : "function";
+
+    if (modeRadioConsole) modeRadioConsole.checked = isConsole;
+    if (modeRadioFunction) modeRadioFunction.checked = !isConsole;
+    if (modeOptConsole) modeOptConsole.classList.toggle("active", isConsole);
+    if (modeOptFunction) modeOptFunction.classList.toggle("active", !isConsole);
+    if (consoleModeNotice) consoleModeNotice.style.display = isConsole ? "flex" : "none";
+    if (functionSignatureSection) functionSignatureSection.style.display = isConsole ? "none" : "block";
+
+    fnNameInput.value = q.function_name || (isConsole ? "main" : "solve");
+    if (fnRetTypeSelect) {
+      fnRetTypeSelect.value = toCanonicalType(q.return_type || "int");
+    }
 
     renderParameters(q.parameters || []);
     updateSignaturePreview();
@@ -569,10 +937,11 @@
   // Test Cases Rendering
   // ---------------------------------------------------------------------------
   function renderTestCases(testCases) {
+    if (!testcasesContainer) return;
     testcasesContainer.innerHTML = "";
     const currentQ = activeIndex >= 0 ? questions[activeIndex] : null;
-    const takesInput = currentQ ? currentQ.takes_input !== false : true;
-    const params = currentQ && takesInput ? currentQ.parameters || [] : [];
+    const isConsole = isQuestionInConsoleMode(currentQ);
+    const params = currentQ && Array.isArray(currentQ.parameters) ? currentQ.parameters : [];
 
     if (testCases.length === 0) {
       testcasesContainer.innerHTML = `
@@ -594,52 +963,50 @@
       card.dataset.index = idx;
 
       let inputFieldsHtml = "";
-      if (takesInput) {
-        if (params.length === 0) {
-          inputFieldsHtml = `
-            <div class="form-group mb-1">
-              <label class="form-label text-xs font-mono">input =</label>
-              <textarea class="form-textarea font-mono tc-input" rows="2" placeholder="Input string (leave blank if none)">${escapeHtml(tc.input_data || "")}</textarea>
-            </div>
-          `;
-        } else {
-          inputFieldsHtml = `<div class="mb-2"><label class="form-label text-xs font-semibold">input =</label>`;
-          params.forEach((p) => {
-            const val = tc.input_params && tc.input_params[p.name] !== undefined
-              ? tc.input_params[p.name]
-              : "";
-            inputFieldsHtml += `
-              <div class="tc-param-grid">
-                <span class="badge font-mono text-xs" style="justify-content: flex-start;">${escapeHtml(p.name)} =</span>
-                <input type="text" class="form-input font-mono text-xs tc-param-val" data-param="${escapeHtml(p.name)}" placeholder="Value (e.g. [2,7,11,15] or 9)" value="${escapeHtml(val)}">
-              </div>
-            `;
-          });
-          inputFieldsHtml += `</div>`;
-        }
-      } else {
+      if (isConsole || params.length === 0) {
         inputFieldsHtml = `
-          <div class="p-1 mb-1 text-xs text-muted" style="background: var(--surface-dim); border-radius: var(--radius-sm);">
-            <i class="fa-solid fa-info-circle"></i> This question takes no input parameters.
+          <div class="form-group mb-2">
+            <label class="form-label text-xs font-mono font-semibold">Standard Input (stdin)</label>
+            <textarea class="form-textarea font-mono tc-input" rows="3" placeholder="e.g. 5\n1 2 3 4 5 (leave blank if program requires no input)">${escapeHtml(tc.input_data || "")}</textarea>
           </div>
         `;
+      } else {
+        inputFieldsHtml = `<div class="mb-2"><label class="form-label text-xs font-semibold mb-1">Function Arguments:</label>`;
+        params.forEach((p, i) => {
+          const paramName = (p.name || "").trim() || `arg${i + 1}`;
+          const val = tc.input_params && tc.input_params[paramName] !== undefined
+            ? tc.input_params[paramName]
+            : "";
+          const isArr = (p.type || "").includes("list") || (p.type || "").includes("*") || (p.type || "").includes("[]");
+          const placeholder = isArr ? "e.g. [2, 7, 11, 15] or 2, 7, 11, 15" : "e.g. 9 or \"hello\"";
+          inputFieldsHtml += `
+            <div class="tc-param-grid">
+              <span class="badge font-mono text-xs" style="justify-content: flex-start;">${escapeHtml(paramName)} =</span>
+              <input type="text" class="form-input font-mono text-sm tc-param-val" data-param="${escapeHtml(paramName)}" data-is-arr="${isArr ? '1' : '0'}" placeholder="${placeholder}" value="${escapeHtml(val)}">
+            </div>
+          `;
+        });
+        inputFieldsHtml += `</div>`;
       }
 
+      const outLabel = isConsole ? "Expected Output (stdout)" : "Expected Return Value";
+      const outPlaceholder = isConsole ? "e.g. 15 or Hello World" : "e.g. [0, 1] or 15 or true";
+
       card.innerHTML = `
-        <div class="flex items-center justify-between mb-1">
+        <div class="flex items-center justify-between mb-2">
           <strong>Case #${idx + 1}</strong>
           <button type="button" class="btn btn-xs btn-outline btn-outline-danger btn-del-case" data-index="${idx}" title="Remove test case">
             <i class="fa-solid fa-trash"></i>
           </button>
         </div>
         ${inputFieldsHtml}
-        <div class="form-group mb-1">
-          <label class="form-label text-xs font-mono">output = <span class="text-danger">*</span></label>
-          <textarea class="form-textarea font-mono tc-output" rows="2" placeholder="e.g. [0,1] or Hello World">${escapeHtml(tc.expected_output || "")}</textarea>
+        <div class="form-group mb-2">
+          <label class="form-label text-xs font-mono font-semibold">${outLabel} <span class="text-danger">*</span></label>
+          <textarea class="form-textarea font-mono tc-output" rows="2" placeholder="${outPlaceholder}">${escapeHtml(tc.expected_output || "")}</textarea>
         </div>
         <label class="checkbox-label text-xs">
           <input type="checkbox" class="tc-hidden form-checkbox" ${tc.is_hidden ? "checked" : ""}>
-          <span>Hidden test case (evaluate only on submission)</span>
+          <span>Hidden test case (evaluate only on final submission)</span>
         </label>
       `;
       testcasesContainer.appendChild(card);
@@ -652,7 +1019,33 @@
       });
     });
 
-    testcasesContainer.querySelectorAll(".tc-input, .tc-output, .tc-param-val").forEach((el) => {
+    testcasesContainer.querySelectorAll(".tc-param-val").forEach((el) => {
+      el.addEventListener("blur", () => {
+        if (el.dataset.isArr === "1") {
+          const norm = normalizeArrayInput(el.value);
+          if (norm !== el.value) {
+            el.value = norm;
+            syncCurrentTestCasesFromDOM();
+            scheduleAutoSave();
+          }
+        }
+      });
+      el.addEventListener("input", scheduleAutoSave);
+    });
+
+    testcasesContainer.querySelectorAll(".tc-output").forEach((el) => {
+      el.addEventListener("blur", () => {
+        const norm = normalizeExpectedOutput(el.value);
+        if (norm !== el.value) {
+          el.value = norm;
+          syncCurrentTestCasesFromDOM();
+          scheduleAutoSave();
+        }
+      });
+      el.addEventListener("input", scheduleAutoSave);
+    });
+
+    testcasesContainer.querySelectorAll(".tc-input").forEach((el) => {
       el.addEventListener("input", scheduleAutoSave);
     });
     testcasesContainer.querySelectorAll(".tc-hidden").forEach((el) => {
@@ -685,7 +1078,7 @@
   }
 
   function syncCurrentTestCasesFromDOM() {
-    if (activeIndex < 0 || !questions[activeIndex]) return;
+    if (activeIndex < 0 || !questions[activeIndex] || !testcasesContainer) return;
     const cards = testcasesContainer.querySelectorAll(".testcase-card");
     const updated = [];
     cards.forEach((card) => {
@@ -730,14 +1123,17 @@
     if (activeIndex >= 0 && titleInput.value.trim()) {
       saveActiveQuestion(true);
     }
+    const currentMode = activeIndex >= 0 && questions[activeIndex] && isQuestionInConsoleMode(questions[activeIndex])
+      ? "console"
+      : "function";
     const newQ = {
       id: null,
       title: "New Question",
       description_markdown: "",
-      function_name: "solve",
-      return_type: "void",
-      takes_input: true,
-      parameters: [],
+      function_name: currentMode === "console" ? "main" : "solve",
+      return_type: currentMode === "console" ? "void" : "int",
+      takes_input: currentMode !== "console",
+      parameters: currentMode === "console" ? [] : [{ name: "nums", type: "list[int]" }],
       starter_code: {},
       test_cases: [
         {
@@ -747,6 +1143,7 @@
           is_hidden: false,
         },
       ],
+      question_mode: currentMode,
     };
     questions.push(newQ);
     selectQuestion(questions.length - 1);
@@ -795,12 +1192,35 @@
   });
 
   // ---------------------------------------------------------------------------
-  // Publish & Start Form Interception
+  // Publish & Start Form Interception with Pre-Flight Checks
   // ---------------------------------------------------------------------------
   if (publishForm) {
     publishForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const confirmed = confirm("Publish and start this exam now?");
+
+      // Pre-flight validation gate
+      const errors = [];
+      questions.forEach((q, i) => {
+        const qTitle = (q.title || "").trim();
+        if (!qTitle || qTitle === "New Question" || qTitle === "Untitled") {
+          errors.push(`Question ${i + 1} needs a descriptive title.`);
+        }
+        if (!q.test_cases || q.test_cases.length === 0) {
+          errors.push(`Question ${i + 1} (${qTitle || "Untitled"}) has no test cases.`);
+        } else {
+          const hasEmptyOutput = q.test_cases.some((tc) => !(tc.expected_output || "").trim());
+          if (hasEmptyOutput) {
+            errors.push(`Question ${i + 1} (${qTitle || "Untitled"}) has test cases with empty expected output.`);
+          }
+        }
+      });
+
+      if (errors.length > 0) {
+        alert("Cannot publish exam yet:\n\n" + errors.join("\n"));
+        return;
+      }
+
+      const confirmed = confirm("Publish and start this exam now? Students will immediately be able to join and code.");
       if (!confirmed) return;
 
       clearTimeout(autoSaveTimer);

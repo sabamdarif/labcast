@@ -96,10 +96,10 @@
         <form class="auth-form {% if active_role != 'teacher' %}active{% endif %}" id="student-form" data-role="student" method="POST" action="{% url 'classes:join-by-code' %}">
           {% csrf_token %}
           
-          <!-- Class PIN Section with 6 Digit Boxes -->
+          <!-- Class or Exam PIN Section with 6 Digit Boxes -->
           <div class="form-group mb-2">
             <div class="form-row-header">
-              <label class="form-label" for="pin-digit-0">Class PIN</label>
+              <label class="form-label" for="pin-digit-0">Class PIN / Exam PIN</label>
               <span class="form-sublabel">Shown on classroom projector</span>
             </div>
             
@@ -124,7 +124,7 @@
           </div>
           
           <button type="submit" class="btn btn-primary btn-full btn-lg mt-1">
-            <span>Join Class Broadcast</span>
+            <span>Join Class Broadcast / Exam</span>
             <i class="fa-solid fa-arrow-right btn-arrow"></i>
           </button>
           

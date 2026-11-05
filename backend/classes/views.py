@@ -8,12 +8,15 @@ are by entering the class code plus a roll number that must exist on the
 class's batch roster; the name is read from that roster and never typed.
 """
 
+import json
 from typing import Any
 
 from django.contrib import messages
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.generic import DetailView, View
 
 from accounts.views import TeacherRequiredMixin
@@ -27,7 +30,13 @@ from broadcast.token import (
 )
 from broadcast.turn import get_cloudflare_turn_credentials
 from classes.forms import JoinForm
-from classes.models import ClassStatus, LabClass
+from classes.models import (
+    ClassQuestion,
+    ClassQuestionSubmission,
+    ClassStatus,
+    ClassTestCase,
+    LabClass,
+)
 from exams.models import Exam, ExamParticipant, ExamStatus
 from security.models import BannedRoll
 
@@ -52,6 +61,35 @@ def _attendance_row(attendance: Attendance) -> dict[str, Any]:
         "machine_number": attendance.machine_number,
         "os": attendance.os,
         "joined_at": attendance.joined_at.isoformat(),
+    }
+
+
+def _serialize_class_question(q: ClassQuestion, include_hidden: bool = False) -> dict[str, Any]:
+    test_cases = []
+    for tc in q.test_cases.all():
+        if tc.is_hidden and not include_hidden:
+            continue
+        test_cases.append({
+            "id": tc.pk,
+            "order": tc.order,
+            "input_params": tc.input_params,
+            "input_data": tc.input_data,
+            "expected_output": tc.expected_output,
+            "is_hidden": tc.is_hidden,
+        })
+    return {
+        "id": q.pk,
+        "order": q.order,
+        "title": q.title,
+        "description_markdown": q.description_markdown,
+        "function_name": q.function_name,
+        "return_type": q.return_type,
+        "takes_input": q.takes_input,
+        "parameters": q.parameters,
+        "starter_code": q.starter_code,
+        "is_published": q.is_published,
+        "published_at": q.published_at.isoformat() if q.published_at else None,
+        "test_cases": test_cases,
     }
 
 
@@ -116,6 +154,17 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
             )
             ctx["livekit_url"] = browser_livekit_url(self.request)
             ctx["turn_ice_servers"] = get_cloudflare_turn_credentials()
+
+        questions = [
+            _serialize_class_question(q, include_hidden=True)
+            for q in cls.questions.all().prefetch_related("test_cases")
+        ]
+        ctx["questions"] = questions
+        ctx["questions_json"] = json.dumps(questions)
+        ctx["active_question"] = next((q for q in questions if q["is_published"]), None)
+        ctx["allowed_languages"] = ["python", "c", "cpp", "java"]
+        ctx["allowed_languages_json"] = json.dumps(ctx["allowed_languages"])
+
         # After the class ends, show the full picture: everyone on the roster and
         # whether they turned up, so the teacher can take attendance away.
         if cls.status == ClassStatus.ENDED:
@@ -227,7 +276,16 @@ class ClassStatusAPI(View):
 
     def get(self, request, code):  # type: ignore[override]
         cls = get_object_or_404(LabClass, code=code)
-        return JsonResponse({"status": cls.status, "name": cls.name})
+        active_q = (
+            cls.questions.filter(is_published=True)
+            .order_by("-published_at", "-id")
+            .first()
+        )
+        return JsonResponse({
+            "status": cls.status,
+            "name": cls.name,
+            "active_question_id": active_q.pk if active_q else None,
+        })
 
 
 class ClassRosterAPI(TeacherRequiredMixin, View):
@@ -379,6 +437,26 @@ class ClassJoinView(View):
             )
             context["livekit_url"] = browser_livekit_url(request)
             context["turn_ice_servers"] = get_cloudflare_turn_credentials()
+            active_q = (
+                cls.questions.filter(is_published=True)
+                .order_by("-published_at", "-id")
+                .first()
+            )
+            if active_q:
+                sub = ClassQuestionSubmission.objects.filter(
+                    attendance=attendance, question=active_q
+                ).first()
+                q_data = _serialize_class_question(active_q, include_hidden=False)
+                if sub:
+                    q_data["has_submitted"] = True
+                    q_data["submitted_passed"] = sub.passed
+                    q_data["submitted_code"] = sub.code
+                    q_data["submitted_language"] = sub.language
+                context["active_question_json"] = json.dumps(q_data)
+            else:
+                context["active_question_json"] = "null"
+            context["allowed_languages"] = ["python", "c", "cpp", "java"]
+            context["allowed_languages_json"] = json.dumps(context["allowed_languages"])
         return render(request, self.template_name, context)
 
     def post(self, request, code):  # type: ignore[override]
@@ -428,3 +506,218 @@ class ClassLeaveView(View):
         if session.get("class") == cls.code:
             del request.session[SESSION_KEY]
         return redirect("classes:join", code=code)
+
+
+# ---------------------------------------------------------------------------
+# In-Class Questions API
+# ---------------------------------------------------------------------------
+
+
+class ClassQuestionAPI(TeacherRequiredMixin, View):
+    """Teacher API: list, create, update, and delete class questions."""
+
+    def get(self, request, code):  # type: ignore[override]
+        cls = _teacher_class(request, code)
+        questions = [
+            _serialize_class_question(q, include_hidden=True)
+            for q in cls.questions.all().prefetch_related("test_cases")
+        ]
+        return JsonResponse({"status": "ok", "questions": questions})
+
+    def post(self, request, code):  # type: ignore[override]
+        cls = _teacher_class(request, code)
+        try:
+            payload = json.loads(request.body.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JsonResponse({"status": "error", "error": "Invalid JSON"}, status=400)
+
+        q_id = payload.get("id")
+        title = payload.get("title", "").strip() or "Untitled Question"
+        description_markdown = payload.get("description_markdown", "")
+        function_name = payload.get("function_name", "").strip() or "solve"
+        return_type = payload.get("return_type", "").strip() or "void"
+        takes_input = bool(payload.get("takes_input", True))
+        parameters = payload.get("parameters", [])
+        starter_code = payload.get("starter_code", {})
+        test_cases_data = payload.get("test_cases", [])
+
+        with transaction.atomic():
+            if q_id:
+                q = get_object_or_404(ClassQuestion, lab_class=cls, pk=q_id)
+                q.title = title
+                q.description_markdown = description_markdown
+                q.function_name = function_name
+                q.return_type = return_type
+                q.takes_input = takes_input
+                q.parameters = parameters
+                q.starter_code = starter_code
+                q.save()
+            else:
+                max_order = cls.questions.count() + 1
+                q = ClassQuestion.objects.create(
+                    lab_class=cls,
+                    order=max_order,
+                    title=title,
+                    description_markdown=description_markdown,
+                    function_name=function_name,
+                    return_type=return_type,
+                    takes_input=takes_input,
+                    parameters=parameters,
+                    starter_code=starter_code,
+                )
+
+            q.test_cases.all().delete()
+            for idx, tc in enumerate(test_cases_data, start=1):
+                ClassTestCase.objects.create(
+                    question=q,
+                    order=tc.get("order", idx),
+                    input_params=tc.get("input_params", {}),
+                    input_data=tc.get("input_data", ""),
+                    expected_output=tc.get("expected_output", ""),
+                    is_hidden=bool(tc.get("is_hidden", False)),
+                )
+
+        return JsonResponse({
+            "status": "ok",
+            "question": _serialize_class_question(q, include_hidden=True),
+        })
+
+    def delete(self, request, code):  # type: ignore[override]
+        cls = _teacher_class(request, code)
+        try:
+            payload = json.loads(request.body.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JsonResponse({"status": "error", "error": "Invalid JSON"}, status=400)
+        q_id = payload.get("id")
+        if not q_id:
+            return JsonResponse({"status": "error", "error": "Missing id"}, status=400)
+        q = get_object_or_404(ClassQuestion, lab_class=cls, pk=q_id)
+        q.delete()
+        return JsonResponse({"status": "ok"})
+
+
+class ClassQuestionPublishAPI(TeacherRequiredMixin, View):
+    """Teacher API: publish a live question to all students."""
+
+    def post(self, request, code, pk):  # type: ignore[override]
+        cls = _teacher_class(request, code)
+        q = get_object_or_404(ClassQuestion, lab_class=cls, pk=pk)
+        with transaction.atomic():
+            cls.questions.exclude(pk=q.pk).update(is_published=False)
+            q.is_published = True
+            q.published_at = timezone.now()
+            q.save(update_fields=["is_published", "published_at"])
+
+        return JsonResponse({
+            "status": "ok",
+            "question": _serialize_class_question(q, include_hidden=True),
+        })
+
+
+class ClassQuestionWithdrawAPI(TeacherRequiredMixin, View):
+    """Teacher API: withdraw active live question."""
+
+    def post(self, request, code, pk):  # type: ignore[override]
+        cls = _teacher_class(request, code)
+        q = get_object_or_404(ClassQuestion, lab_class=cls, pk=pk)
+        q.is_published = False
+        q.save(update_fields=["is_published"])
+        return JsonResponse({"status": "ok"})
+
+
+class ClassQuestionResultsAPI(TeacherRequiredMixin, View):
+    """Teacher API: live submission metrics and roll breakdown."""
+
+    def get(self, request, code, pk):  # type: ignore[override]
+        cls = _teacher_class(request, code)
+        q = get_object_or_404(ClassQuestion, lab_class=cls, pk=pk)
+        joined_count = cls.attendance.filter(left_at__isnull=True).count()
+        submissions = q.submissions.select_related("attendance")
+        sub_list = [
+            {
+                "roll_number": s.attendance.roll_number,
+                "name": s.attendance.name,
+                "passed": s.passed,
+                "language": s.language,
+                "code": s.code,
+                "test_results": s.test_results,
+                "submitted_at": s.submitted_at.strftime("%H:%M:%S"),
+            }
+            for s in submissions
+        ]
+        return JsonResponse({
+            "status": "ok",
+            "question_id": q.pk,
+            "total_joined": joined_count,
+            "submitted_count": len(sub_list),
+            "passed_count": sum(1 for s in sub_list if s["passed"]),
+            "submissions": sub_list,
+        })
+
+
+class ClassActiveQuestionAPI(View):
+    """Student API: fetch the current active question if joined."""
+
+    def get(self, request, code):  # type: ignore[override]
+        cls = get_object_or_404(LabClass, code=code)
+        attendance = _current_student(request, cls)
+        if attendance is None:
+            return JsonResponse({"error": "Forbidden"}, status=403)
+
+        active_q = (
+            cls.questions.filter(is_published=True)
+            .order_by("-published_at", "-id")
+            .first()
+        )
+        if not active_q:
+            return JsonResponse({"active": False})
+
+        sub = ClassQuestionSubmission.objects.filter(
+            attendance=attendance, question=active_q
+        ).first()
+        q_data = _serialize_class_question(active_q, include_hidden=False)
+        return JsonResponse({
+            "active": True,
+            "question": q_data,
+            "submission": {
+                "passed": sub.passed,
+                "code": sub.code,
+                "language": sub.language,
+            }
+            if sub
+            else None,
+        })
+
+
+class ClassQuestionSubmitAPI(View):
+    """Student API: submit test results and code for an active question."""
+
+    def post(self, request, code, pk):  # type: ignore[override]
+        cls = get_object_or_404(LabClass, code=code)
+        attendance = _current_student(request, cls)
+        if attendance is None:
+            return JsonResponse({"error": "Forbidden"}, status=403)
+
+        q = get_object_or_404(ClassQuestion, lab_class=cls, pk=pk)
+        try:
+            payload = json.loads(request.body.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JsonResponse({"error": "Invalid JSON"}, status=400)
+
+        language = payload.get("language", "").strip() or "python"
+        code_text = payload.get("code", "")
+        passed = bool(payload.get("passed", False))
+        test_results = payload.get("test_results", [])
+
+        submission, _ = ClassQuestionSubmission.objects.update_or_create(
+            attendance=attendance,
+            question=q,
+            defaults={
+                "language": language,
+                "code": code_text,
+                "passed": passed,
+                "test_results": test_results,
+            },
+        )
+        return JsonResponse({"status": "ok", "passed": submission.passed})
+

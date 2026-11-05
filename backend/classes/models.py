@@ -298,3 +298,119 @@ class LabClass(models.Model):
             self.status == ClassStatus.PENDING
             and (timezone.now() - self.created_at).total_seconds() > 24 * 60 * 60
         )
+
+
+class ClassQuestion(models.Model):
+    """An interactive coding question authored during a live class broadcast."""
+
+    lab_class = models.ForeignKey(
+        LabClass,
+        on_delete=models.CASCADE,
+        related_name="questions",
+    )
+    order = models.PositiveIntegerField(default=1)
+    title = models.CharField(max_length=255)
+    description_markdown = models.TextField(help_text="Problem statement in Markdown format.")
+    function_name = models.CharField(
+        max_length=100,
+        default="solve",
+        blank=True,
+        help_text="Name of the entry method or function.",
+    )
+    return_type = models.CharField(
+        max_length=50,
+        default="void",
+        blank=True,
+        help_text="Return type such as int, str, bool, list[int], or void.",
+    )
+    takes_input = models.BooleanField(
+        default=True,
+        help_text="Whether this question accepts input parameters.",
+    )
+    parameters = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="List of parameters with name and type.",
+    )
+    starter_code = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Map of language to default starter boilerplate.",
+    )
+    is_published = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text="Whether this question is actively presented to students.",
+    )
+    published_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self) -> str:
+        status_str = "Published" if self.is_published else "Draft"
+        return f"{self.lab_class.code} - Q{self.order}: {self.title} [{status_str}]"
+
+
+class ClassTestCase(models.Model):
+    """A test case for a live class question."""
+
+    question = models.ForeignKey(
+        ClassQuestion,
+        on_delete=models.CASCADE,
+        related_name="test_cases",
+    )
+    order = models.PositiveIntegerField(default=1)
+    input_params = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Map of parameter name to value string.",
+    )
+    input_data = models.TextField(blank=True, help_text="Standard input passed to student code.")
+    expected_output = models.TextField(help_text="Expected standard output.")
+    is_hidden = models.BooleanField(
+        default=False,
+        help_text="If true, inputs and expected outputs are hidden from student during tests.",
+    )
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self) -> str:
+        visibility = "Hidden" if self.is_hidden else "Visible"
+        return f"Case #{self.order} ({visibility})"
+
+
+class ClassQuestionSubmission(models.Model):
+    """A student's solution and evaluation results for a live class question."""
+
+    attendance = models.ForeignKey(
+        "attendance.Attendance",
+        on_delete=models.CASCADE,
+        related_name="question_submissions",
+    )
+    question = models.ForeignKey(
+        ClassQuestion,
+        on_delete=models.CASCADE,
+        related_name="submissions",
+    )
+    language = models.CharField(max_length=20)
+    code = models.TextField()
+    passed = models.BooleanField(default=False, db_index=True)
+    test_results = models.JSONField(default=list, blank=True)
+    submitted_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-submitted_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["attendance", "question"],
+                name="unique_class_question_submission",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        status_text = "Passed" if self.passed else "Failed"
+        return f"{self.attendance.roll_number} - {self.question.title} [{status_text}]"
+

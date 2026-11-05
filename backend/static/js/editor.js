@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-// Monaco editor integration, split-view resizing, and client-side code runner.
+// Monaco editor integration, split-view resizing, LeetCode challenge runner, and code runner.
 
 /* global require, monaco */
 
@@ -67,6 +67,48 @@
   let activeExecutionId = 0;
   let executionTimeoutTimer = null;
 
+  const T = window.LabCastTypes || {};
+  const LD = window.LeetCodeDrawer || {};
+  const TE = window.TestEvaluator || {};
+
+  let activeQuestion = window.INITIAL_ACTIVE_QUESTION || null;
+  let currentMode = "scratchpad";
+  let activeTestcaseIndex = 0;
+  let activeResultCaseIndex = 0;
+  let lastChallengeResults = [];
+
+  // Left pane tabs and PiP elements
+  const tabBtnStream = document.getElementById("tab-btn-stream");
+  const tabBtnChallenge = document.getElementById("tab-btn-challenge");
+  const challengeTabTitle = document.getElementById("challenge-tab-title");
+  const btnTogglePip = document.getElementById("btn-toggle-pip");
+  const videoContainer = document.getElementById("video-container");
+  const challengeSpecsContainer = document.getElementById("challenge-specs-container");
+  const challengeMarkdownView = document.getElementById("challenge-markdown-view");
+  const challengeSampleCasesContainer = document.getElementById("challenge-sample-cases-container");
+  const floatingPipContainer = document.getElementById("floating-pip-container");
+  const btnCloseFloatingPip = document.getElementById("btn-close-floating-pip");
+
+  // Right pane mode elements
+  const editorModeToggle = document.getElementById("editor-mode-toggle");
+  const btnModeScratchpad = document.getElementById("btn-mode-scratchpad");
+  const btnModeChallenge = document.getElementById("btn-mode-challenge");
+  const btnSubmitSolution = document.getElementById("btn-submit-solution");
+  const btnResetCode = document.getElementById("btn-reset-code");
+
+  // Console drawer view elements
+  const scratchpadConsoleView = document.getElementById("scratchpad-console-view");
+  const leetcodeDrawerHost = document.getElementById("leetcode-drawer-host");
+  const tabTestcaseBtn = document.getElementById("tab-btn-testcase");
+  const tabResultsBtn = document.getElementById("tab-btn-test-results");
+  const drawerTestcase = document.getElementById("drawer-tab-testcase");
+  const drawerResults = document.getElementById("drawer-tab-results");
+  const testcaseTabsContainer = document.getElementById("testcase-tabs-container");
+  const testcaseParamsDisplay = document.getElementById("testcase-params-display");
+  const resultStatusBanner = document.getElementById("result-status-banner");
+  const resultCaseTabsContainer = document.getElementById("result-case-tabs-container");
+  const resultCaseDetail = document.getElementById("result-case-detail");
+
   // ---------------------------------------------------------------------------
   // Local storage helpers
   // ---------------------------------------------------------------------------
@@ -80,6 +122,29 @@
     } catch (_) {}
   }
 
+  function getRoomId() {
+    if (typeof ROOM_ID !== "undefined" && ROOM_ID) return String(ROOM_ID);
+    if (window.ROOM_ID) return String(window.ROOM_ID);
+    const m = window.location.pathname.match(/\/(?:classes\/)?(\d+)/);
+    return m ? m[1] : "";
+  }
+
+  function getChallengeCode(q, lang) {
+    if (!q) return "";
+    const key = `labcast_class_${getRoomId()}_q${q.id}_${lang}`;
+    const saved = localStorage.getItem(key);
+    if (saved) return saved;
+    if (q.submitted_code && q.submitted_language === lang) return q.submitted_code;
+    return T.getQuestionStarterCode ? T.getQuestionStarterCode(q, lang) : "";
+  }
+
+  function saveChallengeCode(qId, lang, code) {
+    if (!qId) return;
+    try {
+      localStorage.setItem(`labcast_class_${getRoomId()}_q${qId}_${lang}`, code);
+    } catch (_) {}
+  }
+
   // ---------------------------------------------------------------------------
   // Monaco Initialization
   // ---------------------------------------------------------------------------
@@ -90,7 +155,9 @@
 
   function setupMonaco() {
     const initialLang = langSelect.value || "python";
-    const initialCode = getSavedCode(initialLang);
+    const initialCode = currentMode === "challenge" && activeQuestion
+      ? getChallengeCode(activeQuestion, initialLang)
+      : getSavedCode(initialLang);
 
     require.config({ paths: { vs: "/static/vendor/monaco/vs" } });
 
@@ -115,12 +182,27 @@
 
       // Save code changes to local storage on edit
       monacoInstance.onDidChangeModelContent(() => {
-        saveCode(langSelect.value, monacoInstance.getValue());
+        if (currentMode === "challenge" && activeQuestion) {
+          saveChallengeCode(activeQuestion.id, langSelect.value, monacoInstance.getValue());
+        } else {
+          saveCode(langSelect.value, monacoInstance.getValue());
+        }
       });
 
       // Keyboard shortcut: Ctrl+Enter or Cmd+Enter to run
       monacoInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-        executeCode();
+        if (currentMode === "challenge" && activeQuestion) {
+          runChallengeTests();
+        } else {
+          executeCode();
+        }
+      });
+
+      // Keyboard shortcut: Ctrl+Shift+Enter to submit challenge
+      monacoInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => {
+        if (currentMode === "challenge" && activeQuestion) {
+          submitChallengeSolution();
+        }
       });
 
       // Observe theme changes on html tag
@@ -133,6 +215,11 @@
         attributes: true,
         attributeFilter: ["data-theme"],
       });
+
+      // Initial check for pre-loaded active question
+      if (activeQuestion) {
+        handleQuestionPublished(activeQuestion, true);
+      }
     });
   }
 
@@ -145,7 +232,11 @@
       if (model) {
         monaco.editor.setModelLanguage(model, lang === "c" || lang === "cpp" ? "cpp" : lang);
       }
-      monacoInstance.setValue(getSavedCode(lang));
+      if (currentMode === "challenge" && activeQuestion) {
+        monacoInstance.setValue(getChallengeCode(activeQuestion, lang));
+      } else {
+        monacoInstance.setValue(getSavedCode(lang));
+      }
     });
   }
 
@@ -354,8 +445,464 @@
   }
 
   if (runBtn) {
-    runBtn.addEventListener("click", executeCode);
+    runBtn.addEventListener("click", () => {
+      if (currentMode === "challenge" && activeQuestion) {
+        runChallengeTests();
+      } else {
+        executeCode();
+      }
+    });
   }
+
+  // ---------------------------------------------------------------------------
+  // In-Class Challenge Workspace Integration
+  // ---------------------------------------------------------------------------
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  window.switchDrawerTab = function (tab) {
+    if (tab === "testcase") {
+      if (tabTestcaseBtn) tabTestcaseBtn.classList.add("active");
+      if (tabResultsBtn) tabResultsBtn.classList.remove("active");
+      if (drawerTestcase) drawerTestcase.style.display = "block";
+      if (drawerResults) drawerResults.style.display = "none";
+    } else {
+      if (tabResultsBtn) tabResultsBtn.classList.add("active");
+      if (tabTestcaseBtn) tabTestcaseBtn.classList.remove("active");
+      if (drawerResults) drawerResults.style.display = "block";
+      if (drawerTestcase) drawerTestcase.style.display = "none";
+    }
+  };
+
+  function switchLeftPane(view) {
+    if (view === "challenge" && activeQuestion) {
+      if (tabBtnChallenge) tabBtnChallenge.classList.add("active");
+      if (tabBtnStream) tabBtnStream.classList.remove("active");
+      if (videoContainer) videoContainer.style.display = "none";
+      if (challengeSpecsContainer) challengeSpecsContainer.style.display = "block";
+    } else {
+      if (tabBtnStream) tabBtnStream.classList.add("active");
+      if (tabBtnChallenge) tabBtnChallenge.classList.remove("active");
+      if (challengeSpecsContainer) challengeSpecsContainer.style.display = "none";
+      if (videoContainer) videoContainer.style.display = "flex";
+      returnVideoFromFloatingPip();
+    }
+  }
+
+  function returnVideoFromFloatingPip() {
+    if (!floatingPipContainer) return;
+    floatingPipContainer.style.display = "none";
+    const target = document.getElementById("floating-pip-video-target");
+    const videoEl = window.getLiveVideoElement
+      ? window.getLiveVideoElement()
+      : (target ? target.querySelector("video") : null);
+    if (videoEl && videoContainer && target && target.contains(videoEl)) {
+      videoContainer.appendChild(videoEl);
+    }
+  }
+
+  function toggleFloatingPip() {
+    if (!floatingPipContainer) return;
+    const isFloating = floatingPipContainer.style.display !== "none";
+    const videoEl = window.getLiveVideoElement
+      ? window.getLiveVideoElement()
+      : (videoContainer ? videoContainer.querySelector("video") : null);
+
+    if (isFloating) {
+      returnVideoFromFloatingPip();
+    } else {
+      if (videoEl && videoContainer) {
+        const target = document.getElementById("floating-pip-video-target");
+        if (target) {
+          target.innerHTML = "";
+          target.appendChild(videoEl);
+          floatingPipContainer.style.display = "block";
+        }
+      }
+    }
+  }
+
+  async function togglePip() {
+    const videoEl = window.getLiveVideoElement
+      ? window.getLiveVideoElement()
+      : (videoContainer ? videoContainer.querySelector("video") : null);
+    if (!videoEl) return;
+
+    if (document.pictureInPictureElement) {
+      try {
+        await document.exitPictureInPicture();
+        return;
+      } catch (_) {}
+    }
+
+    if ("requestPictureInPicture" in videoEl && document.pictureInPictureEnabled) {
+      try {
+        await videoEl.requestPictureInPicture();
+        return;
+      } catch (_) {
+        // Fallback to floating in-page PiP if native PiP request fails
+      }
+    }
+
+    toggleFloatingPip();
+  }
+
+  function renderChallengeSpecs() {
+    if (!activeQuestion) return;
+    if (challengeTabTitle) {
+      challengeTabTitle.textContent = activeQuestion.title || "Challenge";
+    }
+    if (challengeMarkdownView) {
+      if (typeof marked !== "undefined" && marked.parse) {
+        challengeMarkdownView.innerHTML = marked.parse(activeQuestion.description_markdown || "");
+      } else {
+        challengeMarkdownView.textContent = activeQuestion.description_markdown || "";
+      }
+    }
+    if (challengeSampleCasesContainer) {
+      challengeSampleCasesContainer.innerHTML = "";
+      const testCases = (activeQuestion.test_cases || []).filter((tc) => !tc.is_hidden);
+      if (testCases.length === 0) {
+        challengeSampleCasesContainer.innerHTML = "<p class='text-xs text-muted'>No public test cases provided.</p>";
+      } else {
+        testCases.forEach((tc, idx) => {
+          const card = document.createElement("div");
+          card.className = "testcase-result-card";
+          let inner = `<strong>Example ${idx + 1}:</strong><br>`;
+          if (activeQuestion.takes_input !== false) {
+            const params = activeQuestion.parameters || [];
+            if (params.length === 0) {
+              inner += `<span class="text-muted">Input:</span> <code>${escapeHtml(tc.input_data || "(none)")}</code><br>`;
+            } else {
+              const paramParts = params.map((p) => {
+                const val = tc.input_params && tc.input_params[p.name] !== undefined
+                  ? tc.input_params[p.name]
+                  : "";
+                return `${escapeHtml(p.name)} = ${escapeHtml(val)}`;
+              });
+              inner += `<span class="text-muted">Input:</span> <code>${paramParts.join(", ")}</code><br>`;
+            }
+          }
+          inner += `<span class="text-muted">Output:</span> <code>${escapeHtml(tc.expected_output || "")}</code>`;
+          card.innerHTML = inner;
+          challengeSampleCasesContainer.appendChild(card);
+        });
+      }
+    }
+  }
+
+  function renderDrawerTestcases() {
+    if (LD && LD.renderTestcaseDrawer) {
+      LD.renderTestcaseDrawer(
+        testcaseTabsContainer,
+        testcaseParamsDisplay,
+        activeQuestion,
+        activeTestcaseIndex,
+        (newIdx) => {
+          activeTestcaseIndex = newIdx;
+          renderDrawerTestcases();
+        }
+      );
+    }
+  }
+
+  function setChallengeMode(mode) {
+    currentMode = mode;
+    const lang = langSelect ? langSelect.value : "python";
+
+    if (mode === "challenge") {
+      if (btnModeChallenge) btnModeChallenge.classList.add("active");
+      if (btnModeScratchpad) btnModeScratchpad.classList.remove("active");
+      if (btnSubmitSolution) btnSubmitSolution.style.display = "";
+      if (btnResetCode) btnResetCode.style.display = "";
+      if (runBtn) {
+        runBtn.innerHTML = '<i class="fa-solid fa-flask"></i> Run Tests <kbd>Ctrl+Enter</kbd>';
+      }
+      if (scratchpadConsoleView) scratchpadConsoleView.style.display = "none";
+      if (leetcodeDrawerHost) leetcodeDrawerHost.style.display = "block";
+
+      if (monacoInstance && activeQuestion) {
+        monacoInstance.setValue(getChallengeCode(activeQuestion, lang));
+      }
+      renderDrawerTestcases();
+    } else {
+      if (btnModeScratchpad) btnModeScratchpad.classList.add("active");
+      if (btnModeChallenge) btnModeChallenge.classList.remove("active");
+      if (btnSubmitSolution) btnSubmitSolution.style.display = "none";
+      if (btnResetCode) btnResetCode.style.display = "none";
+      if (runBtn) {
+        runBtn.innerHTML = '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
+      }
+      if (leetcodeDrawerHost) leetcodeDrawerHost.style.display = "none";
+      if (scratchpadConsoleView) scratchpadConsoleView.style.display = "flex";
+
+      if (monacoInstance) {
+        monacoInstance.setValue(getSavedCode(lang));
+      }
+    }
+    updateMonacoLayout();
+  }
+
+  function runChallengeTests(onComplete) {
+    if (!activeQuestion || !monacoInstance) return;
+
+    window.switchDrawerTab("results");
+    if (resultStatusBanner) {
+      resultStatusBanner.innerHTML = '<div class="text-xs text-muted"><i class="fa-solid fa-rotate-right fa-spin"></i> Running test cases...</div>';
+    }
+    if (runStatus) runStatus.textContent = "Testing…";
+    if (runBtn) runBtn.disabled = true;
+    if (btnSubmitSolution) btnSubmitSolution.disabled = true;
+
+    const code = monacoInstance.getValue();
+    const lang = langSelect ? langSelect.value : "python";
+
+    TE.runAllTests({
+      question: activeQuestion,
+      code: code,
+      language: lang,
+      onAllDone: (results, allPassed, durationMs) => {
+        lastChallengeResults = results;
+        activeResultCaseIndex = 0;
+        if (runBtn) runBtn.disabled = false;
+        if (btnSubmitSolution) btnSubmitSolution.disabled = false;
+        if (runStatus) {
+          const passedCount = results.filter((r) => r.passed).length;
+          runStatus.textContent = `${passedCount}/${results.length} passed (${durationMs}ms)`;
+        }
+        if (LD && LD.renderResults) {
+          LD.renderResults(
+            resultStatusBanner,
+            resultCaseTabsContainer,
+            resultCaseDetail,
+            activeQuestion,
+            results,
+            activeResultCaseIndex,
+            (newIdx) => {
+              activeResultCaseIndex = newIdx;
+              LD.renderResults(
+                resultStatusBanner,
+                resultCaseTabsContainer,
+                resultCaseDetail,
+                activeQuestion,
+                lastChallengeResults,
+                activeResultCaseIndex
+              );
+            }
+          );
+        }
+        if (typeof onComplete === "function") {
+          onComplete(results, allPassed);
+        }
+      },
+    });
+  }
+
+  function getCsrfCookie() {
+    const match = document.cookie.match(/(^|;)\s*csrftoken\s*=\s*([^;]+)/);
+    return match ? decodeURIComponent(match[2]) : "";
+  }
+
+  function getCsrfToken() {
+    if (typeof CSRF !== "undefined" && CSRF) return CSRF;
+    if (window.CSRF) return window.CSRF;
+    return getCsrfCookie();
+  }
+
+  async function submitChallengeSolution() {
+    if (!activeQuestion || !monacoInstance) return;
+    const roomId = getRoomId();
+    if (!roomId) return;
+
+    if (btnSubmitSolution) {
+      btnSubmitSolution.disabled = true;
+      btnSubmitSolution.innerHTML = '<i class="fa-solid fa-rotate-right fa-spin"></i> Submitting…';
+    }
+
+    runChallengeTests(async (results, allPassed) => {
+      const code = monacoInstance.getValue();
+      const lang = langSelect ? langSelect.value : "python";
+      const submitUrl = `/classes/${encodeURIComponent(roomId)}/questions/${activeQuestion.id}/submit/`;
+
+      try {
+        const resp = await fetch(submitUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCsrfToken(),
+          },
+          body: JSON.stringify({
+            language: lang,
+            code: code,
+            passed: allPassed,
+            test_results: results,
+          }),
+        });
+        const data = await resp.json();
+        if (resp.ok && data.status === "ok") {
+          activeQuestion.submitted_code = code;
+          activeQuestion.submitted_language = lang;
+          activeQuestion.submission_passed = allPassed;
+          if (runStatus) {
+            runStatus.textContent = allPassed ? "Submitted: All Passed!" : "Submitted";
+          }
+          if (btnSubmitSolution) {
+            btnSubmitSolution.innerHTML = allPassed
+              ? '<i class="fa-solid fa-check"></i> Solved'
+              : '<i class="fa-solid fa-paper-plane"></i> Submitted';
+          }
+        } else {
+          if (runStatus) runStatus.textContent = data.error || "Submission failed";
+          if (btnSubmitSolution) {
+            btnSubmitSolution.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Submit';
+          }
+        }
+      } catch (err) {
+        if (runStatus) runStatus.textContent = "Error submitting: " + err.message;
+        if (btnSubmitSolution) {
+          btnSubmitSolution.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Submit';
+        }
+      } finally {
+        if (btnSubmitSolution) btnSubmitSolution.disabled = false;
+      }
+    });
+  }
+
+  function resetChallengeCode() {
+    if (!activeQuestion || !monacoInstance) return;
+    const lang = langSelect ? langSelect.value : "python";
+    if (confirm("Reset challenge code to default starter code?")) {
+      const defaultCode = T.getQuestionStarterCode ? T.getQuestionStarterCode(activeQuestion, lang) : "";
+      monacoInstance.setValue(defaultCode);
+      saveChallengeCode(activeQuestion.id, lang, defaultCode);
+    }
+  }
+
+  function handleQuestionPublished(q, isInitial) {
+    if (!q) return;
+    activeQuestion = q;
+    activeTestcaseIndex = 0;
+    activeResultCaseIndex = 0;
+    lastChallengeResults = [];
+
+    if (tabBtnChallenge) tabBtnChallenge.style.display = "inline-flex";
+    if (editorModeToggle) editorModeToggle.style.display = "inline-flex";
+
+    renderChallengeSpecs();
+    renderDrawerTestcases();
+
+    if (!isInitial) {
+      switchLeftPane("challenge");
+      setChallengeMode("challenge");
+    } else {
+      if (q.submitted_code || q.has_submitted) {
+        if (btnSubmitSolution) {
+          btnSubmitSolution.innerHTML = q.submitted_passed
+            ? '<i class="fa-solid fa-check"></i> Solved'
+            : '<i class="fa-solid fa-paper-plane"></i> Submitted';
+        }
+      }
+    }
+  }
+
+  function handleQuestionWithdrawn(qId) {
+    if (activeQuestion && (!qId || activeQuestion.id === qId)) {
+      activeQuestion = null;
+      if (tabBtnChallenge) tabBtnChallenge.style.display = "none";
+      if (editorModeToggle) editorModeToggle.style.display = "none";
+      switchLeftPane("stream");
+      setChallengeMode("scratchpad");
+    }
+  }
+
+  if (tabBtnStream) {
+    tabBtnStream.addEventListener("click", () => switchLeftPane("stream"));
+  }
+  if (tabBtnChallenge) {
+    tabBtnChallenge.addEventListener("click", () => switchLeftPane("challenge"));
+  }
+  if (btnTogglePip) {
+    btnTogglePip.addEventListener("click", togglePip);
+  }
+  if (btnCloseFloatingPip) {
+    btnCloseFloatingPip.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleFloatingPip();
+    });
+  }
+  if (floatingPipContainer) {
+    floatingPipContainer.addEventListener("dblclick", () => {
+      toggleFloatingPip();
+      switchLeftPane("stream");
+    });
+  }
+
+  if (btnModeScratchpad) {
+    btnModeScratchpad.addEventListener("click", () => setChallengeMode("scratchpad"));
+  }
+  if (btnModeChallenge) {
+    btnModeChallenge.addEventListener("click", () => setChallengeMode("challenge"));
+  }
+  if (btnSubmitSolution) {
+    btnSubmitSolution.addEventListener("click", submitChallengeSolution);
+  }
+  if (btnResetCode) {
+    btnResetCode.addEventListener("click", resetChallengeCode);
+  }
+
+  // Hotkey handlers
+  window.addEventListener("keydown", (e) => {
+    if (e.altKey && (e.key === "q" || e.key === "Q")) {
+      e.preventDefault();
+      if (!activeQuestion) return;
+      const isChallengeActive = challengeSpecsContainer && challengeSpecsContainer.style.display !== "none";
+      switchLeftPane(isChallengeActive ? "stream" : "challenge");
+    }
+    if (e.altKey && (e.key === "p" || e.key === "P")) {
+      e.preventDefault();
+      togglePip();
+    }
+  });
+
+  // Global event receivers
+  window.onLiveQuestionPublished = (q) => handleQuestionPublished(q, false);
+  window.onLiveQuestionWithdrawn = (qId) => handleQuestionWithdrawn(qId);
+
+  let isFetchingActiveQuestion = false;
+  window.onClassStatusUpdate = async function (status) {
+    if (!status) return;
+    const activeQId = status.active_question_id;
+
+    if (activeQId) {
+      if ((!activeQuestion || activeQuestion.id !== activeQId) && !isFetchingActiveQuestion) {
+        isFetchingActiveQuestion = true;
+        try {
+          const roomId = getRoomId();
+          const url = (typeof ACTIVE_QUESTION_API_URL !== "undefined" && ACTIVE_QUESTION_API_URL)
+            ? ACTIVE_QUESTION_API_URL
+            : (window.ACTIVE_QUESTION_API_URL || `/classes/${encodeURIComponent(roomId)}/questions/active/`);
+          const resp = await fetch(url);
+          const data = await resp.json();
+          if (data.active && data.question) {
+            handleQuestionPublished(data.question, false);
+          }
+        } catch (_) {
+        } finally {
+          isFetchingActiveQuestion = false;
+        }
+      }
+    } else {
+      if (activeQuestion) {
+        handleQuestionWithdrawn(activeQuestion.id);
+      }
+    }
+  };
 
   if (clearConsoleBtn && consoleOutput) {
     clearConsoleBtn.addEventListener("click", () => {
@@ -739,4 +1286,7 @@
   // Start editor
   setupMonaco();
   initWorker();
+  if (activeQuestion) {
+    handleQuestionPublished(activeQuestion, true);
+  }
 })();

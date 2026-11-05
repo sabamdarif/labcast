@@ -557,8 +557,9 @@
         let stderrBuffer = "";
 
         // Build args list for LeetCode harness
+        const isConsoleMode = (q.takes_input === false && (!q.parameters || q.parameters.length === 0)) || q.function_name === "main";
         const argsList = [];
-        if (q.takes_input !== false && Array.isArray(q.parameters)) {
+        if (!isConsoleMode && Array.isArray(q.parameters)) {
           q.parameters.forEach((p) => {
             const rawVal = tc.input_params && tc.input_params[p.name] !== undefined
               ? tc.input_params[p.name]
@@ -568,10 +569,16 @@
               parsed = JSON.parse(rawVal);
             } catch (_) {}
             argsList.push(parsed);
+            if (lang === "c") {
+              const isArr = (p.type || "").includes("list") || (p.type || "").includes("*") || (p.type || "").includes("[]");
+              if (isArr) {
+                argsList.push(Array.isArray(parsed) ? parsed.length : 0);
+              }
+            }
           });
         }
 
-        const harnessMeta = {
+        const harnessMeta = isConsoleMode ? null : {
           functionName: q.function_name || "solve",
           returnType: q.return_type || "void",
           takesInput: q.takes_input !== false,

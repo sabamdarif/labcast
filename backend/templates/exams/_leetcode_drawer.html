@@ -1,0 +1,24 @@
+<!-- LeetCode Test and Results Drawer Content -->
+<div class="console-header" id="console-header">
+  <div class="flex gap-1 items-center">
+    <button type="button" class="btn btn-xs btn-ghost active" id="tab-btn-testcase" onclick="if(window.switchDrawerTab) window.switchDrawerTab('testcase')">
+      <i class="fa-solid fa-square-check"></i> Testcase
+    </button>
+    <button type="button" class="btn btn-xs btn-ghost" id="tab-btn-test-results" onclick="if(window.switchDrawerTab) window.switchDrawerTab('results')">
+      <i class="fa-solid fa-terminal"></i> Test Result
+    </button>
+  </div>
+</div>
+
+<!-- Testcase Definition Tab -->
+<div id="drawer-tab-testcase" class="p-1" style="height: calc(100% - 35px); overflow-y: auto;">
+  <div class="flex gap-1 mb-2" id="testcase-tabs-container"></div>
+  <div id="testcase-params-display" class="font-mono text-xs"></div>
+</div>
+
+<!-- Test Results Tab -->
+<div id="drawer-tab-results" class="p-1" style="display: none; height: calc(100% - 35px); overflow-y: auto;">
+  <div id="result-status-banner" class="mb-2"></div>
+  <div class="flex gap-1 mb-2" id="result-case-tabs-container"></div>
+  <div id="result-case-detail" class="font-mono text-xs"></div>
+</div>

@@ -154,9 +154,9 @@ function fallbackRunC(code, emitStdout, emitStderr, harnessMeta) {
   let cleaned = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   cleaned = cleaned.replace(/^\s*#include\s*<[^>]+>\s*$/gm, '');
   cleaned = cleaned.replace(/^\s*#define\s+([A-Za-z0-9_]+)\s+([^\n]+)$/gm, 'const $1 = $2;');
-  cleaned = cleaned.replace(/\b(?:int|void)\s+main\s*\([^)]*\)\s*\{/, 'function __main__() {');
-  cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|void)\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m, fnName, args) => {
-    const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop()).filter(Boolean).join(', ');
+  cleaned = cleaned.replace(/\b(?:int|void)\s*\*?\s*main\s*\([^)]*\)\s*\{/, 'function __main__() {');
+  cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|void)[\s*]+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m, fnName, args) => {
+    const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop().replace(/[*&\[\]]/g, '')).filter(Boolean).join(', ');
     return 'function ' + fnName + '(' + cleanArgs + ') {';
   });
   cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|unsigned|auto)\b\s+([^;]+);/g, (m, vars) => {

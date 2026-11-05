@@ -139,6 +139,17 @@ async function stopBroadcast() {
   if (sb) sb.disabled = false;
 }
 
+window.broadcastLiveKitData = async function (dataObj) {
+  if (_room && _room.localParticipant) {
+    try {
+      const payload = new TextEncoder().encode(JSON.stringify(dataObj));
+      await _room.localParticipant.publishData(payload, { reliable: true });
+    } catch (err) {
+      console.warn("LiveKit publishData error:", err);
+    }
+  }
+};
+
 // ---------------------------------------------------------------------------
 // Init
 // ---------------------------------------------------------------------------

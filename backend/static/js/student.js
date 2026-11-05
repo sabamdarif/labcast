@@ -31,6 +31,9 @@ if (STATUS_URL) {
       const r = await fetch(STATUS_URL);
       const d = await r.json();
       if (d.status === "ENDED") location.reload();
+      if (typeof window.onClassStatusUpdate === "function") {
+        window.onClassStatusUpdate(d);
+      }
     } catch (_) {}
   }, 3000);
 }
@@ -145,6 +148,22 @@ async function connectViewer() {
     }
     if (statusEl) statusEl.textContent = "Watching";
   });
+
+  room.on(RoomEvent.DataReceived, (payload) => {
+    try {
+      const str = new TextDecoder().decode(payload);
+      const data = JSON.parse(str);
+      if (data.type === "QUESTION_PUBLISHED" && typeof window.onLiveQuestionPublished === "function") {
+        window.onLiveQuestionPublished(data.question);
+      } else if (data.type === "QUESTION_WITHDRAWN" && typeof window.onLiveQuestionWithdrawn === "function") {
+        window.onLiveQuestionWithdrawn(data.question_id);
+      }
+    } catch (err) {
+      console.warn("LiveKit data received error:", err);
+    }
+  });
+
+  window.getLiveVideoElement = () => (container ? container.querySelector("video") : null);
 
   room.on(RoomEvent.TrackUnsubscribed, (track) => {
     track.detach();

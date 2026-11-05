@@ -6,6 +6,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'vendor/monaco/vs/editor/editor.main.css' %}">
+<link rel="stylesheet" href="{% static 'css/leetcode_drawer.css' %}">
 <style>
 .exam-nav-bar {
   display: flex;
@@ -23,131 +24,6 @@
   gap: 0.5rem;
   overflow-x: auto;
   align-items: center;
-}
-.q-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.35rem 0.85rem;
-  border-radius: var(--radius-full);
-  font-size: 0.85rem;
-  font-weight: 600;
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--foreground);
-  cursor: pointer;
-  transition: all 0.15s ease;
-  white-space: nowrap;
-}
-.q-pill:hover {
-  border-color: var(--border-hover);
-}
-.q-pill.active {
-  border-color: var(--primary);
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--ring);
-}
-.q-pill.passed {
-  border-color: var(--success);
-  background: var(--success-bg);
-  color: var(--success-foreground);
-}
-.q-pill.passed.active {
-  box-shadow: 0 0 0 2px var(--success-border);
-}
-.testcase-result-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-container-lowest);
-  padding: 0.75rem 1rem;
-  margin-bottom: 0.5rem;
-  font-size: 0.85rem;
-}
-.testcase-result-card.passed {
-  border-left: 4px solid var(--success);
-}
-.testcase-result-card.failed {
-  border-left: 4px solid var(--destructive);
-}
-
-/* LeetCode Drawer UI */
-.leetcode-case-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.85rem;
-}
-.leetcode-case-btn {
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text-muted);
-  border: 1px solid transparent;
-  border-radius: 6px;
-  padding: 0.35rem 0.85rem;
-  font-size: 0.8rem;
-  font-weight: 500;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  transition: all 0.15s ease;
-}
-.leetcode-case-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--foreground);
-}
-.leetcode-case-btn.active {
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-  font-weight: 600;
-}
-[data-theme="light"] .leetcode-case-btn {
-  background: rgba(0, 0, 0, 0.05);
-  color: #666;
-}
-[data-theme="light"] .leetcode-case-btn:hover {
-  background: rgba(0, 0, 0, 0.08);
-  color: #111;
-}
-[data-theme="light"] .leetcode-case-btn.active {
-  background: rgba(0, 0, 0, 0.12);
-  color: #111;
-}
-
-.leetcode-label {
-  font-size: 0.75rem;
-  font-family: var(--font-mono);
-  color: var(--text-muted);
-  margin-top: 0.65rem;
-  margin-bottom: 0.3rem;
-  font-weight: 500;
-}
-.leetcode-box {
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 0.65rem 0.9rem;
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  color: var(--foreground);
-  width: 100%;
-  box-sizing: border-box;
-  overflow-x: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-  line-height: 1.5;
-}
-[data-theme="light"] .leetcode-box {
-  background: rgba(0, 0, 0, 0.04);
-  color: #1a1a1a;
-  border-color: rgba(0, 0, 0, 0.06);
-}
-.leetcode-status-line {
-  font-size: 1.15rem;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
 }
 </style>
 {% endblock %}
@@ -230,31 +106,7 @@
 
     <!-- Bottom LeetCode Test Drawer -->
     <div id="console-drawer" class="console-drawer">
-      <div class="console-header" id="console-header">
-        <div class="flex gap-1 items-center">
-          <button type="button" class="btn btn-xs btn-ghost active" id="tab-btn-testcase" onclick="switchDrawerTab('testcase')">
-            <i class="fa-solid fa-square-check"></i> Testcase
-          </button>
-          <button type="button" class="btn btn-xs btn-ghost" id="tab-btn-test-results" onclick="switchDrawerTab('results')">
-            <i class="fa-solid fa-terminal"></i> Test Result
-          </button>
-        </div>
-      </div>
-
-      <!-- Testcase Definition Tab -->
-      <div id="drawer-tab-testcase" class="p-1" style="height: calc(100% - 35px); overflow-y: auto;">
-        <div class="flex gap-1 mb-2" id="testcase-tabs-container"></div>
-        <div id="testcase-params-display" class="font-mono text-xs"></div>
-      </div>
-
-      <!-- Test Results Tab -->
-      <div id="drawer-tab-results" class="p-1" style="display: none; height: calc(100% - 35px); overflow-y: auto;">
-        <div id="result-status-banner" class="mb-2">
-          <div class="text-xs text-muted">Click <strong>Run</strong> to evaluate against test cases.</div>
-        </div>
-        <div class="flex gap-1 mb-2" id="result-case-tabs-container" style="display: none;"></div>
-        <div id="result-case-detail" class="font-mono text-xs"></div>
-      </div>
+      {% include "exams/_leetcode_drawer.html" %}
     </div>
   </section>
 </div>
@@ -284,6 +136,7 @@
 </div>
 
 <script src="{% static 'vendor/marked/marked.min.js' %}"></script>
+<script src="{% static 'js/question_types.js' %}"></script>
 <script src="{% static 'vendor/monaco/vs/loader.js' %}"></script>
 <script>
 window.STUDENT_EXAM_DATA = {

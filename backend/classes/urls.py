@@ -26,6 +26,33 @@ urlpatterns = [
     # JSON API endpoints (polled by the frontend)
     path("classes/<code>/status/", views.ClassStatusAPI.as_view(), name="status-api"),
     path("classes/<code>/roster/", views.ClassRosterAPI.as_view(), name="roster-api"),
+    # In-class Question APIs
+    path("classes/<code>/questions/", views.ClassQuestionAPI.as_view(), name="questions-api"),
+    path(
+        "classes/<code>/questions/<int:pk>/publish/",
+        views.ClassQuestionPublishAPI.as_view(),
+        name="question-publish-api",
+    ),
+    path(
+        "classes/<code>/questions/<int:pk>/withdraw/",
+        views.ClassQuestionWithdrawAPI.as_view(),
+        name="question-withdraw-api",
+    ),
+    path(
+        "classes/<code>/questions/<int:pk>/results/",
+        views.ClassQuestionResultsAPI.as_view(),
+        name="question-results-api",
+    ),
+    path(
+        "classes/<code>/questions/active/",
+        views.ClassActiveQuestionAPI.as_view(),
+        name="active-question-api",
+    ),
+    path(
+        "classes/<code>/questions/<int:pk>/submit/",
+        views.ClassQuestionSubmitAPI.as_view(),
+        name="question-submit-api",
+    ),
     # Numeric class URLs: based purely on numbers (e.g. /123456/ and /123456)
     re_path(r"^(?P<code>\d+)/$", views.ClassJoinView.as_view(), name="join"),
     re_path(r"^(?P<code>\d+)$", views.ClassJoinView.as_view()),
