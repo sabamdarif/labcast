@@ -1075,19 +1075,19 @@
     });
   }
 
-  if (consoleHeader) {
-    consoleHeader.addEventListener("mousedown", (e) => {
+  document.querySelectorAll(".console-header").forEach((header) => {
+    header.addEventListener("mousedown", (e) => {
       if (e.target.closest("button")) return;
       startRowDrag(e.clientY, e.target);
       e.preventDefault();
     });
-    consoleHeader.addEventListener("touchstart", (e) => {
+    header.addEventListener("touchstart", (e) => {
       if (e.target.closest("button")) return;
       if (e.touches.length === 1) {
         startRowDrag(e.touches[0].clientY, e.target);
       }
     }, { passive: false });
-    consoleHeader.addEventListener("dblclick", (e) => {
+    header.addEventListener("dblclick", (e) => {
       if (e.target.closest("button")) return;
       const curHeight = consoleDrawer.getBoundingClientRect().height;
       if (curHeight <= 40) {
@@ -1097,7 +1097,7 @@
         setConsoleHeight(32);
       }
     });
-  }
+  });
 
   if (toggleConsoleBtn) {
     toggleConsoleBtn.addEventListener("click", () => {
