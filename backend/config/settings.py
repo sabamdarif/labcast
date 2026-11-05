@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-change-in-production")
-DEBUG = os.environ.get("DEBUG", "True") == "True"
+DEBUG = os.environ.get("DEBUG", "True").strip().lower() in ("1", "true", "yes", "on")
 ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
 INSTALLED_APPS = [
@@ -26,7 +26,7 @@ INSTALLED_APPS = [
     "classes",
     "attendance",
     "security",
-    "broadcast",  # LiveKit integration — NOT named 'livekit' (clashes with pip package)
+    "broadcast",  # LiveKit integration: not named 'livekit' (clashes with pip package)
     "exams",
 ]
 
@@ -39,6 +39,10 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
 ]
+
+if DEBUG:
+    INSTALLED_APPS.append("django_browser_reload")
+    MIDDLEWARE.append("django_browser_reload.middleware.BrowserReloadMiddleware")
 
 ROOT_URLCONF = "config.urls"
 
@@ -60,7 +64,7 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# SQLite with WAL mode — DB_PATH env var lets Docker override to /data/labcast.db
+# SQLite with WAL mode: DB_PATH env var lets Docker override to /data/labcast.db
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
@@ -137,7 +141,7 @@ for _origin in CSRF_TRUSTED_ORIGINS:
 # (NO_DOCKER) deployment deliberately exposes a plain-http port on 8080: an
 # unconditional redirect there would bounce every LAN client to :8443, and a
 # student typing the advertised http:// URL would never reach the app. The
-# defaults stay hardened — only an explicit env value relaxes them.
+# defaults stay hardened: only an explicit env value relaxes them.
 def _env_bool(name: str, default: bool) -> bool:
     return os.environ.get(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
 

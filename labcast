@@ -1686,9 +1686,13 @@ cmd_up_native() {
     echo "  Starting django..."
     echo "  ! Note: Access LabCast via Caddy at http://127.0.0.1:${HOST_HTTP_PORT}/ (do not open Django port ${HOST_DJANGO_PORT} directly)."
     echo ""
+    local runserver_flags="--noreload"
+    if [ "${DEBUG}" = "True" ] || [ "${DEBUG}" = "true" ] || [ "${DEBUG}" = "1" ]; then
+        runserver_flags=""
+    fi
     trap '_native_stop; exit 0' INT TERM
     (cd "$SCRIPT_DIR/backend" && UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" \
-        uv run manage.py runserver "127.0.0.1:${HOST_DJANGO_PORT}" --noreload)
+        uv run manage.py runserver "127.0.0.1:${HOST_DJANGO_PORT}" ${runserver_flags})
     local rc=$?
     trap - INT TERM
     _native_stop
