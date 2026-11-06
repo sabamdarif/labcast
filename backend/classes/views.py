@@ -423,6 +423,10 @@ class ClassJoinView(View):
         attendance = _current_student(request, cls)
         state = _join_state(cls, attendance)
 
+        if state == "joinable":
+            messages.info(request, "Enter your roll number to access the class.")
+            return redirect(f"/accounts/login/?role=student&code={cls.code}")
+
         context: dict[str, Any] = {
             "lab_class": cls,
             "state": state,

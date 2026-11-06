@@ -8,21 +8,21 @@ from classes.models import Batch, ClassStatus, LabClass
 
 @pytest.mark.django_db
 def test_numeric_class_url_direct_access(client):
-    """Direct numeric URL /<6-digit-code>/ loads the class join page."""
+    """Direct numeric URL /<6-digit-code>/ redirects unjoined student to login."""
     teacher = User.objects.create_user("prof_numeric", password="password", is_teacher=True)
     batch = Batch.objects.create(teacher=teacher, name="2025-29")
     cls = LabClass.objects.create(
         teacher=teacher, batch=batch, name="Algorithms Lab", status=ClassStatus.ACTIVE
     )
 
-    # Pure numeric URL with trailing slash
+    # Pure numeric URL with trailing slash redirects to student login with code
     response = client.get(f"/{cls.code}/")
-    assert response.status_code == 200
-    assert cls.name in response.content.decode()
+    assert response.status_code == 302
+    assert response["Location"] == f"/accounts/login/?role=student&code={cls.code}"
 
     # Pure numeric URL without trailing slash
     response_no_slash = client.get(f"/{cls.code}")
-    assert response_no_slash.status_code in (200, 301, 302)
+    assert response_no_slash.status_code in (301, 302)
 
     cls.delete()
     teacher.delete()

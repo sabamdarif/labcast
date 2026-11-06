@@ -163,28 +163,6 @@
       </div>
     </section>
   </div>
-
-{% else %}
-  {# state == "joinable": enter your roll number to get in. #}
-  <div class="card" style="max-width:480px; margin: 1.5rem auto;">
-    <div class="card-body">
-      <h3>Join this class</h3>
-      <p class="text-sm text-muted">
-        Enter the roll number your teacher has on the class list.
-      </p>
-      <form method="post" class="mt-2">
-        {% csrf_token %}
-        <div class="form-group">
-          <label class="form-label" for="roll_number">Roll number</label>
-          <input class="form-input" type="text" id="roll_number" name="roll_number"
-                 placeholder="21CS014" required autocomplete="off" autofocus>
-        </div>
-        <button type="submit" class="btn btn-primary btn-full mt-2">
-          Join class <i class="fa-solid fa-arrow-right"></i>
-        </button>
-      </form>
-    </div>
-  </div>
 {% endif %}
 {% endblock %}
 
