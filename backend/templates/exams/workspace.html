@@ -218,28 +218,21 @@ body.exam-infraction-active .exam-anti-cheat-badge {
 
 <!-- Locked Session Modal -->
 <div id="exam-locked-modal" class="modal-overlay" style="display: {% if is_locked %}flex{% else %}none{% endif %}; z-index: 1000002; background: rgba(0, 0, 0, 0.92); backdrop-filter: blur(8px);" role="dialog" aria-modal="true" aria-labelledby="locked-modal-title">
-  <div class="modal modal-md" style="padding: 2.25rem 2rem; border: 2px solid var(--danger, #ef4444); box-shadow: 0 0 35px rgba(239, 68, 68, 0.35); text-align: center;">
+  <div class="modal modal-md" style="padding: 2.25rem 2rem; border: 2px solid var(--danger, #ef4444); text-align: center;">
     <div style="font-size: 3rem; color: var(--danger, #ef4444); margin-bottom: 0.75rem;">
       <i class="fa-solid fa-lock"></i>
     </div>
     <h2 style="margin-bottom: 0.5rem; color: var(--danger, #ef4444);" id="locked-modal-title">Exam Locked: Rule Violation</h2>
     <p class="text-sm" id="locked-modal-reason" style="margin-bottom: 1.25rem; font-weight: 600;">
-      {% if lock_reason %}{{ lock_reason }}{% else %}A rule violation was detected (fullscreen exited or window lost focus).{% endif %}
+      {% if lock_reason %}{{ lock_reason }}{% else %}You attempted to open another application or window, or exit full screen mode.{% endif %}
     </p>
     <div style="background: var(--surface-dim); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; margin-bottom: 1.5rem; text-align: left;">
-      <p class="text-xs text-muted" style="margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.4rem;">
-        <i class="fa-solid fa-shield-halved text-success"></i> <strong>Integrity check active:</strong> All written code has been safely saved on the server.
-      </p>
       <p class="text-xs text-muted" style="margin: 0;">
         You cannot continue until your teacher unlocks your exam from the monitor dashboard. If your exam is not unlocked, your current progress will be finalized as your submission.
       </p>
     </div>
 
     <div id="locked-waiting-state">
-      <div class="flex items-center justify-center gap-1 text-sm text-muted mb-2">
-        <i class="fa-solid fa-rotate fa-spin"></i>
-        <span>Waiting for teacher approval...</span>
-      </div>
       <p class="text-xs text-muted" style="margin: 0;">Do not close this tab. Your screen will update automatically once unlocked.</p>
     </div>
 

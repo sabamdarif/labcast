@@ -1410,8 +1410,10 @@
       if (isHidden) return;
 
       activateViolationState();
-      reportInfraction("FOCUS_LOST", "Exam window lost focus");
-      enterLockedState("Exam window lost focus or opened another application");
+      const lockMsg =
+        "You attempted to open another application or window, or exit full screen mode.";
+      reportInfraction("FOCUS_LOST", lockMsg);
+      enterLockedState(lockMsg);
       showWarningToast(
         "Window Focus Lost",
         "Switching windows or applications is prohibited. Your exam session has been locked."
