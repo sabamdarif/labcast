@@ -191,21 +191,37 @@ body.exam-infraction-active .exam-anti-cheat-badge {
 
 <!-- Fullscreen Barrier Modal -->
 <div id="fullscreen-barrier-modal" class="modal-overlay" style="display: none; z-index: 99999; backdrop-filter: blur(6px);" role="dialog" aria-modal="true" aria-labelledby="fs-barrier-title">
-  <div class="modal modal-sm" style="text-align: center;">
-    <div class="modal-header" style="justify-content: center; padding-bottom: 0.5rem;">
-      <h3 id="fs-barrier-title">
+  <div class="modal" style="max-width: 480px; text-align: left;">
+    <div class="modal-header" style="padding-bottom: 0.75rem;">
+      <h3 id="fs-barrier-title" style="display: flex; align-items: center; gap: 0.5rem;">
         <i class="fa-solid fa-expand text-primary"></i> Fullscreen Required
       </h3>
     </div>
     <div class="modal-body">
-      <p id="fs-barrier-msg" class="mb-2 text-sm text-muted">
-        Exam Mode requires full screen. All browser tabs, URL bar, and external windows must remain hidden.
+      <p id="fs-barrier-msg" class="text-sm text-muted" style="margin-bottom: 0.75rem; line-height: 1.5;">
+        Once you enter full screen mode, you will not be able to do:
       </p>
-      <div id="fs-barrier-warning" class="alert alert-danger mb-2" style="display: none; text-align: left;">
+
+      <ul style="margin: 0 0 1.25rem 0; padding-left: 1.25rem; font-size: 0.875rem; line-height: 1.6; color: var(--foreground);">
+        <li style="margin-bottom: 0.35rem;"><strong>Exit full screen</strong></li>
+        <li style="margin-bottom: 0.35rem;"><strong>Switch tabs or windows</strong></li>
+        <li style="margin-bottom: 0.35rem;"><strong>Click outside the window</strong></li>
+        <li style="margin-bottom: 0.35rem;"><strong>Use developer tools or inspect shortcuts</strong></li>
+        <li style="margin-bottom: 0.35rem;"><strong>Use right-click</strong></li>
+        <li><strong>Reload or close this page</strong></li>
+      </ul>
+
+      <div class="alert alert-warning mb-3" style="text-align: left; font-size: 0.8125rem; display: flex; align-items: flex-start; gap: 0.6rem; line-height: 1.45;">
+        <i class="fa-solid fa-triangle-exclamation" style="margin-top: 0.15rem; color: var(--warning, #f59e0b); flex-shrink: 0;"></i>
+        <span><strong>Lockout Warning:</strong> Any rule violation immediately freezes your exam. You will not be able to continue until your teacher manually unlocks your session.</span>
+      </div>
+
+      <div id="fs-barrier-warning" class="alert alert-danger mb-3" style="display: none; text-align: left;">
         <i class="fa-solid fa-triangle-exclamation"></i>
         <span id="fs-barrier-warning-text">Rule violation detected: exiting fullscreen is logged and reported to your teacher.</span>
       </div>
-      <button type="button" class="btn btn-primary" id="btn-enter-fullscreen" style="width: 100%; justify-content: center;">
+
+      <button type="button" class="btn btn-primary" id="btn-enter-fullscreen" style="width: 100%; justify-content: center; padding: 0.75rem 1.25rem; font-size: 0.9375rem; font-weight: 600;">
         <i class="fa-solid fa-expand"></i> Enter Fullscreen to Continue
       </button>
     </div>
