@@ -154,6 +154,17 @@
   margin-bottom: 0.75rem;
 }
 
+.leetcode-status-line > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.leetcode-status-line > span:first-child > i {
+  margin-right: 0;
+  line-height: 1;
+}
+
 /* ── LeetCode Drawer Header & Tabs ── */
 .leetcode-console-header {
   display: flex;

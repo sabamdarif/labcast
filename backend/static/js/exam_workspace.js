@@ -694,7 +694,7 @@
     if (allPassed) {
       resultStatusBanner.innerHTML = `
         <div class="leetcode-status-line">
-          <span class="text-success" style="color: var(--success);"><i class="fa-solid fa-check"></i> Accepted</span>
+          <span class="text-success" style="color: var(--success);"><i class="fa-solid fa-check"></i><span>Accepted</span></span>
           <span class="text-xs text-muted" style="font-weight: 400;">Runtime: ${totalDuration} ms</span>
         </div>
       `;
@@ -708,7 +708,7 @@
       const titleText = anyError ? "Runtime Error" : "Wrong Answer";
       resultStatusBanner.innerHTML = `
         <div class="leetcode-status-line">
-          <span class="text-danger" style="color: var(--destructive);"><i class="fa-solid fa-times"></i> ${titleText}</span>
+          <span class="text-danger" style="color: var(--destructive);"><i class="fa-solid fa-times"></i><span>${titleText}</span></span>
           <span class="text-xs text-muted" style="font-weight: 400;">Runtime: ${totalDuration} ms &middot; ${passedCount}/${testResults.length} passed</span>
         </div>
       `;
