@@ -10,7 +10,9 @@ re-enter the same students each session.
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Count, QuerySet
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.generic import View
 
@@ -288,6 +290,13 @@ class BatchStudentEditView(TeacherRequiredMixin, View):
         return redirect("batch-detail", pk=batch.pk)
 
 
+def _is_json_request(request) -> bool:
+    return (
+        request.headers.get("x-requested-with") == "XMLHttpRequest"
+        or "application/json" in request.headers.get("accept", "")
+    )
+
+
 class BanRollView(TeacherRequiredMixin, View):
     """Ban a roll number from this batch."""
 
@@ -296,11 +305,26 @@ class BanRollView(TeacherRequiredMixin, View):
         roll = request.POST.get("roll_number", "").strip()
         reason = request.POST.get("reason", "").strip()
         if not roll:
+            if _is_json_request(request):
+                return JsonResponse(
+                    {"status": "error", "message": "Enter a roll number to ban."},
+                    status=400,
+                )
             messages.error(request, "Enter a roll number to ban.")
-            return redirect("batch-detail", pk=batch.pk)
+            return redirect(f"{reverse('batch-detail', kwargs={'pk': batch.pk})}#bans")
         BannedRoll.ban(batch, roll, reason=reason, created_by=request.user)
+        if _is_json_request(request):
+            bans_count = BannedRoll.objects.filter(batch=batch).count()
+            return JsonResponse(
+                {
+                    "status": "ok",
+                    "action": "ban",
+                    "roll_number": roll,
+                    "bans_count": bans_count,
+                }
+            )
         messages.success(request, f"{roll} is banned from “{batch.name}”.")
-        return redirect("batch-detail", pk=batch.pk)
+        return redirect(f"{reverse('batch-detail', kwargs={'pk': batch.pk})}#bans")
 
 
 class UnbanRollView(TeacherRequiredMixin, View):
@@ -309,5 +333,15 @@ class UnbanRollView(TeacherRequiredMixin, View):
     def post(self, request, pk, roll_number):  # type: ignore[override]
         batch = _teacher_batch(request, pk)
         BannedRoll.unban(batch, roll_number)
+        if _is_json_request(request):
+            bans_count = BannedRoll.objects.filter(batch=batch).count()
+            return JsonResponse(
+                {
+                    "status": "ok",
+                    "action": "unban",
+                    "roll_number": roll_number,
+                    "bans_count": bans_count,
+                }
+            )
         messages.success(request, f"{roll_number} may join again.")
-        return redirect("batch-detail", pk=batch.pk)
+        return redirect(f"{reverse('batch-detail', kwargs={'pk': batch.pk})}#bans")

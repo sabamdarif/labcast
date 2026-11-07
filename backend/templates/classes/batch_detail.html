@@ -35,11 +35,9 @@
   <button type="button" class="tab-btn" id="tab-btn-roster" onclick="switchBatchTab('roster')">
     <i class="fa-solid fa-users"></i> Student roster ({{ students|length }})
   </button>
-  {% if bans %}
-    <button type="button" class="tab-btn" id="tab-btn-bans" onclick="switchBatchTab('bans')">
-      <i class="fa-solid fa-shield-halved"></i> Banned rolls ({{ bans|length }})
-    </button>
-  {% endif %}
+  <button type="button" class="tab-btn" id="tab-btn-bans" onclick="switchBatchTab('bans')" {% if not bans %}style="display: none;"{% endif %}>
+    <i class="fa-solid fa-shield-halved"></i> Banned rolls (<span id="bans-total-count">{{ bans|length }}</span>)
+  </button>
 </div>
 
 <!-- Tab 1: Classes & Progression -->
@@ -112,6 +110,7 @@
           <tbody id="classes-table-body">
             {% for cls in classes %}
               <tr class="class-row"
+                  id="class-row-{{ cls.code }}"
                   data-year="{{ cls.academic_year|default:'' }}"
                   data-semester="{{ cls.semester|default:'' }}">
                 <td>
@@ -143,7 +142,7 @@
                           {% csrf_token %}<button type="submit" class="btn btn-sm btn-primary btn-fixed-action">Start <i class="fa-solid fa-arrow-right"></i></button>
                         </form>
                       {% endif %}
-                      <form method="post" action="{% url 'classes:delete' cls.code %}" class="inline-form" onsubmit="return confirm('Delete unstarted class {{ cls.name }}?')">
+                      <form method="post" action="{% url 'classes:delete' cls.code %}" class="inline-form class-delete-form" data-code="{{ cls.code }}" onsubmit="return confirm('Delete unstarted class {{ cls.name }}?')">
                         {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete class"><i class="fa-solid fa-trash"></i></button>
                       </form>
                     </div>
@@ -152,7 +151,7 @@
                   {% else %}
                     <div class="flex gap-1 items-center">
                       <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-outline btn-fixed-action">Attendance</a>
-                      <form method="post" action="{% url 'classes:delete' cls.code %}" class="inline-form" onsubmit="return confirm('Delete class {{ cls.name }}?')">
+                      <form method="post" action="{% url 'classes:delete' cls.code %}" class="inline-form class-delete-form" data-code="{{ cls.code }}" onsubmit="return confirm('Delete class {{ cls.name }}?')">
                         {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete class"><i class="fa-solid fa-trash"></i></button>
                       </form>
                     </div>
@@ -170,8 +169,11 @@
         <button type="button" class="btn btn-sm btn-primary mt-1" onclick="openStartClassModal()"><i class="fa-solid fa-plus"></i> Start a class in this semester</button>
       </div>
     </div>
+    <div id="classes-main-empty" class="card" style="display: none;">
+      <div class="empty-state"><p>No classes in this batch yet.</p></div>
+    </div>
   {% else %}
-    <div class="card"><div class="empty-state"><p>No classes in this batch yet.</p></div></div>
+    <div class="card" id="classes-main-empty"><div class="empty-state"><p>No classes in this batch yet.</p></div></div>
   {% endif %}
 </div>
 
@@ -309,10 +311,10 @@
           <thead><tr><th>ROLL</th><th>NAME</th><th>BANNED</th><th></th></tr></thead>
           <tbody>
             {% for student in students %}
-              <tr>
+              <tr id="roster-row-{{ student.roll_number }}">
                 <td class="mono">{{ student.roll_number }}</td>
                 <td>{{ student.name }}</td>
-                <td>
+                <td id="roster-banned-cell-{{ student.roll_number }}">
                   {% if student.roll_number in banned_rolls %}<span class="badge badge-blocked">Banned</span>{% endif %}
                 </td>
                 <td>
@@ -342,21 +344,20 @@
   {% endif %}
 </div>
 
-<!-- Tab 3: Banned Rolls -->
-{% if bans %}
+<!-- Tab 4: Banned Rolls -->
 <div id="batch-tab-bans" class="tab-panel">
-  <div class="card">
+  <div class="card" id="bans-table-card" {% if not bans %}style="display: none;"{% endif %}>
     <div class="table-wrap">
       <table>
         <thead><tr><th>ROLL</th><th>REASON</th><th>WHEN</th><th></th></tr></thead>
-        <tbody>
+        <tbody id="bans-table-body">
           {% for ban in bans %}
-            <tr>
+            <tr id="ban-row-{{ ban.roll_number }}">
               <td class="mono">{{ ban.roll_number }}</td>
               <td class="text-sm">{{ ban.reason|default:"-" }}</td>
               <td class="text-sm text-muted">{{ ban.created_at|date:"Y-m-d H:i" }}</td>
               <td>
-                <form method="post" action="{% url 'batch-unban' batch.pk ban.roll_number %}" class="inline-form">
+                <form method="post" action="{% url 'batch-unban' batch.pk ban.roll_number %}" class="inline-form batch-unban-form" data-roll="{{ ban.roll_number }}">
                   {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline">Unban</button>
                 </form>
               </td>
@@ -366,8 +367,10 @@
       </table>
     </div>
   </div>
+  <div id="bans-empty-card" class="card" {% if bans %}style="display: none;"{% endif %}>
+    <div class="empty-state"><p>No banned students in this batch.</p></div>
+  </div>
 </div>
-{% endif %}
 
 <!-- Start Class Modal -->
 <div id="start-class-modal" class="modal-overlay">
@@ -511,6 +514,9 @@ function switchBatchTab(tabName) {
   var targetBtn = document.getElementById('tab-btn-' + tabName);
   if (targetPanel) targetPanel.classList.add('active');
   if (targetBtn) targetBtn.classList.add('active');
+  if (history.replaceState) {
+    history.replaceState(null, '', '#' + tabName);
+  }
 }
 
 function selectYear(yearNum) {
@@ -539,6 +545,9 @@ function selectYear(yearNum) {
 }
 
 function filterSemester(yearNum, semNum) {
+  activeYear = String(yearNum);
+  activeSem = String(semNum);
+
   var rows = document.querySelectorAll('.class-row');
   var semBtns = document.querySelectorAll('.sem-btn');
   for (var i = 0; i < semBtns.length; i++) {
@@ -595,13 +604,38 @@ function filterSemester(yearNum, semNum) {
     visibleCountLabel.textContent = visibleCount + ' class' + (visibleCount === 1 ? '' : 'es');
   }
 
-  if (visibleCount === 0 && rows.length > 0) {
+  var mainEmpty = document.getElementById('classes-main-empty');
+  if (rows.length === 0) {
+    if (tableCard) tableCard.style.display = 'none';
+    if (emptyMsg) emptyMsg.style.display = 'none';
+    if (mainEmpty) mainEmpty.style.display = 'block';
+  } else if (visibleCount === 0) {
     if (tableCard) tableCard.style.display = 'none';
     if (emptyMsg) emptyMsg.style.display = 'block';
-  } else if (rows.length > 0) {
+    if (mainEmpty) mainEmpty.style.display = 'none';
+  } else {
     if (tableCard) tableCard.style.display = 'block';
     if (emptyMsg) emptyMsg.style.display = 'none';
+    if (mainEmpty) mainEmpty.style.display = 'none';
   }
+}
+
+function showFlashMessage(text, type) {
+  var container = document.querySelector('.messages');
+  if (!container) {
+    container = document.createElement('div');
+    container.className = 'messages mb-3';
+    var main = document.querySelector('main.container');
+    if (main) {
+      main.insertBefore(container, main.firstChild);
+    }
+  }
+  if (!container) return;
+  var alert = document.createElement('div');
+  alert.className = 'alert alert-' + (type || 'success');
+  alert.textContent = text;
+  container.innerHTML = '';
+  container.appendChild(alert);
 }
 
 function openCreateExamModal() {
@@ -652,12 +686,113 @@ function closeEditStudentModal() {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+  // Restore tab from hash if present
+  var initialTab = window.location.hash ? window.location.hash.substring(1) : '';
+  if (initialTab && document.getElementById('batch-tab-' + initialTab)) {
+    switchBatchTab(initialTab);
+    var targetBtn = document.getElementById('tab-btn-' + initialTab);
+    if (targetBtn && targetBtn.style.display === 'none') {
+      targetBtn.style.display = '';
+    }
+  }
+
   // Pre-filter to current semester
   var initialSem = '{{ selected_sem|default:"" }}' || activeSem;
   var initialYear = '{{ selected_year|default:"" }}' || activeYear;
   if (initialSem) {
     filterSemester(initialYear, initialSem);
   }
+
+  // Handle unban and class delete without full page reload
+  document.addEventListener('submit', function(e) {
+    var unbanForm = e.target.closest('.batch-unban-form');
+    if (unbanForm) {
+      e.preventDefault();
+      var roll = unbanForm.getAttribute('data-roll');
+      var btn = unbanForm.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      var csrfInput = unbanForm.querySelector('[name=csrfmiddlewaretoken]');
+      var csrf = csrfInput ? csrfInput.value : '';
+
+      fetch(unbanForm.action, {
+        method: 'POST',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRFToken': csrf
+        }
+      })
+      .then(function(res) {
+        if (!res.ok) throw new Error('Unban failed');
+        return res.json();
+      })
+      .then(function(data) {
+        var row = document.getElementById('ban-row-' + roll) || unbanForm.closest('tr');
+        if (row) row.remove();
+
+        var count = (data && typeof data.bans_count !== 'undefined')
+          ? data.bans_count
+          : document.querySelectorAll('#bans-table-body tr').length;
+        var countBadge = document.getElementById('bans-total-count');
+        if (countBadge) countBadge.textContent = count;
+
+        var rosterBadgeCell = document.getElementById('roster-banned-cell-' + roll);
+        if (rosterBadgeCell) {
+          rosterBadgeCell.innerHTML = '';
+        }
+
+        if (count === 0) {
+          var bansTable = document.getElementById('bans-table-card');
+          if (bansTable) bansTable.style.display = 'none';
+          var bansEmpty = document.getElementById('bans-empty-card');
+          if (bansEmpty) bansEmpty.style.display = 'block';
+        }
+        showFlashMessage(roll + ' may join again.', 'success');
+      })
+      .catch(function(err) {
+        alert('Failed to unban student. Please try again.');
+        if (btn) btn.disabled = false;
+      });
+      return;
+    }
+
+    var deleteForm = e.target.closest('.class-delete-form');
+    if (deleteForm) {
+      e.preventDefault();
+      var code = deleteForm.getAttribute('data-code');
+      var btn = deleteForm.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      var csrfInput = deleteForm.querySelector('[name=csrfmiddlewaretoken]');
+      var csrf = csrfInput ? csrfInput.value : '';
+
+      fetch(deleteForm.action, {
+        method: 'POST',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRFToken': csrf
+        }
+      })
+      .then(function(res) {
+        if (!res.ok) throw new Error('Deletion failed');
+        return res.json();
+      })
+      .then(function(data) {
+        var row = document.getElementById('class-row-' + code) || deleteForm.closest('tr.class-row');
+        if (row) row.remove();
+
+        var allRows = document.querySelectorAll('.class-row');
+        var totalBadge = document.getElementById('classes-total-count');
+        if (totalBadge) totalBadge.textContent = allRows.length;
+
+        filterSemester(activeYear, activeSem);
+        showFlashMessage('Class deleted.', 'success');
+      })
+      .catch(function(err) {
+        alert('Failed to delete class. Please try again.');
+        if (btn) btn.disabled = false;
+      });
+      return;
+    }
+  });
 
   // Generic modal backdrop click and Escape handling
   var modals = [

@@ -232,6 +232,13 @@ class ClassStopView(TeacherRequiredMixin, View):
         return redirect("classes:detail", code=code)
 
 
+def _is_json_request(request) -> bool:
+    return (
+        request.headers.get("x-requested-with") == "XMLHttpRequest"
+        or "application/json" in request.headers.get("accept", "")
+    )
+
+
 class ClassDeleteView(TeacherRequiredMixin, View):
     """POST: delete a PENDING or ENDED class (never an ACTIVE one)."""
 
@@ -240,20 +247,20 @@ class ClassDeleteView(TeacherRequiredMixin, View):
         batch = cls.batch
         if cls.status != ClassStatus.ACTIVE:
             cls.delete()
+            if _is_json_request(request):
+                return JsonResponse({"status": "ok", "action": "delete", "code": code})
             messages.success(request, "Class deleted.")
+        elif _is_json_request(request):
+            return JsonResponse(
+                {"status": "error", "message": "Cannot delete an active class."},
+                status=400,
+            )
         next_url = request.POST.get("next")
         if next_url and next_url.startswith("/"):
             return redirect(next_url)
         if batch:
             return redirect("batch-detail", pk=batch.pk)
         return redirect("dashboard")
-
-
-def _is_json_request(request) -> bool:
-    return (
-        request.headers.get("x-requested-with") == "XMLHttpRequest"
-        or "application/json" in request.headers.get("accept", "")
-    )
 
 
 class KickStudentView(TeacherRequiredMixin, View):

@@ -332,6 +332,52 @@ def test_ban_and_unban_a_roll(client):
 
 
 @pytest.mark.django_db
+def test_unban_roll_ajax(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    client.login(username=teacher.username, password="pass")
+
+    client.post(reverse("batch-ban", kwargs={"pk": batch.pk}), {"roll_number": "21CS014"})
+    assert BannedRoll.is_banned(batch, "21CS014")
+
+    resp = client.post(
+        reverse("batch-unban", kwargs={"pk": batch.pk, "roll_number": "21CS014"}),
+        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "ok"
+    assert data["roll_number"] == "21CS014"
+    assert data["bans_count"] == 0
+    assert not BannedRoll.is_banned(batch, "21CS014")
+
+
+@pytest.mark.django_db
+def test_class_delete_ajax_and_active_guard(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    client.login(username=teacher.username, password="pass")
+
+    pending_cls = LabClass.objects.create(teacher=teacher, batch=batch, name="OS Lab")
+    resp = client.post(
+        reverse("classes:delete", kwargs={"code": pending_cls.code}),
+        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+    )
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "ok"
+    assert not LabClass.objects.filter(pk=pending_cls.pk).exists()
+
+    active_cls = LabClass.objects.create(teacher=teacher, batch=batch, name="Networks Lab")
+    active_cls.start()
+    resp_active = client.post(
+        reverse("classes:delete", kwargs={"code": active_cls.code}),
+        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+    )
+    assert resp_active.status_code == 400
+    assert LabClass.objects.filter(pk=active_cls.pk).exists()
+
+
+@pytest.mark.django_db
 def test_ban_is_scoped_to_its_batch():
     teacher = _teacher()
     mine = _batch(teacher, "2025-29")
