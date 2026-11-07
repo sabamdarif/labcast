@@ -1,4 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+"""
+Global pytest fixtures for backend tests.
+"""
 
 import pytest
 
@@ -9,3 +12,5 @@ def _disable_ssl_redirect(settings):
     termination, so SECURE_SSL_REDIRECT would redirect every request to HTTPS
     and break all tests.  Disable it here; Caddy's redirect is tested separately."""
     settings.SECURE_SSL_REDIRECT = False
+    settings.LIVEKIT_API_SECRET = "devsecret" * 4
+
