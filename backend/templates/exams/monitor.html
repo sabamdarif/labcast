@@ -29,6 +29,66 @@
   color: #ffffff;
   border-color: var(--primary);
 }
+.btn-flag-danger {
+  border-color: var(--danger, #ef4444);
+  color: var(--danger, #ef4444);
+  background: rgba(239, 68, 68, 0.08);
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.btn-flag-danger:hover {
+  background: var(--danger, #ef4444);
+  color: #ffffff;
+}
+.btn-flag-danger i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  line-height: 1;
+  margin-right: 0;
+}
+.btn-flag-danger:hover i,
+.btn-flag-danger:hover span {
+  color: #ffffff !important;
+}
+#modal-infraction-student-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  line-height: 1.2;
+}
+#modal-infraction-student-title i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  line-height: 1;
+  margin-right: 0;
+}
+.infraction-log-item {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.infraction-log-item:last-child {
+  border-bottom: none;
+}
+.infraction-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 0.15rem 0.45rem;
+  border-radius: var(--radius-sm);
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--danger, #ef4444);
+}
 </style>
 {% endblock %}
 
@@ -110,6 +170,7 @@
         <tr>
           <th>ROLL</th>
           <th>STUDENT NAME</th>
+          <th>FLAGS</th>
           <th>STATUS</th>
           <th>SOLVED</th>
           <th>JOINED</th>
@@ -123,15 +184,29 @@
             <td class="mono font-semibold">{{ p.roll_number }}</td>
             <td>{{ p.name }}</td>
             <td>
+              {% if p.infraction_count %}
+                <button type="button" class="btn btn-xs btn-flag-danger btn-open-infractions" title="Rule violations recorded. Click to inspect." data-id="{{ p.pk }}" data-roll="{{ p.roll_number }}" data-name="{{ p.name }}">
+                  <i class="fa-solid fa-flag text-danger"></i>
+                  <span>{{ p.infraction_count }} Flag{{ p.infraction_count|pluralize }}</span>
+                </button>
+              {% else %}
+                <span class="text-xs text-muted"><i class="fa-solid fa-circle-check text-success"></i> Clean</span>
+              {% endif %}
+            </td>
+            <td>
               {% if p.status == "SUBMITTED" %}
                 <span class="badge badge-success"><i class="fa-solid fa-check"></i> Submitted</span>
+              {% elif p.is_locked %}
+                <span class="badge badge-danger" title="{{ p.lock_reason|default:'Locked due to rule violation' }}">
+                  <i class="fa-solid fa-lock"></i> Locked
+                </span>
               {% else %}
                 <span class="badge badge-pending">In progress</span>
               {% endif %}
             </td>
             <td>
               <span class="badge badge-outline">
-                {{ p.submissions.all|length }} / {{ total_questions }}
+                {{ p.solved_count }} / {{ total_questions }}
               </span>
             </td>
             <td class="text-sm text-muted">{{ p.joined_at|date:"H:i" }}</td>
@@ -139,14 +214,25 @@
               {% if p.submitted_at %}{{ p.submitted_at|date:"H:i" }}{% else %}-{% endif %}
             </td>
             <td>
-              <button type="button" class="btn btn-xs btn-outline" onclick="openStudentModal({{ p.pk }}, '{{ p.roll_number|escapejs }}', '{{ p.name|escapejs }}')">
-                <i class="fa-solid fa-code"></i> View code
-              </button>
+              <div class="flex items-center gap-1">
+                {% if p.is_locked and p.status != "SUBMITTED" %}
+                  <button type="button" class="btn btn-xs btn-outline btn-outline-success btn-unlock-student" data-id="{{ p.pk }}" data-roll="{{ p.roll_number }}" data-name="{{ p.name }}" title="Allow student to resume exam">
+                    <i class="fa-solid fa-lock-open"></i> Unlock
+                  </button>
+                  <button type="button" class="btn btn-xs btn-outline btn-outline-danger btn-force-submit" data-id="{{ p.pk }}" data-roll="{{ p.roll_number }}" data-name="{{ p.name }}" title="Force submit student's exam as-is">
+                    <i class="fa-solid fa-paper-plane"></i> Auto-Submit
+                  </button>
+                {% endif %}
+                <button type="button" class="btn btn-xs btn-outline btn-open-code" data-id="{{ p.pk }}" data-roll="{{ p.roll_number }}" data-name="{{ p.name }}">
+                  <i class="fa-solid fa-code"></i> View code
+                </button>
+              </div>
+            </td>
             </td>
           </tr>
         {% empty %}
           <tr id="empty-row">
-            <td colspan="7" class="text-center text-muted" style="padding: 2rem;">
+            <td colspan="8" class="text-center text-muted" style="padding: 2rem;">
               No students joined this exam yet.
             </td>
           </tr>
@@ -177,11 +263,45 @@
   </div>
 </div>
 
+<!-- Infractions Modal -->
+<div id="student-infractions-modal" class="modal-overlay">
+  <div class="modal modal-md">
+    <div class="modal-header">
+      <div>
+        <h3 id="modal-infraction-student-title">
+          <i class="fa-solid fa-triangle-exclamation text-danger"></i>
+          <span>Rule Violations</span>
+        </h3>
+        <span class="text-xs text-muted" id="modal-infraction-student-subtitle"></span>
+      </div>
+      <button type="button" class="modal-close" onclick="closeInfractionsModal()" aria-label="Close modal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="modal-infraction-lock-banner" class="alert alert-danger mb-2" style="display: none; justify-content: space-between; align-items: center;">
+        <div class="flex items-center gap-1">
+          <i class="fa-solid fa-lock"></i>
+          <div>
+            <strong>Student session is locked:</strong>
+            <span id="modal-infraction-lock-reason" class="text-xs"></span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-xs btn-success" id="btn-modal-unlock-student">
+          <i class="fa-solid fa-lock-open"></i> Unlock Student
+        </button>
+      </div>
+      <div id="modal-infractions-body" style="max-height: 400px; overflow-y: auto;">
+        <p class="text-muted">Loading incident log...</p>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 (function() {
   var examId = {{ exam.pk }};
   var pollUrl = "{% url 'exams:api-submissions' exam.pk %}";
   var detailBaseUrl = "/dashboard/exams/" + examId + "/api/submissions/";
+  var infractionBaseUrl = "/dashboard/exams/" + examId + "/api/infractions/";
   var isExamActive = {% if exam.status == "ACTIVE" %}true{% else %}false{% endif %};
   var pollInterval = null;
 
@@ -197,30 +317,119 @@
 
         var tbody = document.getElementById('participants-table-body');
         if (!data.participants || data.participants.length === 0) {
-          tbody.innerHTML = '<tr id="empty-row"><td colspan="7" class="text-center text-muted" style="padding: 2rem;">No students joined this exam yet.</td></tr>';
+          tbody.innerHTML = '<tr id="empty-row"><td colspan="8" class="text-center text-muted" style="padding: 2rem;">No students joined this exam yet.</td></tr>';
           return;
         }
 
         var html = '';
         data.participants.forEach(function(p) {
-          var statusBadge = p.status === 'SUBMITTED'
-            ? '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Submitted</span>'
-            : '<span class="badge badge-pending">In progress</span>';
+          var statusBadge = '';
+          if (p.status === 'SUBMITTED') {
+            statusBadge = '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Submitted</span>';
+          } else if (p.is_locked) {
+            statusBadge = '<span class="badge badge-danger" title="' + escapeHtml(p.lock_reason || 'Locked due to rule violation') + '"><i class="fa-solid fa-lock"></i> Locked</span>';
+          } else {
+            statusBadge = '<span class="badge badge-pending">In progress</span>';
+          }
+
+          var flagHtml = p.infraction_count > 0
+            ? '<button type="button" class="btn btn-xs btn-flag-danger btn-open-infractions" title="Rule violations recorded. Click to inspect." data-id="' + p.id + '" data-roll="' + escapeHtml(p.roll_number) + '" data-name="' + escapeHtml(p.name) + '"><i class="fa-solid fa-flag text-danger"></i> <span>' + p.infraction_count + ' Flag' + (p.infraction_count > 1 ? 's' : '') + '</span></button>'
+            : '<span class="text-xs text-muted"><i class="fa-solid fa-circle-check text-success"></i> Clean</span>';
+
+          var actionsHtml = '<div class="flex items-center gap-1">';
+          if (p.is_locked && p.status !== 'SUBMITTED') {
+            actionsHtml += '<button type="button" class="btn btn-xs btn-outline btn-outline-success btn-unlock-student" data-id="' + p.id + '" data-roll="' + escapeHtml(p.roll_number) + '" data-name="' + escapeHtml(p.name) + '" title="Allow student to resume exam"><i class="fa-solid fa-lock-open"></i> Unlock</button>' +
+              '<button type="button" class="btn btn-xs btn-outline btn-outline-danger btn-force-submit" data-id="' + p.id + '" data-roll="' + escapeHtml(p.roll_number) + '" data-name="' + escapeHtml(p.name) + '" title="Force submit student\'s exam as-is"><i class="fa-solid fa-paper-plane"></i> Auto-Submit</button>';
+          }
+          actionsHtml += '<button type="button" class="btn btn-xs btn-outline btn-open-code" data-id="' + p.id + '" data-roll="' + escapeHtml(p.roll_number) + '" data-name="' + escapeHtml(p.name) + '"><i class="fa-solid fa-code"></i> View code</button></div>';
 
           html += '<tr>' +
             '<td class="mono font-semibold">' + escapeHtml(p.roll_number) + '</td>' +
             '<td>' + escapeHtml(p.name) + '</td>' +
+            '<td>' + flagHtml + '</td>' +
             '<td>' + statusBadge + '</td>' +
             '<td><span class="badge badge-outline">' + p.solved_count + ' / ' + p.total_questions + '</span></td>' +
             '<td class="text-sm text-muted">' + p.joined_at + '</td>' +
             '<td class="text-sm text-muted">' + p.submitted_at + '</td>' +
-            '<td><button type="button" class="btn btn-xs btn-outline" onclick="openStudentModal(' + p.id + ', \'' + escapeHtml(p.roll_number) + '\', \'' + escapeHtml(p.name) + '\')"><i class="fa-solid fa-code"></i> View code</button></td>' +
+            '<td>' + actionsHtml + '</td>' +
           '</tr>';
         });
         tbody.innerHTML = html;
       })
       .catch(function(_) {});
   }
+
+  function unlockStudent(participantId) {
+    fetch('/dashboard/exams/' + examId + '/api/unlock-student/' + participantId + '/', {
+      method: 'POST',
+      headers: {
+        'X-CSRFToken': '{{ csrf_token }}',
+        'Content-Type': 'application/json'
+      }
+    })
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        if (data.status === 'ok') {
+          pollSubmissions();
+          var banner = document.getElementById('modal-infraction-lock-banner');
+          if (banner) banner.style.display = 'none';
+        }
+      })
+      .catch(function(_) {});
+  }
+
+  function forceSubmitStudent(participantId, roll, name) {
+    if (!confirm('Finalize and auto-submit exam for ' + name + ' (' + roll + ')? Attempted questions will be saved, and unwritten questions will be submitted blank.')) {
+      return;
+    }
+    fetch('/dashboard/exams/' + examId + '/api/force-submit/' + participantId + '/', {
+      method: 'POST',
+      headers: {
+        'X-CSRFToken': '{{ csrf_token }}',
+        'Content-Type': 'application/json'
+      }
+    })
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        if (data.status === 'ok') {
+          pollSubmissions();
+          closeInfractionsModal();
+        }
+      })
+      .catch(function(_) {});
+  }
+
+  var tbody = document.getElementById('participants-table-body');
+  if (tbody) {
+    tbody.addEventListener('click', function(e) {
+      var infBtn = e.target.closest('.btn-open-infractions');
+      if (infBtn) {
+        openInfractionsModal(infBtn.dataset.id, infBtn.dataset.roll, infBtn.dataset.name);
+        return;
+      }
+      var unlockBtn = e.target.closest('.btn-unlock-student');
+      if (unlockBtn) {
+        unlockStudent(unlockBtn.dataset.id);
+        return;
+      }
+      var forceSubmitBtn = e.target.closest('.btn-force-submit');
+      if (forceSubmitBtn) {
+        forceSubmitStudent(forceSubmitBtn.dataset.id, forceSubmitBtn.dataset.roll, forceSubmitBtn.dataset.name);
+        return;
+      }
+      var codeBtn = e.target.closest('.btn-open-code');
+      if (codeBtn) {
+        openStudentModal(codeBtn.dataset.id, codeBtn.dataset.roll, codeBtn.dataset.name);
+      }
+    });
+  }
+
+  window.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' || e.keyCode === 27) {
+      closeStudentModal();
+      closeInfractionsModal();
+    }
+  });
 
   if (isExamActive) {
     pollInterval = setInterval(pollSubmissions, 4000);
@@ -245,6 +454,73 @@
         document.getElementById('modal-code-body').innerHTML = '<p class="text-danger">Failed to load submissions: ' + err + '</p>';
       });
   };
+
+  window.openInfractionsModal = function(participantId, roll, name) {
+    var modal = document.getElementById('student-infractions-modal');
+    document.getElementById('modal-infraction-student-title').innerHTML =
+      '<i class="fa-solid fa-triangle-exclamation text-danger"></i> <span>Security Flags: ' + escapeHtml(name) + ' (' + escapeHtml(roll) + ')</span>';
+    document.getElementById('modal-infraction-student-subtitle').textContent = 'Loading incident log...';
+    document.getElementById('modal-infractions-body').innerHTML = '<p class="text-muted">Loading incident log...</p>';
+    modal.style.display = 'flex';
+
+    fetch(infractionBaseUrl + participantId + '/')
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        document.getElementById('modal-infraction-student-subtitle').textContent =
+          data.infraction_count + ' violation' + (data.infraction_count === 1 ? '' : 's') + ' recorded during this exam session';
+
+        var lockBanner = document.getElementById('modal-infraction-lock-banner');
+        var lockReasonEl = document.getElementById('modal-infraction-lock-reason');
+        var unlockModalBtn = document.getElementById('btn-modal-unlock-student');
+        if (data.is_locked) {
+          if (lockReasonEl) lockReasonEl.textContent = data.lock_reason ? ' (' + data.lock_reason + ')' : '';
+          if (lockBanner) lockBanner.style.display = 'flex';
+          if (unlockModalBtn) {
+            unlockModalBtn.onclick = function() {
+              unlockStudent(participantId);
+            };
+          }
+        } else if (lockBanner) {
+          lockBanner.style.display = 'none';
+        }
+
+        var bodyEl = document.getElementById('modal-infractions-body');
+        if (!data.infractions || data.infractions.length === 0) {
+          bodyEl.innerHTML = '<p class="text-muted">No rule violations recorded for this student.</p>';
+          return;
+        }
+        var listHtml = '<div style="border: 1px solid var(--border); border-radius: var(--radius);">';
+        data.infractions.forEach(function(inf) {
+          var badgeLabel = inf.event_type.replace(/_/g, ' ');
+          listHtml += '<div class="infraction-log-item">' +
+            '<div>' +
+              '<div class="flex items-center gap-1 mb-1">' +
+                '<span class="infraction-badge">' + escapeHtml(badgeLabel) + '</span>' +
+                '<strong class="text-sm">' + escapeHtml(inf.detail || inf.event_type) + '</strong>' +
+              '</div>' +
+            '</div>' +
+            '<div class="text-xs text-muted mono" style="white-space: nowrap;">' + escapeHtml(inf.created_at) + '</div>' +
+          '</div>';
+        });
+        listHtml += '</div>';
+        bodyEl.innerHTML = listHtml;
+      })
+      .catch(function(err) {
+        document.getElementById('modal-infractions-body').innerHTML = '<p class="text-danger">Failed to load incident log: ' + escapeHtml(err) + '</p>';
+      });
+  };
+
+  window.closeInfractionsModal = function() {
+    var modal = document.getElementById('student-infractions-modal');
+    if (modal) modal.style.display = 'none';
+  };
+
+  var infractionsModal = document.getElementById('student-infractions-modal');
+  if (infractionsModal) {
+    infractionsModal.addEventListener('click', function(e) {
+      if (e.target === this) closeInfractionsModal();
+    });
+  }
 
   function renderModalQuestions() {
     var tabsEl = document.getElementById('modal-question-tabs');

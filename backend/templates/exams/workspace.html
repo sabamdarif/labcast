@@ -2,12 +2,32 @@
 {% load static %}
 {% block title %}{{ exam.title }} | LabCast Exam{% endblock %}
 
-{% block body_class %}student-workspace-active exam-workspace-active{% endblock %}
+{% block body_class %}student-workspace-active exam-workspace-active{% if has_infractions %} exam-infraction-active{% endif %}{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'vendor/monaco/vs/editor/editor.main.css' %}">
 <link rel="stylesheet" href="{% static 'css/leetcode_drawer.css' %}">
 <style>
+#exam-violation-indicator {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--danger, #ef4444);
+  z-index: 999999;
+  display: none;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.85);
+}
+body.exam-infraction-active #exam-violation-indicator {
+  display: block;
+}
+body.exam-infraction-active .site-header {
+  border-top: 4px solid var(--danger, #ef4444);
+}
+body.exam-infraction-active .exam-nav-bar {
+  border-top: 2px solid var(--danger, #ef4444);
+}
 .exam-nav-bar {
   display: flex;
   align-items: center;
@@ -25,15 +45,53 @@
   overflow-x: auto;
   align-items: center;
 }
+.exam-anti-cheat-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-full);
+  display: none;
+}
+body.exam-infraction-active .exam-anti-cheat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--danger, #ef4444);
+  border: 1px solid var(--danger, #ef4444);
+}
+.exam-anti-cheat-badge i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  line-height: 1;
+  margin-right: 0;
+}
+@keyframes slideUp {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
 </style>
 {% endblock %}
 
 {% block content %}
+<div id="exam-violation-indicator"></div>
+
 <!-- Top Exam Bar with Question Navigation Pills -->
 <div class="exam-nav-bar">
   <div class="flex items-center gap-1">
     <strong class="text-sm">{{ exam.title }}</strong>
     <span class="text-xs text-muted">({{ participant.roll_number }})</span>
+    <span class="exam-anti-cheat-badge" id="exam-anti-cheat-badge">
+      <i class="fa-solid fa-triangle-exclamation"></i> Flagged for review
+    </span>
   </div>
 
   <div class="question-pills-row" id="question-pills-container">
@@ -135,6 +193,102 @@
   </div>
 </div>
 
+<!-- Fullscreen Barrier Modal -->
+<div id="fullscreen-barrier-modal" class="modal-overlay" style="display: none; z-index: 99999; backdrop-filter: blur(6px);" role="dialog" aria-modal="true" aria-labelledby="fs-barrier-title">
+  <div class="modal modal-sm" style="text-align: center;">
+    <div class="modal-header" style="justify-content: center; padding-bottom: 0.5rem;">
+      <h3 id="fs-barrier-title">
+        <i class="fa-solid fa-expand text-primary"></i> Fullscreen Required
+      </h3>
+    </div>
+    <div class="modal-body">
+      <p id="fs-barrier-msg" class="mb-2 text-sm text-muted">
+        Exam Mode requires full screen. All browser tabs, URL bar, and external windows must remain hidden.
+      </p>
+      <div id="fs-barrier-warning" class="alert alert-danger mb-2" style="display: none; text-align: left;">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+        <span id="fs-barrier-warning-text">Rule violation detected: exiting fullscreen is logged and reported to your teacher.</span>
+      </div>
+      <button type="button" class="btn btn-primary" id="btn-enter-fullscreen" style="width: 100%; justify-content: center;">
+        <i class="fa-solid fa-expand"></i> Enter Fullscreen to Continue
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Locked Session Modal -->
+<div id="exam-locked-modal" class="modal-overlay" style="display: {% if is_locked %}flex{% else %}none{% endif %}; z-index: 1000002; background: rgba(0, 0, 0, 0.92); backdrop-filter: blur(8px);" role="dialog" aria-modal="true" aria-labelledby="locked-modal-title">
+  <div class="modal modal-md" style="padding: 2.25rem 2rem; border: 2px solid var(--danger, #ef4444); box-shadow: 0 0 35px rgba(239, 68, 68, 0.35); text-align: center;">
+    <div style="font-size: 3rem; color: var(--danger, #ef4444); margin-bottom: 0.75rem;">
+      <i class="fa-solid fa-lock"></i>
+    </div>
+    <h2 style="margin-bottom: 0.5rem; color: var(--danger, #ef4444);" id="locked-modal-title">Exam Locked: Rule Violation</h2>
+    <p class="text-sm" id="locked-modal-reason" style="margin-bottom: 1.25rem; font-weight: 600;">
+      {% if lock_reason %}{{ lock_reason }}{% else %}A rule violation was detected (fullscreen exited or window lost focus).{% endif %}
+    </p>
+    <div style="background: var(--surface-dim); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; margin-bottom: 1.5rem; text-align: left;">
+      <p class="text-xs text-muted" style="margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.4rem;">
+        <i class="fa-solid fa-shield-halved text-success"></i> <strong>Integrity check active:</strong> All written code has been safely saved on the server.
+      </p>
+      <p class="text-xs text-muted" style="margin: 0;">
+        You cannot continue until your teacher unlocks your exam from the monitor dashboard. If your exam is not unlocked, your current progress will be finalized as your submission.
+      </p>
+    </div>
+
+    <div id="locked-waiting-state">
+      <div class="flex items-center justify-center gap-1 text-sm text-muted mb-2">
+        <i class="fa-solid fa-rotate fa-spin"></i>
+        <span>Waiting for teacher approval...</span>
+      </div>
+      <p class="text-xs text-muted" style="margin: 0;">Do not close this tab. Your screen will update automatically once unlocked.</p>
+    </div>
+
+    <div id="locked-resumable-state" style="display: none;">
+      <div class="alert alert-success mb-2 text-sm" style="display: flex; align-items: center; gap: 0.5rem; text-align: left;">
+        <i class="fa-solid fa-circle-check"></i>
+        <span>Teacher approved your resume request! Click below to re-enter fullscreen and continue.</span>
+      </div>
+      <button type="button" class="btn btn-primary" id="btn-resume-locked-exam" style="width: 100%; justify-content: center; padding: 0.85rem 1.5rem; font-size: 1rem; font-weight: 700;">
+        <i class="fa-solid fa-expand"></i> Re-enter Full Screen &amp; Resume Exam
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Reset Code Confirmation Modal -->
+<div id="reset-code-modal" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <h3>Reset Code</h3>
+      <button type="button" class="modal-close" id="btn-close-reset-modal" aria-label="Close modal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p class="text-sm text-muted">
+        Reset code for this question to the default starter template? Current unsubmitted changes will be discarded.
+      </p>
+      <div class="flex gap-1" style="justify-content: flex-end; margin-top: 1.25rem;">
+        <button type="button" class="btn btn-outline" id="btn-cancel-reset">Cancel</button>
+        <button type="button" class="btn btn-danger" id="btn-confirm-reset-code">
+          <i class="fa-solid fa-rotate-left"></i> Reset Code
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Rule Violation Toast -->
+<div id="exam-warning-toast" class="alert alert-danger" style="position: fixed; bottom: 24px; right: 24px; z-index: 999999; display: none; box-shadow: var(--shadow-lg); max-width: 420px; animation: slideUp 0.3s ease;">
+  <div class="flex items-start gap-1">
+    <i class="fa-solid fa-triangle-exclamation" style="font-size: 1.25rem; margin-top: 0.1rem;"></i>
+    <div>
+      <strong id="exam-warning-title" style="display: block; font-size: 0.9rem;">Warning: Rule Violation</strong>
+      <p class="text-xs mb-0" id="exam-warning-text" style="color: inherit; opacity: 0.95;">
+        Activity outside the exam workspace is logged and flagged on the teacher dashboard.
+      </p>
+    </div>
+  </div>
+</div>
+
 <script src="{% static 'vendor/marked/marked.min.js' %}"></script>
 <script src="{% static 'js/question_types.js' %}"></script>
 <script src="{% static 'vendor/monaco/vs/loader.js' %}"></script>
@@ -142,9 +296,15 @@
 window.STUDENT_EXAM_DATA = {
   examCode: "{{ exam.code }}",
   submitApiUrl: "{% url 'exams:submit-api' exam.code %}",
+  infractionApiUrl: "{% url 'exams:infraction-api' exam.code %}",
+  sessionStatusUrl: "{% url 'exams:session-status-api' exam.code %}",
   csrfToken: "{{ csrf_token }}",
   questions: {{ questions_json|safe }},
-  allowedLanguages: {{ allowed_languages_json|safe }}
+  allowedLanguages: {{ allowed_languages_json|safe }},
+  hasInfractions: {% if has_infractions %}true{% else %}false{% endif %},
+  infractionCount: {{ infraction_count|default:0 }},
+  isLocked: {% if is_locked %}true{% else %}false{% endif %},
+  lockReason: "{{ lock_reason|escapejs }}"
 };
 </script>
 <script src="{% static 'js/exam_workspace.js' %}"></script>

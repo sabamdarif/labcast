@@ -5,13 +5,16 @@ Exam views for teacher question authoring, live monitoring, and student exam tak
 
 import csv
 import json
+from datetime import timedelta
 from typing import Any
 
 from django.contrib import messages
 from django.db import transaction
+from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.generic import DetailView, View
 
 from accounts.views import TeacherRequiredMixin
@@ -20,10 +23,12 @@ from classes.models import Batch
 from .forms import ExamCreateForm
 from .models import (
     Exam,
+    ExamInfraction,
     ExamParticipant,
     ExamQuestion,
     ExamStatus,
     ExamSubmission,
+    InfractionType,
     ParticipantStatus,
     QuestionTestCase,
 )
@@ -272,7 +277,13 @@ class ExamMonitorView(TeacherRequiredMixin, DetailView):
         exam = self.object
         participants = (
             exam.participants.select_related("student")
-            .prefetch_related("submissions__question")
+            .prefetch_related("submissions__question", "infractions")
+            .annotate(
+                solved_count=Count(
+                    "submissions", filter=Q(submissions__passed=True), distinct=True
+                ),
+                infraction_count=Count("infractions", distinct=True),
+            )
             .order_by("roll_number")
         )
         total_questions = exam.questions.count()
@@ -288,34 +299,98 @@ class ExamMonitorView(TeacherRequiredMixin, DetailView):
 
 
 class ExamSubmissionsAPI(TeacherRequiredMixin, View):
-    """GET: JSON payload of student attendance and solved counts for live polling."""
+    """GET: JSON payload of student attendance, solved counts, and infractions for live polling."""
 
     def get(self, request: HttpRequest, pk: int) -> JsonResponse:
         exam = _teacher_exam(request, pk)
         participants = (
             exam.participants.select_related("student")
-            .prefetch_related("submissions")
+            .prefetch_related("submissions", "infractions")
+            .annotate(
+                solved_count=Count(
+                    "submissions", filter=Q(submissions__passed=True), distinct=True
+                ),
+                infraction_count=Count("infractions", distinct=True),
+            )
             .order_by("roll_number")
         )
         total_questions = exam.questions.count()
         rows = []
         for p in participants:
-            solved_count = sum(1 for s in p.submissions.all() if s.passed)
             rows.append({
                 "id": p.pk,
                 "roll_number": p.roll_number,
                 "name": p.name,
                 "status": p.status,
                 "status_display": p.get_status_display(),
+                "is_locked": p.is_locked,
+                "lock_reason": p.lock_reason,
                 "joined_at": p.joined_at.strftime("%H:%M"),
                 "submitted_at": p.submitted_at.strftime("%H:%M") if p.submitted_at else "-",
-                "solved_count": solved_count,
+                "solved_count": getattr(p, "solved_count", 0),
                 "total_questions": total_questions,
+                "infraction_count": getattr(p, "infraction_count", 0),
             })
         return JsonResponse({
-            "joined_count": participants.count(),
-            "submitted_count": participants.filter(status=ParticipantStatus.SUBMITTED).count(),
+            "joined_count": len(rows),
+            "submitted_count": sum(
+                1 for p in participants if p.status == ParticipantStatus.SUBMITTED
+            ),
             "participants": rows,
+        })
+
+
+class ExamStudentInfractionsAPI(TeacherRequiredMixin, View):
+    """GET: JSON payload of one student's recorded infractions for teacher review."""
+
+    def get(self, request: HttpRequest, pk: int, participant_id: int) -> JsonResponse:
+        exam = _teacher_exam(request, pk)
+        participant = get_object_or_404(exam.participants, pk=participant_id)
+        infractions = [
+            {
+                "id": inf.pk,
+                "event_type": inf.event_type,
+                "detail": inf.detail,
+                "created_at": inf.created_at.strftime("%H:%M:%S"),
+            }
+            for inf in participant.infractions.all()
+        ]
+        return JsonResponse({
+            "roll_number": participant.roll_number,
+            "name": participant.name,
+            "is_locked": participant.is_locked,
+            "lock_reason": participant.lock_reason,
+            "infraction_count": len(infractions),
+            "infractions": infractions,
+        })
+
+
+class ExamUnlockStudentAPI(TeacherRequiredMixin, View):
+    """POST: teacher unlocks a locked student session allowing them to resume."""
+
+    def post(self, request: HttpRequest, pk: int, participant_id: int) -> JsonResponse:
+        exam = _teacher_exam(request, pk)
+        participant = get_object_or_404(exam.participants, pk=participant_id)
+        participant.unlock_session()
+        return JsonResponse({
+            "status": "ok",
+            "is_locked": participant.is_locked,
+            "participant_id": participant.pk,
+        })
+
+
+class ExamForceSubmitStudentAPI(TeacherRequiredMixin, View):
+    """POST: teacher force-submits a student exam, auto-submitting attempted and blank questions."""
+
+    def post(self, request: HttpRequest, pk: int, participant_id: int) -> JsonResponse:
+        exam = _teacher_exam(request, pk)
+        participant = get_object_or_404(exam.participants, pk=participant_id)
+        if participant.status != ParticipantStatus.SUBMITTED:
+            participant.auto_submit_all()
+        return JsonResponse({
+            "status": "ok",
+            "participant_status": participant.status,
+            "participant_id": participant.pk,
         })
 
 
@@ -350,11 +425,13 @@ class ExamStudentSubmissionDetailAPI(TeacherRequiredMixin, View):
 
 
 class ExamEndView(TeacherRequiredMixin, View):
-    """POST: conclude an active exam."""
+    """POST: conclude an active exam and auto-submit any in-progress participants."""
 
     def post(self, request: HttpRequest, pk: int) -> HttpResponse:
         exam = _teacher_exam(request, pk)
         exam.end()
+        for p in exam.participants.filter(status=ParticipantStatus.IN_PROGRESS):
+            p.auto_submit_all()
         messages.success(request, f"Exam “{exam.title}” ended.")
         return redirect("exams:monitor", pk=exam.pk)
 
@@ -386,19 +463,29 @@ class ExamExportCSVView(TeacherRequiredMixin, View):
             "Status",
             "Questions Solved",
             "Total Questions",
+            "Flags",
             "Joined At",
             "Submitted At",
         ])
 
         total_q = exam.questions.count()
-        for p in exam.participants.prefetch_related("submissions").order_by("roll_number"):
-            solved = sum(1 for s in p.submissions.all() if s.passed)
+        for p in (
+            exam.participants.prefetch_related("submissions", "infractions")
+            .annotate(
+                solved_count=Count(
+                    "submissions", filter=Q(submissions__passed=True), distinct=True
+                ),
+                infraction_count=Count("infractions", distinct=True),
+            )
+            .order_by("roll_number")
+        ):
             writer.writerow([
                 p.roll_number,
                 p.name,
                 p.get_status_display(),
-                solved,
+                getattr(p, "solved_count", 0),
                 total_q,
+                getattr(p, "infraction_count", 0),
                 p.joined_at.strftime("%Y-%m-%d %H:%M:%S"),
                 p.submitted_at.strftime("%Y-%m-%d %H:%M:%S") if p.submitted_at else "Not Submitted",
             ])
@@ -484,6 +571,7 @@ class ExamWorkspaceView(View):
                 ],
             })
 
+        infraction_count = participant.infractions.count()
         return render(
             request,
             self.template_name,
@@ -494,8 +582,96 @@ class ExamWorkspaceView(View):
                 "questions_json": json.dumps(questions_list),
                 "allowed_languages": exam.allowed_languages,
                 "allowed_languages_json": json.dumps(exam.allowed_languages),
+                "has_infractions": infraction_count > 0,
+                "infraction_count": infraction_count,
+                "is_locked": participant.is_locked,
+                "lock_reason": participant.lock_reason,
             },
         )
+
+
+class ExamInfractionLogAPI(View):
+    """POST: record student anti-cheat infractions with client-flood throttling."""
+
+    def post(self, request: HttpRequest, code: str) -> JsonResponse:
+        exam = get_object_or_404(Exam, code=code)
+        if exam.status != ExamStatus.ACTIVE:
+            return JsonResponse({"error": "Exam is not active."}, status=400)
+
+        participant = _current_participant(request, exam)
+        if not participant:
+            return JsonResponse({"error": "Unauthorized session."}, status=401)
+
+        if participant.status == ParticipantStatus.SUBMITTED:
+            return JsonResponse({"error": "Exam already submitted."}, status=400)
+
+        try:
+            data = json.loads(request.body.decode("utf-8"))
+        except Exception:
+            return JsonResponse({"error": "Invalid JSON."}, status=400)
+
+        event_type = (data.get("event_type") or "").strip()
+        detail = (data.get("detail") or "").strip()[:255]
+
+        if not event_type:
+            return JsonResponse({"error": "Event type is required."}, status=400)
+
+        if event_type not in InfractionType.values:
+            return JsonResponse({"error": "Invalid event type."}, status=400)
+
+        # Lock student session on fullscreen exit, tab switch, or focus lost
+        if event_type in [
+            InfractionType.FULLSCREEN_EXIT,
+            InfractionType.TAB_SWITCH,
+            InfractionType.FOCUS_LOST,
+        ]:
+            participant.lock_session(detail or event_type)
+
+        # Sync latest written drafts if provided in payload
+        drafts = data.get("drafts")
+        if isinstance(drafts, dict):
+            for q in exam.questions.all():
+                q_draft = drafts.get(str(q.pk)) or drafts.get(q.pk)
+                if isinstance(q_draft, dict):
+                    code_str = q_draft.get("code", "")
+                    lang_str = q_draft.get("language") or "python"
+                    if code_str:
+                        ExamSubmission.objects.update_or_create(
+                            participant=participant,
+                            question=q,
+                            defaults={
+                                "code": code_str,
+                                "language": lang_str,
+                            },
+                        )
+
+        # Global rate limit: at most 1 infraction created per second across all types
+        global_threshold = timezone.now() - timedelta(seconds=1)
+        if participant.infractions.filter(created_at__gte=global_threshold).exists():
+            return JsonResponse({
+                "status": "ok",
+                "infraction_count": participant.infractions.count(),
+                "is_locked": participant.is_locked,
+                "lock_reason": participant.lock_reason,
+            })
+
+        # Event-type debounce: at most 1 infraction of same type per 3 seconds
+        recent_threshold = timezone.now() - timedelta(seconds=3)
+        if not participant.infractions.filter(
+            event_type=event_type, created_at__gte=recent_threshold
+        ).exists():
+            ExamInfraction.objects.create(
+                participant=participant,
+                event_type=event_type,
+                detail=detail,
+            )
+
+        return JsonResponse({
+            "status": "ok",
+            "infraction_count": participant.infractions.count(),
+            "is_locked": participant.is_locked,
+            "lock_reason": participant.lock_reason,
+        })
 
 
 class ExamSubmitQuestionAPI(View):
@@ -512,6 +688,12 @@ class ExamSubmitQuestionAPI(View):
 
         if participant.status == ParticipantStatus.SUBMITTED:
             return JsonResponse({"error": "Exam already submitted."}, status=400)
+
+        if participant.is_locked:
+            return JsonResponse(
+                {"error": "Exam session is locked. Await teacher approval."},
+                status=403,
+            )
 
         try:
             data = json.loads(request.body.decode("utf-8"))
@@ -589,3 +771,20 @@ class ExamStatusAPI(View):
     def get(self, request: HttpRequest, code: str) -> JsonResponse:
         exam = get_object_or_404(Exam, code=code)
         return JsonResponse({"status": exam.status, "title": exam.title})
+
+
+class ExamStudentSessionStatusAPI(View):
+    """GET: check current participant lock status and exam progress."""
+
+    def get(self, request: HttpRequest, code: str) -> JsonResponse:
+        exam = get_object_or_404(Exam, code=code)
+        participant = _current_participant(request, exam)
+        if not participant:
+            return JsonResponse({"error": "Unauthorized session."}, status=401)
+
+        return JsonResponse({
+            "is_locked": participant.is_locked,
+            "lock_reason": participant.lock_reason,
+            "status": participant.status,
+            "exam_status": exam.status,
+        })

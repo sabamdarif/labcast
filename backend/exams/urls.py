@@ -59,9 +59,34 @@ urlpatterns = [
         views.ExamStudentSubmissionDetailAPI.as_view(),
         name="api-student-detail",
     ),
+    path(
+        "dashboard/exams/<int:pk>/api/infractions/<int:participant_id>/",
+        views.ExamStudentInfractionsAPI.as_view(),
+        name="api-student-infractions",
+    ),
+    path(
+        "dashboard/exams/<int:pk>/api/unlock-student/<int:participant_id>/",
+        views.ExamUnlockStudentAPI.as_view(),
+        name="api-unlock-student",
+    ),
+    path(
+        "dashboard/exams/<int:pk>/api/force-submit/<int:participant_id>/",
+        views.ExamForceSubmitStudentAPI.as_view(),
+        name="api-force-submit",
+    ),
     # Student endpoints
     path("exam/<str:code>/", views.ExamWorkspaceView.as_view(), name="workspace"),
     path("exam/<str:code>/submit/", views.ExamSubmitQuestionAPI.as_view(), name="submit-api"),
+    path(
+        "exam/<str:code>/infraction/",
+        views.ExamInfractionLogAPI.as_view(),
+        name="infraction-api",
+    ),
+    path(
+        "exam/<str:code>/session-status/",
+        views.ExamStudentSessionStatusAPI.as_view(),
+        name="session-status-api",
+    ),
     path("exam/<str:code>/finish/", views.ExamFinishView.as_view(), name="finish"),
     path("exam/<str:code>/leave/", views.ExamLeaveView.as_view(), name="leave"),
     path("exam/<str:code>/status/", views.ExamStatusAPI.as_view(), name="status-api"),

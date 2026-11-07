@@ -204,7 +204,10 @@
         insertSpaces: true,
         lineNumbers: "on",
         scrollBeyondLastLine: false,
+        contextmenu: false,
       });
+
+      container.addEventListener("contextmenu", handleContextMenu, true);
 
       updateMonacoLayout();
 
@@ -244,14 +247,41 @@
     }
   });
 
-  resetCodeBtn.addEventListener("click", function () {
-    if (!monacoInstance || !questions[activeQIndex]) return;
-    const currentLang = langSelect.value;
-    if (confirm(`Reset code for Question ${activeQIndex + 1} to default boilerplate?`)) {
-      const defaultCode = getQuestionStarterCode(questions[activeQIndex], currentLang);
-      monacoInstance.setValue(defaultCode);
-    }
-  });
+  const resetModal = document.getElementById("reset-code-modal");
+  const confirmResetBtn = document.getElementById("btn-confirm-reset-code");
+  const cancelResetBtn = document.getElementById("btn-cancel-reset");
+  const closeResetBtn = document.getElementById("btn-close-reset-modal");
+
+  function openResetModal() {
+    if (resetModal) resetModal.style.display = "flex";
+  }
+  function closeResetModal() {
+    if (resetModal) resetModal.style.display = "none";
+  }
+
+  if (resetCodeBtn) {
+    resetCodeBtn.addEventListener("click", function () {
+      if (!monacoInstance || !questions[activeQIndex]) return;
+      openResetModal();
+    });
+  }
+  if (confirmResetBtn) {
+    confirmResetBtn.addEventListener("click", function () {
+      if (monacoInstance && questions[activeQIndex]) {
+        const currentLang = langSelect.value;
+        const defaultCode = getQuestionStarterCode(questions[activeQIndex], currentLang);
+        monacoInstance.setValue(defaultCode);
+      }
+      closeResetModal();
+    });
+  }
+  if (cancelResetBtn) cancelResetBtn.addEventListener("click", closeResetModal);
+  if (closeResetBtn) closeResetBtn.addEventListener("click", closeResetModal);
+  if (resetModal) {
+    resetModal.addEventListener("click", function (e) {
+      if (e.target === resetModal) closeResetModal();
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // Worker runner lifecycle
@@ -1054,9 +1084,455 @@
       .replace(/'/g, "&#039;");
   }
 
+  // ---------------------------------------------------------------------------
+  // Exam Integrity & Anti-Cheat System
+  // ---------------------------------------------------------------------------
+  const fsModal = document.getElementById("fullscreen-barrier-modal");
+  const fsBtn = document.getElementById("btn-enter-fullscreen");
+  const fsWarning = document.getElementById("fs-barrier-warning");
+  const warningToast = document.getElementById("exam-warning-toast");
+  const warningTitleEl = document.getElementById("exam-warning-title");
+  const warningTextEl = document.getElementById("exam-warning-text");
+  const antiCheatBadge = document.getElementById("exam-anti-cheat-badge");
+  let toastTimeout = null;
+  const lastInfractionTimes = {};
+  let examSessionStarted = false;
+
+  function isFullscreen() {
+    const doc = document;
+    return !!(
+      doc.fullscreenElement ||
+      doc.webkitFullscreenElement ||
+      doc.webkitCurrentFullScreenElement ||
+      doc.mozFullScreenElement ||
+      doc.msFullscreenElement ||
+      doc.webkitIsFullScreen ||
+      doc.mozFullScreen
+    );
+  }
+
+  function activateViolationState() {
+    document.body.classList.add("exam-infraction-active");
+    if (antiCheatBadge) {
+      antiCheatBadge.style.display = "inline-flex";
+    }
+  }
+
+  function showWarningToast(title, message) {
+    if (!warningToast) return;
+    if (warningTitleEl) warningTitleEl.textContent = title;
+    if (warningTextEl) warningTextEl.textContent = message;
+    warningToast.style.display = "block";
+    if (toastTimeout) clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => {
+      warningToast.style.display = "none";
+    }, 5000);
+  }
+
+  let lastGlobalInfractionTime = 0;
+  let isSessionLocked = Boolean(data.isLocked);
+  let lockPollInterval = null;
+
+  function gatherAllDrafts() {
+    const drafts = {};
+    questions.forEach((q) => {
+      const lang = langSelect ? langSelect.value : (q.submitted_language || "python");
+      let code = "";
+      if (monacoInstance && questions[activeQIndex] && questions[activeQIndex].id === q.id) {
+        code = monacoInstance.getValue();
+      } else {
+        code = localStorage.getItem(getStorageKey(q.id, lang)) || q.submitted_code || "";
+      }
+      drafts[q.id] = {
+        code: code,
+        language: lang,
+      };
+    });
+    return drafts;
+  }
+
+  function enterLockedState(reason) {
+    isSessionLocked = true;
+    const lockedModal = document.getElementById("exam-locked-modal");
+    const reasonEl = document.getElementById("locked-modal-reason");
+    const waitingState = document.getElementById("locked-waiting-state");
+    const resumableState = document.getElementById("locked-resumable-state");
+
+    if (reason && reasonEl) {
+      reasonEl.textContent = reason;
+    }
+    if (waitingState) waitingState.style.display = "block";
+    if (resumableState) resumableState.style.display = "none";
+    if (lockedModal) lockedModal.style.display = "flex";
+
+    startLockPolling();
+  }
+
+  function startLockPolling() {
+    if (lockPollInterval || !data.sessionStatusUrl) return;
+    lockPollInterval = setInterval(checkSessionStatus, 2500);
+  }
+
+  function checkSessionStatus() {
+    if (!data.sessionStatusUrl) return;
+    fetch(data.sessionStatusUrl)
+      .then((res) => res.json())
+      .then((resData) => {
+        if (resData.status === "SUBMITTED") {
+          if (lockPollInterval) {
+            clearInterval(lockPollInterval);
+            lockPollInterval = null;
+          }
+          window.location.reload();
+          return;
+        }
+
+        if (!resData.is_locked && isSessionLocked) {
+          const waitingState = document.getElementById("locked-waiting-state");
+          const resumableState = document.getElementById("locked-resumable-state");
+          if (waitingState) waitingState.style.display = "none";
+          if (resumableState) resumableState.style.display = "block";
+        }
+      })
+      .catch(() => {});
+  }
+
+  const resumeLockedBtn = document.getElementById("btn-resume-locked-exam");
+  if (resumeLockedBtn) {
+    resumeLockedBtn.addEventListener("click", () => {
+      requestFullscreenMode();
+      const lockedModal = document.getElementById("exam-locked-modal");
+      if (lockedModal) lockedModal.style.display = "none";
+      isSessionLocked = false;
+      if (lockPollInterval) {
+        clearInterval(lockPollInterval);
+        lockPollInterval = null;
+      }
+    });
+  }
+
+  function reportInfraction(eventType, detail) {
+    activateViolationState();
+
+    if (
+      eventType === "FULLSCREEN_EXIT" ||
+      eventType === "TAB_SWITCH" ||
+      eventType === "FOCUS_LOST"
+    ) {
+      enterLockedState(detail);
+    }
+
+    const now = Date.now();
+    if (lastInfractionTimes[eventType] && now - lastInfractionTimes[eventType] < 3000) {
+      return;
+    }
+    if (now - lastGlobalInfractionTime < 1200) {
+      return;
+    }
+    lastInfractionTimes[eventType] = now;
+    lastGlobalInfractionTime = now;
+
+    if (!data.infractionApiUrl) return;
+
+    fetch(data.infractionApiUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": data.csrfToken,
+      },
+      body: JSON.stringify({
+        event_type: eventType,
+        detail: detail,
+        drafts: gatherAllDrafts(),
+      }),
+    })
+      .then((res) => res.json())
+      .then((resData) => {
+        if (resData && resData.is_locked) {
+          enterLockedState(resData.lock_reason || detail);
+        }
+      })
+      .catch(() => {});
+  }
+
+  function showFullscreenBarrier(isViolation, customMsg) {
+    if (!fsModal) return;
+    if (fsWarning) {
+      if (customMsg) {
+        const textEl = document.getElementById("fs-barrier-warning-text") || fsWarning;
+        textEl.textContent = customMsg;
+        fsWarning.style.display = "block";
+      } else {
+        const textEl = document.getElementById("fs-barrier-warning-text") || fsWarning;
+        textEl.textContent =
+          "Rule violation detected: exiting fullscreen is logged and reported to your teacher.";
+        fsWarning.style.display = isViolation ? "block" : "none";
+      }
+    }
+    fsModal.style.display = "flex";
+  }
+
+  function hideFullscreenBarrier() {
+    if (!fsModal) return;
+    fsModal.style.display = "none";
+  }
+
+  function requestFullscreenMode() {
+    const el = document.documentElement;
+    const rfs =
+      el.requestFullscreen ||
+      el.webkitRequestFullscreen ||
+      el.mozRequestFullScreen ||
+      el.msRequestFullscreen;
+
+    if (rfs) {
+      try {
+        const promise = rfs.call(el);
+        if (promise && typeof promise.then === "function") {
+          promise
+            .then(() => {
+              hideFullscreenBarrier();
+              examSessionStarted = true;
+              if (navigator.keyboard && typeof navigator.keyboard.lock === "function") {
+                navigator.keyboard.lock(["Escape"]).catch(() => {});
+              }
+            })
+            .catch(() => {
+              showFullscreenBarrier(
+                false,
+                "Fullscreen was denied or blocked by your browser. Please allow fullscreen mode to proceed."
+              );
+            });
+        } else {
+          hideFullscreenBarrier();
+          examSessionStarted = true;
+          if (navigator.keyboard && typeof navigator.keyboard.lock === "function") {
+            navigator.keyboard.lock(["Escape"]).catch(() => {});
+          }
+        }
+      } catch (_) {
+        showFullscreenBarrier(
+          false,
+          "Fullscreen was denied or blocked by your browser. Please allow fullscreen mode to proceed."
+        );
+      }
+    } else {
+      hideFullscreenBarrier();
+      examSessionStarted = true;
+    }
+  }
+
+  if (fsBtn) {
+    fsBtn.addEventListener("click", requestFullscreenMode);
+  }
+
+  function handleFullscreenChange() {
+    if (isFullscreen()) {
+      hideFullscreenBarrier();
+      examSessionStarted = true;
+      if (navigator.keyboard && typeof navigator.keyboard.lock === "function") {
+        navigator.keyboard.lock(["Escape"]).catch(() => {});
+      }
+    } else if (examSessionStarted) {
+      suppressBlur(1500);
+      activateViolationState();
+      reportInfraction("FULLSCREEN_EXIT", "Exited full screen mode");
+      enterLockedState("Exited full screen mode");
+      showWarningToast(
+        "Fullscreen Exited",
+        "Exiting full screen mode is prohibited. Your exam session has been locked."
+      );
+    }
+  }
+
+  const fsEvents = [
+    "fullscreenchange",
+    "webkitfullscreenchange",
+    "mozfullscreenchange",
+    "MSFullscreenChange",
+  ];
+  fsEvents.forEach((evt) => {
+    document.addEventListener(evt, handleFullscreenChange);
+  });
+
+  const fsErrorEvents = [
+    "fullscreenerror",
+    "webkitfullscreenerror",
+    "mozfullscreenerror",
+    "MSFullscreenError",
+  ];
+  fsErrorEvents.forEach((evt) => {
+    document.addEventListener(evt, () => {
+      showFullscreenBarrier(
+        false,
+        "Fullscreen request could not be completed. Please click below to grant fullscreen permission."
+      );
+    });
+  });
+
+  let blurTimeout = null;
+  let blurSuppressedUntil = 0;
+
+  function suppressBlur(durationMs) {
+    blurSuppressedUntil = Math.max(blurSuppressedUntil, Date.now() + (durationMs || 1000));
+    if (blurTimeout) {
+      clearTimeout(blurTimeout);
+      blurTimeout = null;
+    }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!examSessionStarted) return;
+    const isHidden = document.visibilityState === "hidden" || document.hidden;
+    if (isHidden) {
+      suppressBlur(2000);
+      activateViolationState();
+      reportInfraction("TAB_SWITCH", "Tab switched or window minimized");
+      enterLockedState("Tab switched or window minimized");
+    } else {
+      suppressBlur(2000);
+      showWarningToast(
+        "Tab Switch Detected",
+        "Navigating away from the exam tab is prohibited. Incident recorded and reported to teacher."
+      );
+    }
+  });
+
+  window.addEventListener("blur", () => {
+    if (!examSessionStarted) return;
+    if (Date.now() < blurSuppressedUntil) return;
+    if (blurTimeout) clearTimeout(blurTimeout);
+
+    blurTimeout = setTimeout(() => {
+      blurTimeout = null;
+      if (Date.now() < blurSuppressedUntil) return;
+      const isHidden = document.visibilityState === "hidden" || document.hidden;
+      if (isHidden) return;
+
+      activateViolationState();
+      reportInfraction("FOCUS_LOST", "Exam window lost focus");
+      enterLockedState("Exam window lost focus or opened another application");
+      showWarningToast(
+        "Window Focus Lost",
+        "Switching windows or applications is prohibited. Your exam session has been locked."
+      );
+    }, 600);
+  });
+
+  window.addEventListener("focus", () => {
+    if (blurTimeout) {
+      clearTimeout(blurTimeout);
+      blurTimeout = null;
+    }
+  });
+
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      const keyCode = e.keyCode || e.which || 0;
+      const key = (e.key || "").toLowerCase();
+      const code = (e.code || "").toLowerCase();
+
+      const isEscape = key === "escape" || keyCode === 27;
+      const isF11 = key === "f11" || keyCode === 122;
+      if (isEscape || isF11) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+
+      const isF12 = key === "f12" || keyCode === 123;
+      const isCmdOrCtrl = e.ctrlKey || e.metaKey;
+      const isAltOrShift = e.shiftKey || e.altKey;
+      const isDevKey =
+        key === "i" ||
+        key === "j" ||
+        key === "c" ||
+        key === "k" ||
+        key === "e" ||
+        key === "s" ||
+        code === "keyi" ||
+        code === "keyj" ||
+        code === "keyc" ||
+        code === "keyk" ||
+        code === "keye" ||
+        code === "keys" ||
+        keyCode === 73 ||
+        keyCode === 74 ||
+        keyCode === 67 ||
+        keyCode === 75 ||
+        keyCode === 69 ||
+        keyCode === 83;
+      const isDevShortcut = isCmdOrCtrl && isAltOrShift && isDevKey;
+      const isViewSource =
+        isCmdOrCtrl && (key === "u" || code === "keyu" || keyCode === 85);
+
+      if (isF12 || isDevShortcut || isViewSource) {
+        e.preventDefault();
+        e.stopPropagation();
+        activateViolationState();
+        suppressBlur(2000);
+
+        let shortcutName = "F12";
+        if (isDevShortcut) {
+          const modName = e.metaKey ? "Cmd+" : "Ctrl+";
+          const subMod = e.shiftKey ? "Shift+" : "Option+";
+          shortcutName = modName + subMod + (e.key || "I").toUpperCase();
+        } else if (isViewSource) {
+          shortcutName = (e.ctrlKey ? "Ctrl+" : "Cmd+") + "U";
+        }
+
+        reportInfraction("DEVTOOLS_ATTEMPT", "Attempted shortcut: " + shortcutName);
+        showWarningToast(
+          "Prohibited Shortcut",
+          "Developer tools and inspection shortcuts are disabled. Violation logged."
+        );
+      }
+    },
+    true
+  );
+
+  function handleContextMenu(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!examSessionStarted) return;
+    activateViolationState();
+    suppressBlur(1500);
+    reportInfraction("RIGHT_CLICK_ATTEMPT", "Attempted right-click context menu");
+    showWarningToast("Action Blocked", "Right-click context menu is disabled during the exam.");
+  }
+
+  window.addEventListener("contextmenu", handleContextMenu, true);
+  document.addEventListener("contextmenu", handleContextMenu, true);
+
+  window.addEventListener("beforeunload", (e) => {
+    if (examSessionStarted) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+
+  function setupIntegrityMode() {
+    if (data.hasInfractions) {
+      activateViolationState();
+    }
+    if (data.isLocked) {
+      enterLockedState(data.lockReason);
+      return;
+    }
+    if (!isFullscreen()) {
+      showFullscreenBarrier(false);
+    } else {
+      examSessionStarted = true;
+      if (navigator.keyboard && typeof navigator.keyboard.lock === "function") {
+        navigator.keyboard.lock(["Escape"]).catch(() => {});
+      }
+    }
+  }
+
   // Initial startup
   renderNavigationPills();
   loadActiveQuestionDetails();
   renderTestcaseDrawer();
   setupMonaco();
+  setupIntegrityMode();
 })();

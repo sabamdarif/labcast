@@ -206,6 +206,9 @@ class ExamParticipant(models.Model):
         choices=ParticipantStatus.choices,
         default=ParticipantStatus.IN_PROGRESS,
     )
+    is_locked = models.BooleanField(default=False, db_index=True)
+    lock_reason = models.CharField(max_length=255, blank=True)
+    locked_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["roll_number"]
@@ -220,6 +223,47 @@ class ExamParticipant(models.Model):
         self.status = ParticipantStatus.SUBMITTED
         self.submitted_at = timezone.now()
         self.save(update_fields=["status", "submitted_at"])
+
+    def lock_session(self, reason: str = "") -> None:
+        self.is_locked = True
+        self.lock_reason = reason[:255]
+        self.locked_at = timezone.now()
+        self.save(update_fields=["is_locked", "lock_reason", "locked_at"])
+
+    def unlock_session(self) -> None:
+        self.is_locked = False
+        self.lock_reason = ""
+        self.locked_at = None
+        self.save(update_fields=["is_locked", "lock_reason", "locked_at"])
+
+    def auto_submit_all(self, drafts: dict[Any, Any] | None = None) -> None:
+        """Finalize all questions with written code or blank code, then mark submitted."""
+        with transaction.atomic():
+            drafts = drafts or {}
+            for q in self.exam.questions.all():
+                draft = drafts.get(q.pk) or drafts.get(str(q.pk)) or {}
+                code_text = draft.get("code", "") if isinstance(draft, dict) else str(draft)
+                lang = (
+                    draft.get("language")
+                    if isinstance(draft, dict)
+                    else ""
+                ) or "python"
+                sub, created = ExamSubmission.objects.get_or_create(
+                    participant=self,
+                    question=q,
+                    defaults={
+                        "language": lang,
+                        "code": code_text,
+                        "passed": False,
+                        "test_results": [],
+                    },
+                )
+                if not created and not sub.code and code_text:
+                    sub.code = code_text
+                    if lang:
+                        sub.language = lang
+                    sub.save(update_fields=["code", "language", "submitted_at"])
+            self.mark_submitted()
 
 
 class ExamSubmission(models.Model):
@@ -253,3 +297,38 @@ class ExamSubmission(models.Model):
     def __str__(self) -> str:
         status_text = "Passed" if self.passed else "Failed"
         return f"{self.participant.roll_number} - {self.question.title} [{status_text}]"
+
+
+class InfractionType(models.TextChoices):
+    FULLSCREEN_EXIT = "FULLSCREEN_EXIT", "Exited full screen"
+    TAB_SWITCH = "TAB_SWITCH", "Switched tab or minimized"
+    FOCUS_LOST = "FOCUS_LOST", "Window lost focus"
+    DEVTOOLS_ATTEMPT = "DEVTOOLS_ATTEMPT", "Attempted developer tools shortcut"
+    RIGHT_CLICK_ATTEMPT = "RIGHT_CLICK_ATTEMPT", "Attempted right-click context menu"
+
+
+class ExamInfraction(models.Model):
+    """An anti-cheat rule violation recorded during an exam session."""
+
+    participant = models.ForeignKey(
+        ExamParticipant,
+        on_delete=models.CASCADE,
+        related_name="infractions",
+    )
+    event_type = models.CharField(
+        max_length=50,
+        choices=InfractionType.choices,
+        db_index=True,
+    )
+    detail = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["participant", "created_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.participant.roll_number} - {self.event_type} at {self.created_at}"
+
