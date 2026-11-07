@@ -8,6 +8,79 @@
 
 const { Room, RoomEvent, Track } = LivekitClient;
 
+let _activeRoom = null;
+let _isBlocked = false;
+let _blockedReason = null;
+
+function handleStudentBlocked(reasonType) {
+  const isBanned = reasonType === "banned";
+  if (_isBlocked && (!isBanned || _blockedReason === "banned")) return;
+  _isBlocked = true;
+  _blockedReason = reasonType;
+  window._isBlocked = true;
+
+  const modal = document.getElementById("student-blocked-modal");
+  const title = document.getElementById("blocked-modal-title");
+  const reason = document.getElementById("blocked-modal-reason");
+  const icon = document.getElementById("blocked-modal-icon");
+  const statusEl = document.getElementById("status");
+  const container = document.getElementById("video-container");
+
+  if (title) {
+    title.textContent = isBanned ? "Access Banned" : "Session Removed";
+  }
+  if (reason) {
+    reason.textContent = isBanned
+      ? "Your roll number has been banned from this class by the teacher."
+      : "You have been removed from this class session by the teacher.";
+  }
+  if (icon) {
+    icon.className = isBanned ? "fa-solid fa-shield-halved" : "fa-solid fa-circle-xmark";
+  }
+  if (modal) {
+    modal.style.display = "flex";
+  }
+  if (statusEl) {
+    statusEl.textContent = isBanned ? "Banned from class" : "Removed from class";
+  }
+  if (container) {
+    container.innerHTML = `<p class="text-danger" style="text-align: center; padding: 2rem;">${isBanned ? "Access banned by instructor." : "Removed from class by instructor."}</p>`;
+  }
+
+  if (_activeRoom) {
+    try {
+      _activeRoom.disconnect();
+    } catch (_) {}
+  }
+}
+window.handleStudentBlocked = handleStudentBlocked;
+
+function handleStudentUnbanned() {
+  if (!_isBlocked) return;
+  _isBlocked = false;
+  _blockedReason = null;
+  window._isBlocked = false;
+
+  const modal = document.getElementById("student-blocked-modal");
+  const title = document.getElementById("blocked-modal-title");
+  const reason = document.getElementById("blocked-modal-reason");
+  const icon = document.getElementById("blocked-modal-icon");
+  const statusEl = document.getElementById("status");
+  const container = document.getElementById("video-container");
+
+  if (title) title.textContent = "Ban Lifted";
+  if (reason) reason.textContent = "The teacher lifted your ban. Rejoining class...";
+  if (icon) icon.className = "fa-solid fa-circle-check text-success";
+  if (statusEl) statusEl.textContent = "Ban lifted";
+  if (container) {
+    container.innerHTML = '<p class="text-success" style="text-align: center; padding: 2rem;">Ban lifted. Reloading...</p>';
+  }
+  setTimeout(() => {
+    location.reload();
+  }, 1000);
+}
+window.handleStudentUnbanned = handleStudentUnbanned;
+
 // ---------------------------------------------------------------------------
 // No-back trap: student cannot navigate back until class ends
 // ---------------------------------------------------------------------------
@@ -17,6 +90,7 @@ const { Room, RoomEvent, Track } = LivekitClient;
     history.pushState(null, null, location.href);
   });
   window.addEventListener("beforeunload", (e) => {
+    if (_isBlocked || window._isBlocked) return;
     e.preventDefault();
     e.returnValue = "";
   });
@@ -26,16 +100,24 @@ const { Room, RoomEvent, Track } = LivekitClient;
 // Status polling: reload when class state changes
 // ---------------------------------------------------------------------------
 if (STATUS_URL) {
-  setInterval(async () => {
+  const pollTimer = setInterval(async () => {
     try {
       const r = await fetch(STATUS_URL);
       const d = await r.json();
+      if (_isBlocked && _blockedReason === "banned" && d.student_status === "active") {
+        handleStudentUnbanned();
+        return;
+      }
+      if (!_isBlocked && (d.student_status === "banned" || d.student_status === "kicked")) {
+        handleStudentBlocked(d.student_status);
+        return;
+      }
       if (d.status === "ENDED") location.reload();
       if (typeof window.onClassStatusUpdate === "function") {
         window.onClassStatusUpdate(d);
       }
     } catch (_) {}
-  }, 3000);
+  }, 2000);
 }
 
 function attachVideoControls(container, videoEl) {
@@ -131,6 +213,7 @@ async function connectViewer() {
   const room = new Room(
     turnServers.length ? { rtcConfig: { iceServers: turnServers } } : {}
   );
+  _activeRoom = room;
 
   room.on(RoomEvent.TrackSubscribed, (track, _pub, _participant) => {
     if (track.kind !== Track.Kind.Video) return;
@@ -164,7 +247,29 @@ async function connectViewer() {
     try {
       const str = new TextDecoder().decode(payload);
       const data = JSON.parse(str);
-      if (data.type === "QUESTION_PUBLISHED" && typeof window.onLiveQuestionPublished === "function") {
+      if (data.type === "STUDENT_BANNED" || data.type === "STUDENT_KICKED") {
+        const myRoll = typeof window.STUDENT_ROLL !== "undefined" ? String(window.STUDENT_ROLL) : "";
+        const myId = typeof window.STUDENT_ATTENDANCE_ID !== "undefined" ? window.STUDENT_ATTENDANCE_ID : null;
+
+        const targetRoll = data.roll_number ? String(data.roll_number) : "";
+        const targetId = typeof data.attendance_id !== "undefined" ? data.attendance_id : null;
+
+        if ((myRoll && targetRoll && myRoll === targetRoll) || (myId && targetId && String(myId) === String(targetId))) {
+          handleStudentBlocked(data.type === "STUDENT_BANNED" ? "banned" : "kicked");
+          return;
+        }
+      } else if (data.type === "STUDENT_UNBANNED") {
+        const myRoll = typeof window.STUDENT_ROLL !== "undefined" ? String(window.STUDENT_ROLL) : "";
+        const myId = typeof window.STUDENT_ATTENDANCE_ID !== "undefined" ? window.STUDENT_ATTENDANCE_ID : null;
+
+        const targetRoll = data.roll_number ? String(data.roll_number) : "";
+        const targetId = typeof data.attendance_id !== "undefined" ? data.attendance_id : null;
+
+        if ((myRoll && targetRoll && myRoll === targetRoll) || (myId && targetId && String(myId) === String(targetId))) {
+          handleStudentUnbanned();
+          return;
+        }
+      } else if (data.type === "QUESTION_PUBLISHED" && typeof window.onLiveQuestionPublished === "function") {
         window.onLiveQuestionPublished(data.question);
       } else if (data.type === "QUESTION_WITHDRAWN" && typeof window.onLiveQuestionWithdrawn === "function") {
         window.onLiveQuestionWithdrawn(data.question_id);
@@ -184,7 +289,16 @@ async function connectViewer() {
     if (statusEl) statusEl.textContent = "";
   });
 
-  room.on(RoomEvent.Disconnected, () => {
+  room.on(RoomEvent.Disconnected, (reason) => {
+    if (_isBlocked) return;
+    const isRemoved =
+      reason === 4 ||
+      (typeof LivekitClient.DisconnectReason !== "undefined" &&
+        reason === LivekitClient.DisconnectReason.PARTICIPANT_REMOVED);
+    if (isRemoved) {
+      handleStudentBlocked("kicked");
+      return;
+    }
     if (statusEl) statusEl.textContent = "Disconnected (refresh to reconnect).";
     if (container) container.innerHTML = "<p>Disconnected (refresh to reconnect).</p>";
   });

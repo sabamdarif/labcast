@@ -233,6 +233,9 @@
                   {% else %}
                     <span class="badge badge-danger">Absent</span>
                   {% endif %}
+                  {% if row.banned %}
+                    <span class="badge badge-blocked" style="margin-left: 0.35rem;"><i class="fa-solid fa-shield-halved"></i> Banned</span>
+                  {% endif %}
                 </td>
               </tr>
             {% endfor %}
@@ -263,24 +266,40 @@
           </thead>
           <tbody id="roster-body">
             {% for row in roster %}
-              <tr data-roll="{{ row.roll_number }}">
+              <tr data-roll="{{ row.roll_number }}"{% if row.is_banned %} class="text-muted"{% endif %}>
                 <td class="mono font-semibold">{{ row.roll_number }}</td>
-                <td>{{ row.name }}</td>
+                <td>
+                  {{ row.name }}
+                  {% if row.is_banned %}
+                    <span class="badge badge-blocked" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;">
+                      <i class="fa-solid fa-shield-halved"></i> Banned
+                    </span>
+                  {% endif %}
+                </td>
                 <td class="text-sm text-muted">{{ row.joined_at|date:"H:i" }}</td>
                 <td class="challenge-status-cell"><span class="text-muted text-xs">—</span></td>
                 <td style="text-align: right;">
-                  <form method="post" action="{% url 'classes:kick' lab_class.code row.pk %}" class="inline-form">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-xs btn-outline btn-outline-danger">
-                      <i class="fa-solid fa-trash"></i> Remove
-                    </button>
-                  </form>
-                  <form method="post" action="{% url 'classes:ban' lab_class.code row.pk %}" class="inline-form" onsubmit="return confirm('Ban {{ row.roll_number }} from this batch?')">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-xs btn-outline btn-outline-danger">
-                      <i class="fa-solid fa-shield-halved"></i> Ban
-                    </button>
-                  </form>
+                  {% if row.is_banned %}
+                    <form method="post" action="{% url 'classes:unban' lab_class.code row.pk %}" class="inline-form roster-action-form" data-action="unban" data-roll="{{ row.roll_number }}" data-id="{{ row.pk }}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-xs btn-outline btn-outline-success">
+                        <i class="fa-solid fa-rotate"></i> Unban
+                      </button>
+                    </form>
+                  {% else %}
+                    <form method="post" action="{% url 'classes:kick' lab_class.code row.pk %}" class="inline-form roster-action-form" data-action="kick" data-roll="{{ row.roll_number }}" data-id="{{ row.pk }}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-xs btn-outline btn-outline-danger">
+                        <i class="fa-solid fa-trash"></i> Remove
+                      </button>
+                    </form>
+                    <form method="post" action="{% url 'classes:ban' lab_class.code row.pk %}" class="inline-form roster-action-form" data-action="ban" data-roll="{{ row.roll_number }}" data-id="{{ row.pk }}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-xs btn-outline btn-outline-danger">
+                        <i class="fa-solid fa-shield-halved"></i> Ban
+                      </button>
+                    </form>
+                  {% endif %}
                 </td>
               </tr>
             {% empty %}
@@ -408,27 +427,39 @@ function fetchRoster() {
       }
       if (!tbody || !data.students) return;
 
-      const currentSignature = data.students.map(s => s.id + ":" + s.roll_number).join(",");
+      const currentSignature = data.students.map(s => `${s.id}:${s.roll_number}:${s.is_banned ? 1 : 0}`).join(",");
       const csrf = (typeof CSRF !== "undefined" && CSRF) ? CSRF : "{{ csrf_token }}";
 
       if (currentSignature !== lastRosterSignature) {
         lastRosterSignature = currentSignature;
         tbody.innerHTML = data.students.length
           ? data.students.map(s => `
-            <tr data-roll="${escapeHtml(s.roll_number)}">
+            <tr data-roll="${escapeHtml(s.roll_number)}"${s.is_banned ? ' class="text-muted"' : ''}>
               <td class="mono font-semibold">${escapeHtml(s.roll_number)}</td>
-              <td>${escapeHtml(s.name)}</td>
+              <td>
+                ${escapeHtml(s.name)}
+                ${s.is_banned ? '<span class="badge badge-blocked" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;"><i class="fa-solid fa-shield-halved"></i> Banned</span>' : ''}
+              </td>
               <td class="text-sm text-muted">${new Date(s.joined_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</td>
               <td class="challenge-status-cell">${getChallengeStatusHtml(s.roll_number)}</td>
               <td style="text-align: right;">
-                <form method="post" action="/classes/${CODE}/joined/${s.id}/kick/" class="inline-form">
-                  <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
-                  <button type="submit" class="btn btn-xs btn-outline btn-outline-danger"><i class="fa-solid fa-trash"></i> Remove</button>
-                </form>
-                <form method="post" action="/classes/${CODE}/joined/${s.id}/ban/" class="inline-form" onsubmit="return confirm('Ban ${escapeHtml(s.roll_number)} from this batch?')">
-                  <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
-                  <button type="submit" class="btn btn-xs btn-outline btn-outline-danger"><i class="fa-solid fa-shield-halved"></i> Ban</button>
-                </form>
+                ${s.is_banned ? `
+                  <form method="post" action="/classes/${CODE}/joined/${s.id}/unban/" class="inline-form roster-action-form" data-action="unban" data-roll="${escapeHtml(s.roll_number)}" data-id="${s.id}">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
+                    <button type="submit" class="btn btn-xs btn-outline btn-outline-success">
+                      <i class="fa-solid fa-rotate"></i> Unban
+                    </button>
+                  </form>
+                ` : `
+                  <form method="post" action="/classes/${CODE}/joined/${s.id}/kick/" class="inline-form roster-action-form" data-action="kick" data-roll="${escapeHtml(s.roll_number)}" data-id="${s.id}">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
+                    <button type="submit" class="btn btn-xs btn-outline btn-outline-danger"><i class="fa-solid fa-trash"></i> Remove</button>
+                  </form>
+                  <form method="post" action="/classes/${CODE}/joined/${s.id}/ban/" class="inline-form roster-action-form" data-action="ban" data-roll="${escapeHtml(s.roll_number)}" data-id="${s.id}">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
+                    <button type="submit" class="btn btn-xs btn-outline btn-outline-danger"><i class="fa-solid fa-shield-halved"></i> Ban</button>
+                  </form>
+                `}
               </td>
             </tr>`).join("")
           : '<tr id="empty-roster-row"><td colspan="5" class="text-center text-muted" style="padding: 2rem;">No students have joined yet.</td></tr>';
@@ -449,6 +480,101 @@ function fetchRoster() {
     })
     .catch(() => {});
 }
+
+function updateRowState(form, action, roll, id) {
+  const row = form.closest("tr");
+  if (!row) return;
+  const actionsCell = row.querySelector("td:last-child");
+  const nameCell = row.querySelector("td:nth-child(2)");
+  const csrf = (typeof CSRF !== "undefined" && CSRF) ? CSRF : "";
+
+  if (action === "ban") {
+    row.classList.add("text-muted");
+    if (nameCell && !nameCell.querySelector(".badge-blocked")) {
+      const badge = document.createElement("span");
+      badge.className = "badge badge-blocked";
+      badge.style.cssText = "margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;";
+      badge.innerHTML = '<i class="fa-solid fa-shield-halved"></i> Banned';
+      nameCell.appendChild(badge);
+    }
+    if (actionsCell) {
+      actionsCell.innerHTML = `
+        <form method="post" action="/classes/${CODE}/joined/${id}/unban/" class="inline-form roster-action-form" data-action="unban" data-roll="${escapeHtml(roll)}" data-id="${id}">
+          <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
+          <button type="submit" class="btn btn-xs btn-outline btn-outline-success">
+            <i class="fa-solid fa-rotate"></i> Unban
+          </button>
+        </form>
+      `;
+    }
+  } else if (action === "unban") {
+    row.classList.remove("text-muted");
+    if (nameCell) {
+      const badge = nameCell.querySelector(".badge-blocked");
+      if (badge) badge.remove();
+    }
+    if (actionsCell) {
+      actionsCell.innerHTML = `
+        <form method="post" action="/classes/${CODE}/joined/${id}/kick/" class="inline-form roster-action-form" data-action="kick" data-roll="${escapeHtml(roll)}" data-id="${id}">
+          <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
+          <button type="submit" class="btn btn-xs btn-outline btn-outline-danger"><i class="fa-solid fa-trash"></i> Remove</button>
+        </form>
+        <form method="post" action="/classes/${CODE}/joined/${id}/ban/" class="inline-form roster-action-form" data-action="ban" data-roll="${escapeHtml(roll)}" data-id="${id}">
+          <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
+          <button type="submit" class="btn btn-xs btn-outline btn-outline-danger"><i class="fa-solid fa-shield-halved"></i> Ban</button>
+        </form>
+      `;
+    }
+  }
+}
+
+document.addEventListener("submit", async function(e) {
+  const form = e.target.closest(".roster-action-form");
+  if (!form) return;
+  e.preventDefault();
+
+  const action = form.getAttribute("data-action");
+  const roll = form.getAttribute("data-roll") || "";
+  const id = form.getAttribute("data-id") || "";
+
+  if (action === "ban") {
+    if (!confirm(`Ban ${roll} from this batch?`)) {
+      return;
+    }
+  }
+
+  const submitBtn = form.querySelector("button[type=submit]");
+  if (submitBtn) submitBtn.disabled = true;
+
+  if (typeof window.broadcastLiveKitData === "function") {
+    const livekitType = action === "ban" ? "STUDENT_BANNED" : (action === "unban" ? "STUDENT_UNBANNED" : "STUDENT_KICKED");
+    window.broadcastLiveKitData({
+      type: livekitType,
+      roll_number: roll,
+      attendance_id: parseInt(id, 10) || id,
+    });
+  }
+
+  const csrf = form.querySelector('[name=csrfmiddlewaretoken]')?.value || (typeof CSRF !== "undefined" ? CSRF : "");
+  try {
+    const res = await fetch(form.action, {
+      method: "POST",
+      headers: {
+        "X-Requested-With": "XMLHttpRequest",
+        "X-CSRFToken": csrf,
+      },
+    });
+    if (res.ok) {
+      updateRowState(form, action, roll, id);
+      lastRosterSignature = "";
+      fetchRoster();
+    }
+  } catch (err) {
+    console.error("Failed to execute roster action:", err);
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+});
 
 if (IS_ACTIVE) {
   setInterval(fetchRoster, 4000);

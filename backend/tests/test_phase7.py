@@ -7,6 +7,7 @@ class code plus a roll number that must exist on the class's batch roster.
 """
 
 import pytest
+from django.test import Client
 
 from accounts.models import User
 from attendance.models import Attendance
@@ -362,6 +363,31 @@ def test_kick_ends_attendance(client):
 
 
 @pytest.mark.django_db
+def test_kick_json_response(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    cls = _class(teacher, batch)
+    cls.start()
+    student = _student(batch)
+    attendance = Attendance.objects.create(
+        student=student, lab_class=cls, name=student.name, roll_number=student.roll_number
+    )
+    _login_as_teacher(client, teacher)
+
+    resp = client.post(
+        f"/classes/{cls.code}/joined/{attendance.pk}/kick/",
+        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "ok"
+    assert data["action"] == "kick"
+    assert data["roll_number"] == student.roll_number
+    attendance.refresh_from_db()
+    assert attendance.left_at is not None
+
+
+@pytest.mark.django_db
 def test_ban_from_class_bans_the_roll_and_ends_attendance(client):
     teacher = _teacher()
     batch = _batch(teacher)
@@ -378,6 +404,178 @@ def test_ban_from_class_bans_the_roll_and_ends_attendance(client):
     attendance.refresh_from_db()
     assert attendance.left_at is not None
     assert BannedRoll.is_banned(batch, "21CS014")
+
+
+@pytest.mark.django_db
+def test_ban_json_response(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    cls = _class(teacher, batch)
+    cls.start()
+    student = _student(batch)
+    attendance = Attendance.objects.create(
+        student=student, lab_class=cls, name=student.name, roll_number=student.roll_number
+    )
+    _login_as_teacher(client, teacher)
+
+    resp = client.post(
+        f"/classes/{cls.code}/joined/{attendance.pk}/ban/",
+        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "ok"
+    assert data["action"] == "ban"
+    assert data["roll_number"] == student.roll_number
+    attendance.refresh_from_db()
+    assert attendance.left_at is not None
+    assert BannedRoll.is_banned(batch, student.roll_number)
+
+
+@pytest.mark.django_db
+def test_status_api_reports_student_status(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    cls = _class(teacher, batch)
+    cls.start()
+    student = _student(batch)
+    attendance = Attendance.objects.create(
+        student=student, lab_class=cls, name=student.name, roll_number=student.roll_number
+    )
+
+    # Anonymous call does not report student_status
+    resp = client.get(f"/classes/{cls.code}/status/")
+    assert resp.status_code == 200
+    assert "student_status" not in resp.json()
+
+    # Active student session
+    session = client.session
+    session["labcast_student"] = {"class": cls.code, "attendance_id": attendance.pk}
+    session.save()
+
+    resp = client.get(f"/classes/{cls.code}/status/")
+    assert resp.json().get("student_status") == "active"
+
+    # Marked left / kicked
+    attendance.leave()
+    resp = client.get(f"/classes/{cls.code}/status/")
+    assert resp.json().get("student_status") == "kicked"
+
+    # Banned
+    BannedRoll.ban(batch, student.roll_number, reason="test", created_by=teacher)
+    resp = client.get(f"/classes/{cls.code}/status/")
+    assert resp.json().get("student_status") == "banned"
+
+
+@pytest.mark.django_db
+def test_unban_student_during_class(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    cls = _class(teacher, batch)
+    cls.start()
+    student = _student(batch)
+    attendance = Attendance.objects.create(
+        student=student, lab_class=cls, name=student.name, roll_number=student.roll_number
+    )
+    _login_as_teacher(client, teacher)
+
+    # Ban
+    client.post(f"/classes/{cls.code}/joined/{attendance.pk}/ban/")
+    assert BannedRoll.is_banned(batch, student.roll_number)
+    attendance.refresh_from_db()
+    assert attendance.left_at is not None
+
+    # Unban via AJAX
+    resp = client.post(
+        f"/classes/{cls.code}/joined/{attendance.pk}/unban/",
+        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+    )
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "ok"
+    assert resp.json()["action"] == "unban"
+    assert not BannedRoll.is_banned(batch, student.roll_number)
+
+    # Attendance left_at is restored so student is active again
+    attendance.refresh_from_db()
+    assert attendance.left_at is None
+
+    # Roster API reports is_banned = False and present count = 1
+    roster_resp = client.get(f"/classes/{cls.code}/roster/")
+    assert roster_resp.status_code == 200
+    roster_data = roster_resp.json()
+    assert len(roster_data["students"]) == 1
+    assert roster_data["students"][0]["is_banned"] is False
+    assert roster_data["count"] == 1
+
+    # Student session can access the class directly without re-entering roll
+    student_client = Client()
+    s = student_client.session
+    s["labcast_student"] = {"class": cls.code, "attendance_id": attendance.pk}
+    s.save()
+    join_resp = student_client.get(f"/{cls.code}/")
+    assert join_resp.status_code == 200
+    assert join_resp.context["state"] == "joined"
+
+    status_resp = student_client.get(f"/classes/{cls.code}/status/")
+    assert status_resp.json().get("student_status") == "active"
+
+
+@pytest.mark.django_db
+def test_banned_student_shows_in_roster_with_is_banned(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    cls = _class(teacher, batch)
+    cls.start()
+    student = _student(batch)
+    attendance = Attendance.objects.create(
+        student=student, lab_class=cls, name=student.name, roll_number=student.roll_number
+    )
+    _login_as_teacher(client, teacher)
+
+    # Ban student
+    client.post(f"/classes/{cls.code}/joined/{attendance.pk}/ban/")
+
+    # Roster API should return the student with is_banned = True
+    resp = client.get(f"/classes/{cls.code}/roster/")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data["students"]) == 1
+    assert data["students"][0]["roll_number"] == student.roll_number
+    assert data["students"][0]["is_banned"] is True
+
+    # Active present count excludes banned
+    assert data["count"] == 0
+
+    # Class detail view context also has is_banned on the roster row
+    detail_resp = client.get(f"/classes/{cls.code}/")
+    assert detail_resp.status_code == 200
+    roster = detail_resp.context["roster"]
+    assert len(roster) == 1
+    assert getattr(roster[0], "is_banned", False) is True
+
+
+@pytest.mark.django_db
+def test_ended_class_attendance_record_shows_banned_mark(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    cls = _class(teacher, batch)
+    cls.start()
+    student = _student(batch)
+    Attendance.objects.create(
+        student=student, lab_class=cls, name=student.name, roll_number=student.roll_number
+    )
+    BannedRoll.ban(batch, student.roll_number, reason="cheating", created_by=teacher)
+    cls.end()
+
+    _login_as_teacher(client, teacher)
+    resp = client.get(f"/classes/{cls.code}/")
+    assert resp.status_code == 200
+    rows = resp.context["attendance_rows"]
+    assert len(rows) == 1
+    assert rows[0]["roll_number"] == student.roll_number
+    assert rows[0]["banned"] is True
+    assert b"badge-blocked" in resp.content
+    assert b"Banned" in resp.content
 
 
 @pytest.mark.django_db

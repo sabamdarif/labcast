@@ -53,7 +53,7 @@ def _teacher_class(request, code: str) -> LabClass:
     return get_object_or_404(LabClass, code=code, teacher=request.user)
 
 
-def _attendance_row(attendance: Attendance) -> dict[str, Any]:
+def _attendance_row(attendance: Attendance, is_banned: bool = False) -> dict[str, Any]:
     return {
         "id": attendance.pk,
         "name": attendance.name,
@@ -61,6 +61,7 @@ def _attendance_row(attendance: Attendance) -> dict[str, Any]:
         "machine_number": attendance.machine_number,
         "os": attendance.os,
         "joined_at": attendance.joined_at.isoformat(),
+        "is_banned": is_banned,
     }
 
 
@@ -141,9 +142,22 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
     def get_context_data(self, **kwargs):  # type: ignore[override]
         ctx = super().get_context_data(**kwargs)
         cls = self.object
+        banned_rolls = set(cls.batch.bans.values_list("roll_number", flat=True))
         present = cls.attendance.filter(left_at__isnull=True)
-        ctx["roster"] = present
-        ctx["joined_count"] = present.count()
+        roster_rows = []
+        seen_rolls = set()
+        for att in present.order_by("joined_at"):
+            setattr(att, "is_banned", att.roll_number in banned_rolls)
+            roster_rows.append(att)
+            seen_rolls.add(att.roll_number)
+        for att in cls.attendance.filter(roll_number__in=banned_rolls).order_by("-joined_at"):
+            if att.roll_number not in seen_rolls:
+                setattr(att, "is_banned", True)
+                roster_rows.append(att)
+                seen_rolls.add(att.roll_number)
+
+        ctx["roster"] = roster_rows
+        ctx["joined_count"] = present.exclude(roll_number__in=banned_rolls).count()
         ctx["total_students"] = cls.batch.students.count()
         ctx["join_url"] = self.request.build_absolute_uri(
             reverse("classes:join", kwargs={"code": cls.code})
@@ -174,6 +188,7 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
                     "roll_number": student.roll_number,
                     "name": student.name,
                     "present": student.roll_number in attended,
+                    "banned": student.roll_number in banned_rolls,
                 }
                 for student in cls.batch.students.all()
             ]
@@ -234,6 +249,13 @@ class ClassDeleteView(TeacherRequiredMixin, View):
         return redirect("dashboard")
 
 
+def _is_json_request(request) -> bool:
+    return (
+        request.headers.get("x-requested-with") == "XMLHttpRequest"
+        or "application/json" in request.headers.get("accept", "")
+    )
+
+
 class KickStudentView(TeacherRequiredMixin, View):
     """POST: end a student's attendance and disconnect them from the room."""
 
@@ -244,6 +266,15 @@ class KickStudentView(TeacherRequiredMixin, View):
         )
         remote_participant(str(cls.room_id), student_identity(attendance))
         attendance.leave()
+        if _is_json_request(request):
+            return JsonResponse(
+                {
+                    "status": "ok",
+                    "action": "kick",
+                    "attendance_id": attendance.pk,
+                    "roll_number": attendance.roll_number,
+                }
+            )
         return redirect("classes:detail", code=code)
 
 
@@ -252,9 +283,7 @@ class BanStudentView(TeacherRequiredMixin, View):
 
     def post(self, request, code, attendance_id):  # type: ignore[override]
         cls = _teacher_class(request, code)
-        attendance = get_object_or_404(
-            cls.attendance, pk=attendance_id, left_at__isnull=True
-        )
+        attendance = get_object_or_404(cls.attendance, pk=attendance_id)
         remote_participant(str(cls.room_id), student_identity(attendance))
         BannedRoll.ban(
             cls.batch,
@@ -263,6 +292,36 @@ class BanStudentView(TeacherRequiredMixin, View):
             created_by=request.user,
         )
         attendance.leave()
+        if _is_json_request(request):
+            return JsonResponse(
+                {
+                    "status": "ok",
+                    "action": "ban",
+                    "attendance_id": attendance.pk,
+                    "roll_number": attendance.roll_number,
+                }
+            )
+        return redirect("classes:detail", code=code)
+
+
+class UnbanStudentView(TeacherRequiredMixin, View):
+    """POST: lift a ban on this student's roll number and restore attendance."""
+
+    def post(self, request, code, attendance_id):  # type: ignore[override]
+        cls = _teacher_class(request, code)
+        attendance = get_object_or_404(cls.attendance, pk=attendance_id)
+        BannedRoll.unban(cls.batch, attendance.roll_number)
+        attendance.left_at = None
+        attendance.save(update_fields=["left_at"])
+        if _is_json_request(request):
+            return JsonResponse(
+                {
+                    "status": "ok",
+                    "action": "unban",
+                    "attendance_id": attendance.pk,
+                    "roll_number": attendance.roll_number,
+                }
+            )
         return redirect("classes:detail", code=code)
 
 
@@ -281,11 +340,26 @@ class ClassStatusAPI(View):
             .order_by("-published_at", "-id")
             .first()
         )
-        return JsonResponse({
+        data: dict[str, Any] = {
             "status": cls.status,
             "name": cls.name,
             "active_question_id": active_q.pk if active_q else None,
-        })
+        }
+        session = request.session.get(SESSION_KEY) or {}
+        if session.get("class") == cls.code:
+            attendance_id = session.get("attendance_id")
+            if attendance_id:
+                attendance = cls.attendance.filter(pk=attendance_id).first()
+                if attendance:
+                    if BannedRoll.is_banned(cls.batch, attendance.roll_number):
+                        data["student_status"] = "banned"
+                    elif attendance.left_at is not None:
+                        data["student_status"] = "kicked"
+                    else:
+                        data["student_status"] = "active"
+                else:
+                    data["student_status"] = "removed"
+        return JsonResponse(data)
 
 
 class ClassRosterAPI(TeacherRequiredMixin, View):
@@ -293,9 +367,24 @@ class ClassRosterAPI(TeacherRequiredMixin, View):
 
     def get(self, request, code):  # type: ignore[override]
         cls = _teacher_class(request, code)
-        rows = cls.attendance.filter(left_at__isnull=True)
+        banned_rolls = set(cls.batch.bans.values_list("roll_number", flat=True))
+        students = []
+        seen_rolls = set()
+        for att in cls.attendance.filter(left_at__isnull=True).order_by("joined_at"):
+            is_banned = att.roll_number in banned_rolls
+            students.append(_attendance_row(att, is_banned=is_banned))
+            seen_rolls.add(att.roll_number)
+        for att in cls.attendance.filter(roll_number__in=banned_rolls).order_by("-joined_at"):
+            if att.roll_number not in seen_rolls:
+                students.append(_attendance_row(att, is_banned=True))
+                seen_rolls.add(att.roll_number)
+        present_count = (
+            cls.attendance.filter(left_at__isnull=True)
+            .exclude(roll_number__in=banned_rolls)
+            .count()
+        )
         return JsonResponse(
-            {"students": [_attendance_row(a) for a in rows], "count": rows.count()}
+            {"students": students, "count": present_count}
         )
 
 

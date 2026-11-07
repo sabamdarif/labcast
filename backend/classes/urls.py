@@ -23,6 +23,11 @@ urlpatterns = [
         views.BanStudentView.as_view(),
         name="ban",
     ),
+    path(
+        "classes/<code>/joined/<int:attendance_id>/unban/",
+        views.UnbanStudentView.as_view(),
+        name="unban",
+    ),
     # JSON API endpoints (polled by the frontend)
     path("classes/<code>/status/", views.ClassStatusAPI.as_view(), name="status-api"),
     path("classes/<code>/roster/", views.ClassRosterAPI.as_view(), name="roster-api"),
