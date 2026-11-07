@@ -2,6 +2,7 @@
 """Forms for creating exams, questions, and test cases."""
 
 from django import forms
+from django.utils import timezone
 
 from .models import Exam, ExamQuestion, QuestionTestCase
 
@@ -16,6 +17,16 @@ LANGUAGE_CHOICES = [
 class ExamCreateForm(forms.ModelForm):
     """Form to create an exam for a batch."""
 
+    title = forms.CharField(
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-input",
+                "placeholder": "e.g. Data Structures Midterm Lab Exam",
+                "autocomplete": "off",
+            }
+        ),
+    )
     languages = forms.MultipleChoiceField(
         choices=LANGUAGE_CHOICES,
         widget=forms.CheckboxSelectMultiple(attrs={"class": "form-checkbox"}),
@@ -27,15 +38,14 @@ class ExamCreateForm(forms.ModelForm):
         model = Exam
         fields = ["title", "semester"]
         widgets = {
-            "title": forms.TextInput(
-                attrs={
-                    "class": "form-input",
-                    "placeholder": "e.g. Data Structures Midterm Lab Exam",
-                    "autocomplete": "off",
-                }
-            ),
             "semester": forms.Select(attrs={"class": "form-select"}),
         }
+
+    def clean_title(self) -> str:
+        title = (self.cleaned_data.get("title") or "").strip()
+        if not title:
+            return timezone.now().strftime("%b %d, %H:%M")
+        return title
 
     def clean_languages(self) -> list[str]:
         langs = self.cleaned_data.get("languages", [])

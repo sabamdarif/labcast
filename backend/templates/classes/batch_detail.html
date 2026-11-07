@@ -418,8 +418,9 @@
       <form method="post" action="{% url 'exams:create' batch.pk %}">
         {% csrf_token %}
         <div class="form-group">
-          <label class="form-label" for="create-exam-title">Exam title</label>
-          <input type="text" id="create-exam-title" name="title" required placeholder="e.g. Data Structures Midterm Lab Exam" class="form-input" autocomplete="off">
+          <label class="form-label" for="create-exam-title">Exam title <span class="text-muted">(optional)</span></label>
+          <input type="text" id="create-exam-title" name="title" placeholder="e.g. Data Structures Midterm Lab Exam" class="form-input" autocomplete="off">
+          <p class="form-hint">Leave blank to use current date as the exam title.</p>
         </div>
         <div class="form-group">
           <label class="form-label" for="create-exam-semester">Semester</label>

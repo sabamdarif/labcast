@@ -64,7 +64,7 @@ class Exam(models.Model):
         related_name="exams",
         help_text="The cohort taking this exam.",
     )
-    title = models.CharField(max_length=200)
+    title = models.CharField(max_length=200, blank=True)
     description = models.TextField(blank=True)
     academic_year = models.PositiveSmallIntegerField(null=True, blank=True, db_index=True)
     semester = models.PositiveSmallIntegerField(null=True, blank=True, db_index=True)
@@ -98,6 +98,8 @@ class Exam(models.Model):
         return f"{self.title} [{self.status}]"
 
     def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self.title or not self.title.strip():
+            self.title = timezone.now().strftime("%b %d, %H:%M")
         if self.status == ExamStatus.ACTIVE and not self.code:
             self.code = unique_exam_code()
         super().save(*args, **kwargs)

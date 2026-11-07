@@ -57,7 +57,12 @@ class ExamCreateView(TeacherRequiredMixin, View):
         batch = get_object_or_404(Batch, pk=batch_pk, teacher=request.user)
         form = ExamCreateForm(request.POST)
         if not form.is_valid():
-            messages.error(request, "Please enter a valid title and select allowed languages.")
+            err = (
+                str(next(iter(form.errors.values()))[0])
+                if form.errors
+                else "Select at least one allowed programming language."
+            )
+            messages.error(request, err)
             return redirect("batch-detail", pk=batch.pk)
 
         exam = form.save(commit=False)

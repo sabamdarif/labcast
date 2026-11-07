@@ -62,6 +62,28 @@ def test_exam_creation_and_defaults(client, teacher, batch):
 
 
 @pytest.mark.django_db
+def test_exam_creation_without_title_uses_current_date(client, teacher, batch):
+    client.force_login(teacher)
+    url = reverse("exams:create", kwargs={"batch_pk": batch.pk})
+    resp = client.post(
+        url,
+        {
+            "title": "",
+            "semester": 3,
+            "languages": ["python"],
+        },
+    )
+    assert resp.status_code == 302
+
+    exam = Exam.objects.filter(batch=batch).first()
+    assert exam is not None
+    assert len(exam.title) > 0
+    # Title should follow the "%b %d, %H:%M" format just like classes
+    assert exam.created_at.strftime("%b %d") in exam.title
+    assert exam.status == ExamStatus.DRAFT
+
+
+@pytest.mark.django_db
 def test_author_question_and_test_cases(client, teacher, batch):
     client.force_login(teacher)
     exam = Exam.objects.create(
