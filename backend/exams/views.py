@@ -518,7 +518,7 @@ class ExamWorkspaceView(View):
             )
 
         if exam.status == ExamStatus.ENDED and participant.status != ParticipantStatus.SUBMITTED:
-            participant.mark_submitted()
+            participant.auto_submit_all()
 
         if participant.status == ParticipantStatus.SUBMITTED:
             submissions = {s.question_id: s for s in participant.submissions.all()}
@@ -781,6 +781,9 @@ class ExamStudentSessionStatusAPI(View):
         participant = _current_participant(request, exam)
         if not participant:
             return JsonResponse({"error": "Unauthorized session."}, status=401)
+
+        if exam.status == ExamStatus.ENDED and participant.status != ParticipantStatus.SUBMITTED:
+            participant.auto_submit_all()
 
         return JsonResponse({
             "is_locked": participant.is_locked,

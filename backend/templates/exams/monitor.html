@@ -219,9 +219,6 @@
                   <button type="button" class="btn btn-xs btn-outline btn-outline-success btn-unlock-student" data-id="{{ p.pk }}" data-roll="{{ p.roll_number }}" data-name="{{ p.name }}" title="Allow student to resume exam">
                     <i class="fa-solid fa-lock-open"></i> Unlock
                   </button>
-                  <button type="button" class="btn btn-xs btn-outline btn-outline-danger btn-force-submit" data-id="{{ p.pk }}" data-roll="{{ p.roll_number }}" data-name="{{ p.name }}" title="Force submit student's exam as-is">
-                    <i class="fa-solid fa-paper-plane"></i> Auto-Submit
-                  </button>
                 {% endif %}
                 <button type="button" class="btn btn-xs btn-outline btn-open-code" data-id="{{ p.pk }}" data-roll="{{ p.roll_number }}" data-name="{{ p.name }}">
                   <i class="fa-solid fa-code"></i> View code
@@ -338,8 +335,7 @@
 
           var actionsHtml = '<div class="flex items-center gap-1">';
           if (p.is_locked && p.status !== 'SUBMITTED') {
-            actionsHtml += '<button type="button" class="btn btn-xs btn-outline btn-outline-success btn-unlock-student" data-id="' + p.id + '" data-roll="' + escapeHtml(p.roll_number) + '" data-name="' + escapeHtml(p.name) + '" title="Allow student to resume exam"><i class="fa-solid fa-lock-open"></i> Unlock</button>' +
-              '<button type="button" class="btn btn-xs btn-outline btn-outline-danger btn-force-submit" data-id="' + p.id + '" data-roll="' + escapeHtml(p.roll_number) + '" data-name="' + escapeHtml(p.name) + '" title="Force submit student\'s exam as-is"><i class="fa-solid fa-paper-plane"></i> Auto-Submit</button>';
+            actionsHtml += '<button type="button" class="btn btn-xs btn-outline btn-outline-success btn-unlock-student" data-id="' + p.id + '" data-roll="' + escapeHtml(p.roll_number) + '" data-name="' + escapeHtml(p.name) + '" title="Allow student to resume exam"><i class="fa-solid fa-lock-open"></i> Unlock</button>';
           }
           actionsHtml += '<button type="button" class="btn btn-xs btn-outline btn-open-code" data-id="' + p.id + '" data-roll="' + escapeHtml(p.roll_number) + '" data-name="' + escapeHtml(p.name) + '"><i class="fa-solid fa-code"></i> View code</button></div>';
 
@@ -378,27 +374,6 @@
       .catch(function(_) {});
   }
 
-  function forceSubmitStudent(participantId, roll, name) {
-    if (!confirm('Finalize and auto-submit exam for ' + name + ' (' + roll + ')? Attempted questions will be saved, and unwritten questions will be submitted blank.')) {
-      return;
-    }
-    fetch('/dashboard/exams/' + examId + '/api/force-submit/' + participantId + '/', {
-      method: 'POST',
-      headers: {
-        'X-CSRFToken': '{{ csrf_token }}',
-        'Content-Type': 'application/json'
-      }
-    })
-      .then(function(res) { return res.json(); })
-      .then(function(data) {
-        if (data.status === 'ok') {
-          pollSubmissions();
-          closeInfractionsModal();
-        }
-      })
-      .catch(function(_) {});
-  }
-
   var tbody = document.getElementById('participants-table-body');
   if (tbody) {
     tbody.addEventListener('click', function(e) {
@@ -410,11 +385,6 @@
       var unlockBtn = e.target.closest('.btn-unlock-student');
       if (unlockBtn) {
         unlockStudent(unlockBtn.dataset.id);
-        return;
-      }
-      var forceSubmitBtn = e.target.closest('.btn-force-submit');
-      if (forceSubmitBtn) {
-        forceSubmitStudent(forceSubmitBtn.dataset.id, forceSubmitBtn.dataset.roll, forceSubmitBtn.dataset.name);
         return;
       }
       var codeBtn = e.target.closest('.btn-open-code');

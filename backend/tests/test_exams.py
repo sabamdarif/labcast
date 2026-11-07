@@ -719,13 +719,24 @@ def test_exam_end_auto_submits_unsubmitted_students(client, teacher, batch):
         code="665544",
     )
     q1 = ExamQuestion.objects.create(exam=exam, order=1, title="Q1")
-    student = batch.students.first()
-    assert student is not None
-    participant = ExamParticipant.objects.create(
+    students = list(batch.students.all()[:2])
+    student1 = students[0]
+    student2 = students[1]
+    p1 = ExamParticipant.objects.create(
         exam=exam,
-        student=student,
-        roll_number=student.roll_number,
-        name=student.name,
+        student=student1,
+        roll_number=student1.roll_number,
+        name=student1.name,
+    )
+    p2_locked = ExamParticipant.objects.create(
+        exam=exam,
+        student=student2,
+        roll_number=student2.roll_number,
+        name=student2.name,
+        is_locked=True,
+        lock_reason=(
+            "You attempted to open another application or window, or exit full screen mode."
+        ),
     )
 
     client.force_login(teacher)
@@ -733,7 +744,10 @@ def test_exam_end_auto_submits_unsubmitted_students(client, teacher, batch):
     resp = client.post(end_url)
     assert resp.status_code == 302
 
-    participant.refresh_from_db()
-    assert participant.status == ParticipantStatus.SUBMITTED
-    assert ExamSubmission.objects.filter(participant=participant, question=q1).exists()
+    p1.refresh_from_db()
+    p2_locked.refresh_from_db()
+    assert p1.status == ParticipantStatus.SUBMITTED
+    assert p2_locked.status == ParticipantStatus.SUBMITTED
+    assert ExamSubmission.objects.filter(participant=p1, question=q1).exists()
+    assert ExamSubmission.objects.filter(participant=p2_locked, question=q1).exists()
 
