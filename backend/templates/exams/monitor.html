@@ -4,91 +4,102 @@
 
 {% block extra_css %}
 <style>
-.submission-modal-code {
-  background: var(--surface-dim);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1rem;
-  font-family: var(--font-mono);
-  font-size: 0.875rem;
-  max-height: 350px;
-  overflow-y: auto;
-  white-space: pre-wrap;
-}
-.question-pill-tab {
-  padding: 0.35rem 0.75rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--border);
-  background: var(--card);
-  cursor: pointer;
-}
-.question-pill-tab.active {
-  background: var(--primary);
-  color: #ffffff;
-  border-color: var(--primary);
-}
-.btn-flag-danger {
-  border-color: var(--danger, #ef4444);
-  color: var(--danger, #ef4444);
-  background: rgba(239, 68, 68, 0.08);
-  font-weight: 600;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-.btn-flag-danger:hover {
-  background: var(--danger, #ef4444);
-  color: #ffffff;
-}
-.btn-flag-danger i {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  vertical-align: middle;
-  line-height: 1;
-  margin-right: 0;
-}
-.btn-flag-danger:hover i,
-.btn-flag-danger:hover span {
-  color: #ffffff !important;
-}
-#modal-infraction-student-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  line-height: 1.2;
-}
-#modal-infraction-student-title i {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  vertical-align: middle;
-  line-height: 1;
-  margin-right: 0;
-}
-.infraction-log-item {
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-.infraction-log-item:last-child {
-  border-bottom: none;
-}
-.infraction-badge {
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  padding: 0.15rem 0.45rem;
-  border-radius: var(--radius-sm);
-  background: rgba(239, 68, 68, 0.15);
-  color: var(--danger, #ef4444);
-}
+  .submission-modal-code {
+    background: var(--surface-dim);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    max-height: 350px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+  }
+
+  .question-pill-tab {
+    padding: 0.35rem 0.75rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border);
+    background: var(--card);
+    cursor: pointer;
+  }
+
+  .question-pill-tab.active {
+    background: var(--primary);
+    color: #ffffff;
+    border-color: var(--primary);
+  }
+
+  .btn-flag-danger {
+    border-color: var(--danger, #ef4444);
+    color: var(--danger, #ef4444);
+    background: rgba(239, 68, 68, 0.08);
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .btn-flag-danger:hover {
+    background: var(--danger, #ef4444);
+    color: #ffffff;
+  }
+
+  .btn-flag-danger i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    line-height: 1;
+    margin-right: 0;
+  }
+
+  .btn-flag-danger:hover i,
+  .btn-flag-danger:hover span {
+    color: #ffffff !important;
+  }
+
+  #modal-infraction-student-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    line-height: 1.2;
+  }
+
+  #modal-infraction-student-title i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    line-height: 1;
+    margin-right: 0;
+  }
+
+  .infraction-log-item {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .infraction-log-item:last-child {
+    border-bottom: none;
+  }
+
+  .infraction-badge {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 0.15rem 0.45rem;
+    border-radius: var(--radius-sm);
+    background: rgba(239, 68, 68, 0.15);
+    color: var(--danger, #ef4444);
+  }
 </style>
 {% endblock %}
 
@@ -108,12 +119,13 @@
   </div>
   <div class="flex gap-1 items-center">
     {% if exam.status == "ACTIVE" %}
-      <form method="post" action="{% url 'exams:end' exam.pk %}" class="inline-form" onsubmit="return confirm('End this exam now? Students will no longer be able to submit.')">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-outline btn-outline-danger">
-          <i class="fa-solid fa-stop"></i> End exam
-        </button>
-      </form>
+    <form method="post" action="{% url 'exams:end' exam.pk %}" class="inline-form"
+      onsubmit="return confirm('End this exam now? Students will no longer be able to submit.')">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline btn-outline-danger">
+        <i class="fa-solid fa-stop"></i> End exam
+      </button>
+    </form>
     {% endif %}
   </div>
 </div>
@@ -125,7 +137,8 @@
   {% if join_url %}
   <div class="pin-banner-link-row">
     <i class="fa-solid fa-link pin-banner-link-icon"></i>
-    <input type="text" id="exam-join-url" readonly value="{{ join_url }}" class="pin-banner-url-input" onclick="this.select()" title="Click to copy URL">
+    <input type="text" id="exam-join-url" readonly value="{{ join_url }}" class="pin-banner-url-input"
+      onclick="this.select()" title="Click to copy URL">
     <button type="button" class="pin-banner-copy-btn" id="exam-copy-btn" onclick="copyExamUrl()">
       <i class="fa-solid fa-copy"></i>
       <span>Copy Link</span>
@@ -179,59 +192,64 @@
       </thead>
       <tbody id="participants-table-body">
         {% for p in participants %}
-          <tr>
-            <td class="mono font-semibold">{{ p.roll_number }}</td>
-            <td>{{ p.name }}</td>
-            <td>
-              {% if p.infraction_count %}
-                <button type="button" class="btn btn-xs btn-flag-danger btn-open-infractions" title="Rule violations recorded. Click to inspect." data-id="{{ p.pk }}" data-roll="{{ p.roll_number }}" data-name="{{ p.name }}">
-                  <i class="fa-solid fa-flag text-danger"></i>
-                  <span>{{ p.infraction_count }} Flag{{ p.infraction_count|pluralize }}</span>
-                </button>
-              {% else %}
-                <span class="text-xs text-muted"><i class="fa-solid fa-circle-check text-success"></i> Clean</span>
+        <tr>
+          <td class="mono font-semibold">{{ p.roll_number }}</td>
+          <td>{{ p.name }}</td>
+          <td>
+            {% if p.infraction_count %}
+            <button type="button" class="btn btn-xs btn-flag-danger btn-open-infractions"
+              title="Rule violations recorded. Click to inspect." data-id="{{ p.pk }}" data-roll="{{ p.roll_number }}"
+              data-name="{{ p.name }}">
+              <i class="fa-solid fa-flag text-danger"></i>
+              <span>{{ p.infraction_count }} Flag{{ p.infraction_count|pluralize }}</span>
+            </button>
+            {% else %}
+            <span class="text-xs text-muted"><i class="fa-solid fa-circle-check text-success"></i> Clean</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if p.status == "SUBMITTED" %}
+            <span class="badge badge-success"><i class="fa-solid fa-check"></i> Submitted</span>
+            {% elif p.is_locked %}
+            <span class="badge badge-danger" title="{{ p.lock_reason|default:'Locked due to rule violation' }}">
+              <i class="fa-solid fa-lock"></i> Locked
+            </span>
+            {% else %}
+            <span class="badge badge-pending">In progress</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="badge badge-outline">
+              {{ p.solved_count }} / {{ total_questions }}
+            </span>
+          </td>
+          <td class="text-sm text-muted">{{ p.joined_at|date:"H:i" }}</td>
+          <td class="text-sm text-muted">
+            {% if p.submitted_at %}{{ p.submitted_at|date:"H:i" }}{% else %}-{% endif %}
+          </td>
+          <td>
+            <div class="flex items-center gap-1">
+              {% if p.is_locked and p.status != "SUBMITTED" %}
+              <button type="button" class="btn btn-xs btn-outline btn-outline-success btn-unlock-student"
+                data-id="{{ p.pk }}" data-roll="{{ p.roll_number }}" data-name="{{ p.name }}"
+                title="Allow student to resume exam">
+                <i class="fa-solid fa-lock-open"></i> Unlock
+              </button>
               {% endif %}
-            </td>
-            <td>
-              {% if p.status == "SUBMITTED" %}
-                <span class="badge badge-success"><i class="fa-solid fa-check"></i> Submitted</span>
-              {% elif p.is_locked %}
-                <span class="badge badge-danger" title="{{ p.lock_reason|default:'Locked due to rule violation' }}">
-                  <i class="fa-solid fa-lock"></i> Locked
-                </span>
-              {% else %}
-                <span class="badge badge-pending">In progress</span>
-              {% endif %}
-            </td>
-            <td>
-              <span class="badge badge-outline">
-                {{ p.solved_count }} / {{ total_questions }}
-              </span>
-            </td>
-            <td class="text-sm text-muted">{{ p.joined_at|date:"H:i" }}</td>
-            <td class="text-sm text-muted">
-              {% if p.submitted_at %}{{ p.submitted_at|date:"H:i" }}{% else %}-{% endif %}
-            </td>
-            <td>
-              <div class="flex items-center gap-1">
-                {% if p.is_locked and p.status != "SUBMITTED" %}
-                  <button type="button" class="btn btn-xs btn-outline btn-outline-success btn-unlock-student" data-id="{{ p.pk }}" data-roll="{{ p.roll_number }}" data-name="{{ p.name }}" title="Allow student to resume exam">
-                    <i class="fa-solid fa-lock-open"></i> Unlock
-                  </button>
-                {% endif %}
-                <button type="button" class="btn btn-xs btn-outline btn-open-code" data-id="{{ p.pk }}" data-roll="{{ p.roll_number }}" data-name="{{ p.name }}">
-                  <i class="fa-solid fa-code"></i> View code
-                </button>
-              </div>
-            </td>
-            </td>
-          </tr>
+              <button type="button" class="btn btn-xs btn-outline btn-open-code" data-id="{{ p.pk }}"
+                data-roll="{{ p.roll_number }}" data-name="{{ p.name }}">
+                <i class="fa-solid fa-code"></i> View code
+              </button>
+            </div>
+          </td>
+          </td>
+        </tr>
         {% empty %}
-          <tr id="empty-row">
-            <td colspan="8" class="text-center text-muted" style="padding: 2rem;">
-              No students joined this exam yet.
-            </td>
-          </tr>
+        <tr id="empty-row">
+          <td colspan="8" class="text-center text-muted" style="padding: 2rem;">
+            No students joined this exam yet.
+          </td>
+        </tr>
         {% endfor %}
       </tbody>
     </table>
@@ -270,10 +288,12 @@
         </h3>
         <span class="text-xs text-muted" id="modal-infraction-student-subtitle"></span>
       </div>
-      <button type="button" class="modal-close" onclick="closeInfractionsModal()" aria-label="Close modal">&times;</button>
+      <button type="button" class="modal-close" onclick="closeInfractionsModal()"
+        aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
-      <div id="modal-infraction-lock-banner" class="alert alert-danger mb-2" style="display: none; justify-content: space-between; align-items: center;">
+      <div id="modal-infraction-lock-banner" class="alert alert-danger mb-2"
+        style="display: none; justify-content: space-between; align-items: center;">
         <div class="flex items-center gap-1">
           <i class="fa-solid fa-lock"></i>
           <div>
@@ -293,12 +313,13 @@
 </div>
 
 <script>
-(function() {
-  var examId = {{ exam.pk }};
+  (function () {
+    var examId = {{exam.pk}
+  };
   var pollUrl = "{% url 'exams:api-submissions' exam.pk %}";
   var detailBaseUrl = "/dashboard/exams/" + examId + "/api/submissions/";
   var infractionBaseUrl = "/dashboard/exams/" + examId + "/api/infractions/";
-  var isExamActive = {% if exam.status == "ACTIVE" %}true{% else %}false{% endif %};
+  var isExamActive = {% if exam.status == "ACTIVE" %}true{% else %} false{% endif %};
   var pollInterval = null;
 
   var currentModalQuestions = [];
@@ -306,8 +327,8 @@
 
   function pollSubmissions() {
     fetch(pollUrl)
-      .then(function(res) { return res.json(); })
-      .then(function(data) {
+      .then(function (res) {return res.json();})
+      .then(function (data) {
         document.getElementById('stat-joined').textContent = data.joined_count;
         document.getElementById('stat-submitted').textContent = data.submitted_count;
 
@@ -318,7 +339,7 @@
         }
 
         var html = '';
-        data.participants.forEach(function(p) {
+        data.participants.forEach(function (p) {
           var statusBadge = '';
           if (p.status === 'SUBMITTED') {
             statusBadge = '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Submitted</span>';
@@ -347,11 +368,11 @@
             '<td class="text-sm text-muted">' + p.joined_at + '</td>' +
             '<td class="text-sm text-muted">' + p.submitted_at + '</td>' +
             '<td>' + actionsHtml + '</td>' +
-          '</tr>';
+            '</tr>';
         });
         tbody.innerHTML = html;
       })
-      .catch(function(_) {});
+      .catch(function (_) { });
   }
 
   function unlockStudent(participantId) {
@@ -362,20 +383,20 @@
         'Content-Type': 'application/json'
       }
     })
-      .then(function(res) { return res.json(); })
-      .then(function(data) {
+      .then(function (res) {return res.json();})
+      .then(function (data) {
         if (data.status === 'ok') {
           pollSubmissions();
           var banner = document.getElementById('modal-infraction-lock-banner');
           if (banner) banner.style.display = 'none';
         }
       })
-      .catch(function(_) {});
+      .catch(function (_) { });
   }
 
   var tbody = document.getElementById('participants-table-body');
   if (tbody) {
-    tbody.addEventListener('click', function(e) {
+    tbody.addEventListener('click', function (e) {
       var infBtn = e.target.closest('.btn-open-infractions');
       if (infBtn) {
         openInfractionsModal(infBtn.dataset.id, infBtn.dataset.roll, infBtn.dataset.name);
@@ -393,7 +414,7 @@
     });
   }
 
-  window.addEventListener('keydown', function(e) {
+  window.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' || e.keyCode === 27) {
       closeStudentModal();
       closeInfractionsModal();
@@ -404,7 +425,7 @@
     pollInterval = setInterval(pollSubmissions, 4000);
   }
 
-  window.openStudentModal = function(participantId, roll, name) {
+  window.openStudentModal = function (participantId, roll, name) {
     var modal = document.getElementById('student-code-modal');
     document.getElementById('modal-student-title').textContent = name + ' (' + roll + ')';
     document.getElementById('modal-student-subtitle').textContent = 'Submissions and test results';
@@ -413,18 +434,18 @@
     modal.style.display = 'flex';
 
     fetch(detailBaseUrl + participantId + '/')
-      .then(function(res) { return res.json(); })
-      .then(function(data) {
+      .then(function (res) {return res.json();})
+      .then(function (data) {
         currentModalQuestions = data.questions || [];
         activeModalQIdx = 0;
         renderModalQuestions();
       })
-      .catch(function(err) {
+      .catch(function (err) {
         document.getElementById('modal-code-body').innerHTML = '<p class="text-danger">Failed to load submissions: ' + err + '</p>';
       });
   };
 
-  window.openInfractionsModal = function(participantId, roll, name) {
+  window.openInfractionsModal = function (participantId, roll, name) {
     var modal = document.getElementById('student-infractions-modal');
     document.getElementById('modal-infraction-student-title').innerHTML =
       '<i class="fa-solid fa-triangle-exclamation text-danger"></i> <span>Security Flags: ' + escapeHtml(name) + ' (' + escapeHtml(roll) + ')</span>';
@@ -433,8 +454,8 @@
     modal.style.display = 'flex';
 
     fetch(infractionBaseUrl + participantId + '/')
-      .then(function(res) { return res.json(); })
-      .then(function(data) {
+      .then(function (res) {return res.json();})
+      .then(function (data) {
         document.getElementById('modal-infraction-student-subtitle').textContent =
           data.infraction_count + ' violation' + (data.infraction_count === 1 ? '' : 's') + ' recorded during this exam session';
 
@@ -445,7 +466,7 @@
           if (lockReasonEl) lockReasonEl.textContent = data.lock_reason ? ' (' + data.lock_reason + ')' : '';
           if (lockBanner) lockBanner.style.display = 'flex';
           if (unlockModalBtn) {
-            unlockModalBtn.onclick = function() {
+            unlockModalBtn.onclick = function () {
               unlockStudent(participantId);
             };
           }
@@ -459,34 +480,34 @@
           return;
         }
         var listHtml = '<div style="border: 1px solid var(--border); border-radius: var(--radius);">';
-        data.infractions.forEach(function(inf) {
+        data.infractions.forEach(function (inf) {
           var badgeLabel = inf.event_type.replace(/_/g, ' ');
           listHtml += '<div class="infraction-log-item">' +
             '<div>' +
-              '<div class="flex items-center gap-1 mb-1">' +
-                '<span class="infraction-badge">' + escapeHtml(badgeLabel) + '</span>' +
-                '<strong class="text-sm">' + escapeHtml(inf.detail || inf.event_type) + '</strong>' +
-              '</div>' +
+            '<div class="flex items-center gap-1 mb-1">' +
+            '<span class="infraction-badge">' + escapeHtml(badgeLabel) + '</span>' +
+            '<strong class="text-sm">' + escapeHtml(inf.detail || inf.event_type) + '</strong>' +
+            '</div>' +
             '</div>' +
             '<div class="text-xs text-muted mono" style="white-space: nowrap;">' + escapeHtml(inf.created_at) + '</div>' +
-          '</div>';
+            '</div>';
         });
         listHtml += '</div>';
         bodyEl.innerHTML = listHtml;
       })
-      .catch(function(err) {
+      .catch(function (err) {
         document.getElementById('modal-infractions-body').innerHTML = '<p class="text-danger">Failed to load incident log: ' + escapeHtml(err) + '</p>';
       });
   };
 
-  window.closeInfractionsModal = function() {
+  window.closeInfractionsModal = function () {
     var modal = document.getElementById('student-infractions-modal');
     if (modal) modal.style.display = 'none';
   };
 
   var infractionsModal = document.getElementById('student-infractions-modal');
   if (infractionsModal) {
-    infractionsModal.addEventListener('click', function(e) {
+    infractionsModal.addEventListener('click', function (e) {
       if (e.target === this) closeInfractionsModal();
     });
   }
@@ -501,13 +522,13 @@
       return;
     }
 
-    currentModalQuestions.forEach(function(q, idx) {
+    currentModalQuestions.forEach(function (q, idx) {
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'question-pill-tab' + (idx === activeModalQIdx ? ' active' : '');
       var statusIcon = q.passed ? ' ✓' : '';
       btn.textContent = 'Q' + (idx + 1) + statusIcon;
-      btn.addEventListener('click', function() {
+      btn.addEventListener('click', function () {
         activeModalQIdx = idx;
         renderModalQuestions();
       });
@@ -521,8 +542,8 @@
 
     bodyEl.innerHTML =
       '<div class="flex items-center justify-between mb-2">' +
-        '<h4>' + escapeHtml(activeQ.title) + '</h4>' +
-        '<div>' + statusText + ' <span class="badge badge-outline">' + escapeHtml(activeQ.language.toUpperCase()) + '</span></div>' +
+      '<h4>' + escapeHtml(activeQ.title) + '</h4>' +
+      '<div>' + statusText + ' <span class="badge badge-outline">' + escapeHtml(activeQ.language.toUpperCase()) + '</span></div>' +
       '</div>' +
       (activeQ.code
         ? '<pre class="submission-modal-code"><code>' + escapeHtml(activeQ.code) + '</code></pre>'
@@ -530,12 +551,12 @@
       '<div class="text-xs text-muted mt-1">Submitted at: ' + activeQ.submitted_at + '</div>';
   }
 
-  window.closeStudentModal = function() {
+  window.closeStudentModal = function () {
     var modal = document.getElementById('student-code-modal');
     if (modal) modal.style.display = 'none';
   };
 
-  document.getElementById('student-code-modal').addEventListener('click', function(e) {
+  document.getElementById('student-code-modal').addEventListener('click', function (e) {
     if (e.target === this) closeStudentModal();
   });
 
@@ -547,34 +568,34 @@
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#039;');
   }
-})();
+}) ();
 
-function copyExamUrl() {
-  var input = document.getElementById('exam-join-url');
-  if (!input || !input.value) return;
+  function copyExamUrl() {
+    var input = document.getElementById('exam-join-url');
+    if (!input || !input.value) return;
 
-  function onCopied() {
-    var btn = document.getElementById('exam-copy-btn');
-    if (!btn) return;
-    btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Copied!</span>';
-    btn.classList.add('copied');
-    setTimeout(function() {
-      btn.innerHTML = '<i class="fa-solid fa-copy"></i> <span>Copy Link</span>';
-      btn.classList.remove('copied');
-    }, 2000);
-  }
+    function onCopied() {
+      var btn = document.getElementById('exam-copy-btn');
+      if (!btn) return;
+      btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Copied!</span>';
+      btn.classList.add('copied');
+      setTimeout(function () {
+        btn.innerHTML = '<i class="fa-solid fa-copy"></i> <span>Copy Link</span>';
+        btn.classList.remove('copied');
+      }, 2000);
+    }
 
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(input.value).then(onCopied).catch(function() {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(input.value).then(onCopied).catch(function () {
+        input.select();
+        document.execCommand('copy');
+        onCopied();
+      });
+    } else {
       input.select();
       document.execCommand('copy');
       onCopied();
-    });
-  } else {
-    input.select();
-    document.execCommand('copy');
-    onCopied();
+    }
   }
-}
 </script>
 {% endblock %}

@@ -11,25 +11,25 @@ let javaLoaded = false;
 
 function loadRuntime(lang, customUrl) {
   try {
-    if (lang === 'python' && !brythonLoaded) {
-      importScripts(customUrl || '/static/vendor/compilers/python.min.js');
+    if (lang === "python" && !brythonLoaded) {
+      importScripts(customUrl || "/static/vendor/compilers/python.min.js");
       try {
-        importScripts('/static/vendor/runners/brython_stdlib.min.js');
+        importScripts("/static/vendor/runners/brython_stdlib.min.js");
       } catch (_) {
         // Continue if stdlib already registered
       }
-      if (typeof self.brython === 'function') {
+      if (typeof self.brython === "function") {
         self.brython({ debug: 1, indexedDB: false });
       }
       brythonLoaded = true;
-    } else if (lang === 'c' && !cLoaded) {
-      importScripts(customUrl || '/static/vendor/compilers/c.wasm.js');
+    } else if (lang === "c" && !cLoaded) {
+      importScripts(customUrl || "/static/vendor/compilers/c.wasm.js");
       cLoaded = true;
-    } else if (lang === 'cpp' && !cppLoaded) {
-      importScripts(customUrl || '/static/vendor/compilers/cpp.min.js');
+    } else if (lang === "cpp" && !cppLoaded) {
+      importScripts(customUrl || "/static/vendor/compilers/cpp.min.js");
       cppLoaded = true;
-    } else if (lang === 'java' && !javaLoaded) {
-      importScripts(customUrl || '/static/vendor/compilers/java.min.js');
+    } else if (lang === "java" && !javaLoaded) {
+      importScripts(customUrl || "/static/vendor/compilers/java.min.js");
       javaLoaded = true;
     }
   } catch (err) {
@@ -40,8 +40,15 @@ function loadRuntime(lang, customUrl) {
 // ---------------------------------------------------------------------------
 // Python Runner (via Brython WebAssembly / JS engine)
 // ---------------------------------------------------------------------------
-function runPython(code, emitStdout, emitStderr, runtimeUrl, stdinText, harnessMeta) {
-  loadRuntime('python', runtimeUrl);
+function runPython(
+  code,
+  emitStdout,
+  emitStderr,
+  runtimeUrl,
+  stdinText,
+  harnessMeta,
+) {
+  loadRuntime("python", runtimeUrl);
 
   if (self.__BRYTHON__) {
     const customStdout = {
@@ -85,7 +92,9 @@ function runPython(code, emitStdout, emitStderr, runtimeUrl, stdinText, harnessM
   try {
     let scriptToRun = code;
     if (stdinText) {
-      scriptToRun = `import sys, io\nsys.stdin = io.StringIO(${JSON.stringify(stdinText)})\n` + scriptToRun;
+      scriptToRun =
+        `import sys, io\nsys.stdin = io.StringIO(${JSON.stringify(stdinText)})\n` +
+        scriptToRun;
     }
 
     if (harnessMeta && harnessMeta.functionName) {
@@ -120,28 +129,40 @@ except Exception as __ex:
       scriptToRun += harnessScript;
     }
 
-    const scriptId = 'py_' + Math.random().toString(36).substring(2);
+    const scriptId = "py_" + Math.random().toString(36).substring(2);
     self.__BRYTHON__.runPythonSource(scriptToRun, scriptId);
   } catch (err) {
-    const msg = err && err.__class__ ? `${err.__class__.__name__}: ${err.args ? err.args[0] : err}` : (err.message || String(err));
-    emitStderr(msg + '\n');
+    const msg =
+      err && err.__class__
+        ? `${err.__class__.__name__}: ${err.args ? err.args[0] : err}`
+        : err.message || String(err);
+    emitStderr(msg + "\n");
   }
 }
 
 // ---------------------------------------------------------------------------
 // C Runner (PicoC WebAssembly compiler with fallback interpreter)
 // ---------------------------------------------------------------------------
-function runC(code, emitStdout, emitStderr, runtimeUrl, stdinText, harnessMeta) {
-  loadRuntime('c', runtimeUrl);
+function runC(
+  code,
+  emitStdout,
+  emitStderr,
+  runtimeUrl,
+  stdinText,
+  harnessMeta,
+) {
+  loadRuntime("c", runtimeUrl);
 
-  if (self.picocjs && typeof self.picocjs.runC === 'function') {
+  if (self.picocjs && typeof self.picocjs.runC === "function") {
     try {
       self.picocjs.runC(code, function (line) {
-        emitStdout(String(line) + '\n');
+        emitStdout(String(line) + "\n");
       });
       return;
     } catch (err) {
-      emitStderr('C Compiler/Runtime Error: ' + (err.message || String(err)) + '\n');
+      emitStderr(
+        "C Compiler/Runtime Error: " + (err.message || String(err)) + "\n",
+      );
       return;
     }
   }
@@ -151,33 +172,63 @@ function runC(code, emitStdout, emitStderr, runtimeUrl, stdinText, harnessMeta) 
 }
 
 function fallbackRunC(code, emitStdout, emitStderr, harnessMeta) {
-  let cleaned = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-  cleaned = cleaned.replace(/^\s*#include\s*<[^>]+>\s*$/gm, '');
-  cleaned = cleaned.replace(/^\s*#define\s+([A-Za-z0-9_]+)\s+([^\n]+)$/gm, 'const $1 = $2;');
-  cleaned = cleaned.replace(/\b(?:int|void)\s*\*?\s*main\s*\([^)]*\)\s*\{/, 'function __main__() {');
-  cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|void)[\s*]+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m, fnName, args) => {
-    const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop().replace(/[*&\[\]]/g, '')).filter(Boolean).join(', ');
-    return 'function ' + fnName + '(' + cleanArgs + ') {';
-  });
-  cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|unsigned|auto)\b\s+([^;]+);/g, (m, vars) => {
-    return 'let ' + vars + ';';
-  });
+  let cleaned = code
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/[^\n]*/g, "");
+  cleaned = cleaned.replace(/^\s*#include\s*<[^>]+>\s*$/gm, "");
+  cleaned = cleaned.replace(
+    /^\s*#define\s+([A-Za-z0-9_]+)\s+([^\n]+)$/gm,
+    "const $1 = $2;",
+  );
+  cleaned = cleaned.replace(
+    /\b(?:int|void)\s*\*?\s*main\s*\([^)]*\)\s*\{/,
+    "function __main__() {",
+  );
+  cleaned = cleaned.replace(
+    /\b(?:int|float|double|char|long|short|void)[\s*]+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g,
+    (m, fnName, args) => {
+      const cleanArgs = args
+        .split(",")
+        .map((a) =>
+          a
+            .trim()
+            .split(/\s+/)
+            .pop()
+            .replace(/[*&\[\]]/g, ""),
+        )
+        .filter(Boolean)
+        .join(", ");
+      return "function " + fnName + "(" + cleanArgs + ") {";
+    },
+  );
+  cleaned = cleaned.replace(
+    /\b(?:int|float|double|char|long|short|unsigned|auto)\b\s+([^;]+);/g,
+    (m, vars) => {
+      return "let " + vars + ";";
+    },
+  );
 
   function sprintf(fmt, args) {
     let argIdx = 0;
-    return fmt.replace(/%(-?\d+)?(\.\d+)?([difscuxXgGeE%])/g, (match, width, prec, spec) => {
-      if (spec === '%') return '%';
-      if (argIdx >= args.length) return match;
-      const val = args[argIdx++];
-      if (spec === 'd' || spec === 'i') return parseInt(val, 10).toString();
-      if (spec === 'f') return parseFloat(val).toFixed(prec ? parseInt(prec.slice(1), 10) : 6);
-      if (spec === 's' || spec === 'c') return String(val);
-      if (spec === 'x' || spec === 'X') {
-        const hex = parseInt(val, 10).toString(16);
-        return spec === 'X' ? hex.toUpperCase() : hex;
-      }
-      return String(val);
-    });
+    return fmt.replace(
+      /%(-?\d+)?(\.\d+)?([difscuxXgGeE%])/g,
+      (match, width, prec, spec) => {
+        if (spec === "%") return "%";
+        if (argIdx >= args.length) return match;
+        const val = args[argIdx++];
+        if (spec === "d" || spec === "i") return parseInt(val, 10).toString();
+        if (spec === "f")
+          return parseFloat(val).toFixed(
+            prec ? parseInt(prec.slice(1), 10) : 6,
+          );
+        if (spec === "s" || spec === "c") return String(val);
+        if (spec === "x" || spec === "X") {
+          const hex = parseInt(val, 10).toString(16);
+          return spec === "X" ? hex.toUpperCase() : hex;
+        }
+        return String(val);
+      },
+    );
   }
 
   const __printf = function (...args) {
@@ -186,11 +237,11 @@ function fallbackRunC(code, emitStdout, emitStderr, harnessMeta) {
   };
 
   const __puts = function (str) {
-    emitStdout(String(str) + '\n');
+    emitStdout(String(str) + "\n");
   };
 
-  cleaned = cleaned.replace(/\bprintf\s*\(/g, '__printf(');
-  cleaned = cleaned.replace(/\bputs\s*\(/g, '__puts(');
+  cleaned = cleaned.replace(/\bprintf\s*\(/g, "__printf(");
+  cleaned = cleaned.replace(/\bputs\s*\(/g, "__puts(");
 
   const mathContext = `
     const sqrt = Math.sqrt;
@@ -204,7 +255,7 @@ function fallbackRunC(code, emitStdout, emitStderr, harnessMeta) {
     const tan = Math.tan;
   `;
 
-  let callerCode = '';
+  let callerCode = "";
   if (harnessMeta && harnessMeta.functionName) {
     const fnName = harnessMeta.functionName;
     const argsJson = JSON.stringify(harnessMeta.argsList || []);
@@ -236,20 +287,27 @@ function fallbackRunC(code, emitStdout, emitStderr, harnessMeta) {
       ${cleaned}
       ${callerCode}
     `;
-    const fn = new Function('__printf', '__puts', wrapped);
+    const fn = new Function("__printf", "__puts", wrapped);
     fn(__printf, __puts);
   } catch (err) {
-    emitStderr('C Runtime/Syntax Error: ' + err.message + '\n');
+    emitStderr("C Runtime/Syntax Error: " + err.message + "\n");
   }
 }
 
 // ---------------------------------------------------------------------------
 // C++ Runner (Dedicated runtime with stream emulation)
 // ---------------------------------------------------------------------------
-function runCpp(code, emitStdout, emitStderr, runtimeUrl, stdinText, harnessMeta) {
-  loadRuntime('cpp', runtimeUrl);
+function runCpp(
+  code,
+  emitStdout,
+  emitStderr,
+  runtimeUrl,
+  stdinText,
+  harnessMeta,
+) {
+  loadRuntime("cpp", runtimeUrl);
 
-  if (self.LabCastCpp && typeof self.LabCastCpp.run === 'function') {
+  if (self.LabCastCpp && typeof self.LabCastCpp.run === "function") {
     self.LabCastCpp.run(code, emitStdout, emitStderr);
     return;
   }
@@ -258,25 +316,34 @@ function runCpp(code, emitStdout, emitStderr, runtimeUrl, stdinText, harnessMeta
 }
 
 function fallbackRunCpp(code, emitStdout, emitStderr, harnessMeta) {
-  let cleaned = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-  cleaned = cleaned.replace(/^\s*#include\s*<[^>]+>\s*$/gm, '');
-  cleaned = cleaned.replace(/^\s*using\s+namespace\s+std\s*;\s*$/gm, '');
-  cleaned = cleaned.replace(/^\s*#define\s+([A-Za-z0-9_]+)\s+([^\n]+)$/gm, 'const $1 = $2;');
+  let cleaned = code
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/[^\n]*/g, "");
+  cleaned = cleaned.replace(/^\s*#include\s*<[^>]+>\s*$/gm, "");
+  cleaned = cleaned.replace(/^\s*using\s+namespace\s+std\s*;\s*$/gm, "");
+  cleaned = cleaned.replace(
+    /^\s*#define\s+([A-Za-z0-9_]+)\s+([^\n]+)$/gm,
+    "const $1 = $2;",
+  );
 
   cleaned = cleaned.replace(/(?:std::)?cout\s*<<\s*([^;]+);/g, (m, exprs) => {
     const parts = [];
-    let cur = '';
+    let cur = "";
     let inStr = false;
-    let quoteChar = '';
+    let quoteChar = "";
     for (let i = 0; i < exprs.length; i++) {
       const ch = exprs[i];
-      if ((ch === '"' || ch === "'") && (i === 0 || exprs[i - 1] !== '\\')) {
-        if (!inStr) { inStr = true; quoteChar = ch; }
-        else if (quoteChar === ch) { inStr = false; }
+      if ((ch === '"' || ch === "'") && (i === 0 || exprs[i - 1] !== "\\")) {
+        if (!inStr) {
+          inStr = true;
+          quoteChar = ch;
+        } else if (quoteChar === ch) {
+          inStr = false;
+        }
         cur += ch;
-      } else if (!inStr && ch === '<' && exprs[i + 1] === '<') {
+      } else if (!inStr && ch === "<" && exprs[i + 1] === "<") {
         parts.push(cur.trim());
-        cur = '';
+        cur = "";
         i++;
       } else {
         cur += ch;
@@ -284,47 +351,88 @@ function fallbackRunCpp(code, emitStdout, emitStderr, harnessMeta) {
     }
     if (cur.trim()) parts.push(cur.trim());
 
-    const mapped = parts.map(p => {
-      if (p === 'std::endl' || p === 'endl') return '__endl';
+    const mapped = parts.map((p) => {
+      if (p === "std::endl" || p === "endl") return "__endl";
       return p;
     });
-    return '__cout_print(' + mapped.join(', ') + ');';
+    return "__cout_print(" + mapped.join(", ") + ");";
   });
 
   // Handle class Solution { public: ... }
-  cleaned = cleaned.replace(/\bclass\s+Solution\s*\{([\s\S]*?)\};?/g, (m, body) => {
-    let cleanBody = body.replace(/\b(?:public|private|protected)\s*:/g, '');
-    cleanBody = cleanBody.replace(/\b(?:int|float|double|char|long|short|void|bool|auto|string|std::string|vector<[^>]+>)\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m2, fnName, args) => {
-      const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop().replace(/^[&*]+/, '')).filter(Boolean).join(', ');
-      return fnName + '(' + cleanArgs + ') {';
-    });
-    return 'class Solution {\n' + cleanBody + '\n}';
-  });
+  cleaned = cleaned.replace(
+    /\bclass\s+Solution\s*\{([\s\S]*?)\};?/g,
+    (m, body) => {
+      let cleanBody = body.replace(/\b(?:public|private|protected)\s*:/g, "");
+      cleanBody = cleanBody.replace(
+        /\b(?:int|float|double|char|long|short|void|bool|auto|string|std::string|vector<[^>]+>)\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g,
+        (m2, fnName, args) => {
+          const cleanArgs = args
+            .split(",")
+            .map((a) =>
+              a
+                .trim()
+                .split(/\s+/)
+                .pop()
+                .replace(/^[&*]+/, ""),
+            )
+            .filter(Boolean)
+            .join(", ");
+          return fnName + "(" + cleanArgs + ") {";
+        },
+      );
+      return "class Solution {\n" + cleanBody + "\n}";
+    },
+  );
 
-  cleaned = cleaned.replace(/\b(?:int|void)\s+main\s*\([^)]*\)\s*\{/, 'function __main__() {');
-  cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|void|bool|auto|string|std::string|vector<[^>]+>)\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m, fnName, args) => {
-    const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop().replace(/^[&*]+/, '')).filter(Boolean).join(', ');
-    return 'function ' + fnName + '(' + cleanArgs + ') {';
-  });
-  cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|unsigned|auto|bool|size_t|string|std::string|vector<[^>]+>)\b\s+([^;]+);/g, (m, vars) => {
-    return 'let ' + vars + ';';
-  });
+  cleaned = cleaned.replace(
+    /\b(?:int|void)\s+main\s*\([^)]*\)\s*\{/,
+    "function __main__() {",
+  );
+  cleaned = cleaned.replace(
+    /\b(?:int|float|double|char|long|short|void|bool|auto|string|std::string|vector<[^>]+>)\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g,
+    (m, fnName, args) => {
+      const cleanArgs = args
+        .split(",")
+        .map((a) =>
+          a
+            .trim()
+            .split(/\s+/)
+            .pop()
+            .replace(/^[&*]+/, ""),
+        )
+        .filter(Boolean)
+        .join(", ");
+      return "function " + fnName + "(" + cleanArgs + ") {";
+    },
+  );
+  cleaned = cleaned.replace(
+    /\b(?:int|float|double|char|long|short|unsigned|auto|bool|size_t|string|std::string|vector<[^>]+>)\b\s+([^;]+);/g,
+    (m, vars) => {
+      return "let " + vars + ";";
+    },
+  );
 
   function sprintf(fmt, args) {
     let argIdx = 0;
-    return fmt.replace(/%(-?\d+)?(\.\d+)?([difscuxXgGeE%])/g, (match, width, prec, spec) => {
-      if (spec === '%') return '%';
-      if (argIdx >= args.length) return match;
-      const val = args[argIdx++];
-      if (spec === 'd' || spec === 'i') return parseInt(val, 10).toString();
-      if (spec === 'f') return parseFloat(val).toFixed(prec ? parseInt(prec.slice(1), 10) : 6);
-      if (spec === 's' || spec === 'c') return String(val);
-      if (spec === 'x' || spec === 'X') {
-        const hex = parseInt(val, 10).toString(16);
-        return spec === 'X' ? hex.toUpperCase() : hex;
-      }
-      return String(val);
-    });
+    return fmt.replace(
+      /%(-?\d+)?(\.\d+)?([difscuxXgGeE%])/g,
+      (match, width, prec, spec) => {
+        if (spec === "%") return "%";
+        if (argIdx >= args.length) return match;
+        const val = args[argIdx++];
+        if (spec === "d" || spec === "i") return parseInt(val, 10).toString();
+        if (spec === "f")
+          return parseFloat(val).toFixed(
+            prec ? parseInt(prec.slice(1), 10) : 6,
+          );
+        if (spec === "s" || spec === "c") return String(val);
+        if (spec === "x" || spec === "X") {
+          const hex = parseInt(val, 10).toString(16);
+          return spec === "X" ? hex.toUpperCase() : hex;
+        }
+        return String(val);
+      },
+    );
   }
 
   const __printf = function (...args) {
@@ -333,16 +441,16 @@ function fallbackRunCpp(code, emitStdout, emitStderr, harnessMeta) {
   };
 
   const __puts = function (str) {
-    emitStdout(String(str) + '\n');
+    emitStdout(String(str) + "\n");
   };
 
-  const __endl = '\n';
+  const __endl = "\n";
   const __cout_print = function (...args) {
-    emitStdout(args.map(a => a !== undefined ? String(a) : '').join(''));
+    emitStdout(args.map((a) => (a !== undefined ? String(a) : "")).join(""));
   };
 
-  cleaned = cleaned.replace(/\bprintf\s*\(/g, '__printf(');
-  cleaned = cleaned.replace(/\bputs\s*\(/g, '__puts(');
+  cleaned = cleaned.replace(/\bprintf\s*\(/g, "__printf(");
+  cleaned = cleaned.replace(/\bputs\s*\(/g, "__puts(");
 
   const mathContext = `
     const sqrt = Math.sqrt;
@@ -356,7 +464,7 @@ function fallbackRunCpp(code, emitStdout, emitStderr, harnessMeta) {
     const tan = Math.tan;
   `;
 
-  let callerCode = '';
+  let callerCode = "";
   if (harnessMeta && harnessMeta.functionName) {
     const fnName = harnessMeta.functionName;
     const argsJson = JSON.stringify(harnessMeta.argsList || []);
@@ -398,20 +506,33 @@ function fallbackRunCpp(code, emitStdout, emitStderr, harnessMeta) {
       ${cleaned}
       ${callerCode}
     `;
-    const fn = new Function('__printf', '__puts', '__cout_print', '__endl', wrapped);
+    const fn = new Function(
+      "__printf",
+      "__puts",
+      "__cout_print",
+      "__endl",
+      wrapped,
+    );
     fn(__printf, __puts, __cout_print, __endl);
   } catch (err) {
-    emitStderr('C++ Runtime/Syntax Error: ' + err.message + '\n');
+    emitStderr("C++ Runtime/Syntax Error: " + err.message + "\n");
   }
 }
 
 // ---------------------------------------------------------------------------
 // Java Runner (Dedicated runtime with class isolation)
 // ---------------------------------------------------------------------------
-function runJava(code, emitStdout, emitStderr, runtimeUrl, stdinText, harnessMeta) {
-  loadRuntime('java', runtimeUrl);
+function runJava(
+  code,
+  emitStdout,
+  emitStderr,
+  runtimeUrl,
+  stdinText,
+  harnessMeta,
+) {
+  loadRuntime("java", runtimeUrl);
 
-  if (self.LabCastJava && typeof self.LabCastJava.run === 'function') {
+  if (self.LabCastJava && typeof self.LabCastJava.run === "function") {
     self.LabCastJava.run(code, emitStdout, emitStderr);
     return;
   }
@@ -420,45 +541,71 @@ function runJava(code, emitStdout, emitStderr, runtimeUrl, stdinText, harnessMet
 }
 
 function fallbackRunJava(code, emitStdout, emitStderr, harnessMeta) {
-  let cleaned = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-  cleaned = cleaned.replace(/^\s*(?:package|import)\s+[^;]+;\s*$/gm, '');
+  let cleaned = code
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/[^\n]*/g, "");
+  cleaned = cleaned.replace(/^\s*(?:package|import)\s+[^;]+;\s*$/gm, "");
 
-  cleaned = cleaned.replace(/\bclass\s+Solution\s*\{([\s\S]*?)\};?/g, (m, body) => {
-    let cleanBody = body.replace(/\b(?:public|private|protected)\s+(?:static\s+)?(?:int|float|double|char|long|String|boolean|void|int\[\]|String\[\])\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m2, fnName, args) => {
-      const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop().replace(/\[\]/, '')).filter(Boolean).join(', ');
-      return fnName + '(' + cleanArgs + ') {';
-    });
-    return 'class Solution {\n' + cleanBody + '\n}';
-  });
+  cleaned = cleaned.replace(
+    /\bclass\s+Solution\s*\{([\s\S]*?)\};?/g,
+    (m, body) => {
+      let cleanBody = body.replace(
+        /\b(?:public|private|protected)\s+(?:static\s+)?(?:int|float|double|char|long|String|boolean|void|int\[\]|String\[\])\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g,
+        (m2, fnName, args) => {
+          const cleanArgs = args
+            .split(",")
+            .map((a) => a.trim().split(/\s+/).pop().replace(/\[\]/, ""))
+            .filter(Boolean)
+            .join(", ");
+          return fnName + "(" + cleanArgs + ") {";
+        },
+      );
+      return "class Solution {\n" + cleanBody + "\n}";
+    },
+  );
 
-  cleaned = cleaned.replace(/\b(?:public\s+)?class\s+\w+\s*\{/, '');
-  const lastBrace = cleaned.lastIndexOf('}');
+  cleaned = cleaned.replace(/\b(?:public\s+)?class\s+\w+\s*\{/, "");
+  const lastBrace = cleaned.lastIndexOf("}");
   if (lastBrace !== -1) {
-    cleaned = cleaned.substring(0, lastBrace) + cleaned.substring(lastBrace + 1);
+    cleaned =
+      cleaned.substring(0, lastBrace) + cleaned.substring(lastBrace + 1);
   }
 
-  cleaned = cleaned.replace(/\b(?:public\s+|private\s+|protected\s+)?(?:static\s+)?void\s+main\s*\([^)]*\)\s*\{/, '__main__ = function() {');
-  cleaned = cleaned.replace(/\b(?:public\s+|private\s+|protected\s+)?(?:static\s+)?(?:void|int|float|double|char|long|String|boolean|int\[\]|String\[\])\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g, (m, fnName, args) => {
-    const cleanArgs = args.split(',').map(a => a.trim().split(/\s+/).pop().replace(/\[\]/, '')).filter(Boolean).join(', ');
-    return 'function ' + fnName + '(' + cleanArgs + ') {';
-  });
+  cleaned = cleaned.replace(
+    /\b(?:public\s+|private\s+|protected\s+)?(?:static\s+)?void\s+main\s*\([^)]*\)\s*\{/,
+    "__main__ = function() {",
+  );
+  cleaned = cleaned.replace(
+    /\b(?:public\s+|private\s+|protected\s+)?(?:static\s+)?(?:void|int|float|double|char|long|String|boolean|int\[\]|String\[\])\s+([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{/g,
+    (m, fnName, args) => {
+      const cleanArgs = args
+        .split(",")
+        .map((a) => a.trim().split(/\s+/).pop().replace(/\[\]/, ""))
+        .filter(Boolean)
+        .join(", ");
+      return "function " + fnName + "(" + cleanArgs + ") {";
+    },
+  );
 
-  cleaned = cleaned.replace(/\b(?:int|float|double|char|long|short|byte|boolean|String)\s*(?:\[\s*\])?\s+([^;]+);/g, (m, vars) => {
-    return 'let ' + vars + ';';
-  });
+  cleaned = cleaned.replace(
+    /\b(?:int|float|double|char|long|short|byte|boolean|String)\s*(?:\[\s*\])?\s+([^;]+);/g,
+    (m, vars) => {
+      return "let " + vars + ";";
+    },
+  );
 
-  cleaned = cleaned.replace(/System\.out\.println\s*\(/g, '__println(');
-  cleaned = cleaned.replace(/System\.out\.print\s*\(/g, '__print(');
+  cleaned = cleaned.replace(/System\.out\.println\s*\(/g, "__println(");
+  cleaned = cleaned.replace(/System\.out\.print\s*\(/g, "__print(");
 
   const __print = function (arg) {
-    emitStdout(arg !== undefined ? String(arg) : '');
+    emitStdout(arg !== undefined ? String(arg) : "");
   };
 
   const __println = function (arg) {
-    emitStdout((arg !== undefined ? String(arg) : '') + '\n');
+    emitStdout((arg !== undefined ? String(arg) : "") + "\n");
   };
 
-  let callerCode = '';
+  let callerCode = "";
   if (harnessMeta && harnessMeta.functionName) {
     const fnName = harnessMeta.functionName;
     const argsJson = JSON.stringify(harnessMeta.argsList || []);
@@ -500,10 +647,10 @@ function fallbackRunJava(code, emitStdout, emitStderr, harnessMeta) {
       ${cleaned}
       ${callerCode}
     `;
-    const fn = new Function('__print', '__println', wrapped);
+    const fn = new Function("__print", "__println", wrapped);
     fn(__print, __println);
   } catch (err) {
-    emitStderr('Java Runtime/Syntax Error: ' + err.message + '\n');
+    emitStderr("Java Runtime/Syntax Error: " + err.message + "\n");
   }
 }
 
@@ -515,30 +662,35 @@ self.onmessage = function (e) {
   const start = Date.now();
 
   function emitStdout(text) {
-    self.postMessage({ id, type: 'stdout', text });
+    self.postMessage({ id, type: "stdout", text });
   }
 
   function emitStderr(text) {
-    self.postMessage({ id, type: 'stderr', text });
+    self.postMessage({ id, type: "stderr", text });
   }
 
   try {
-    if (language === 'python') {
+    if (language === "python") {
       runPython(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
-    } else if (language === 'c') {
+    } else if (language === "c") {
       runC(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
-    } else if (language === 'cpp') {
+    } else if (language === "cpp") {
       runCpp(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
-    } else if (language === 'java') {
+    } else if (language === "java") {
       runJava(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
     } else {
       emitStderr(`Unsupported language: ${language}\n`);
     }
 
     const durationMs = Date.now() - start;
-    self.postMessage({ id, type: 'done', durationMs });
+    self.postMessage({ id, type: "done", durationMs });
   } catch (err) {
     emitStderr(`System error: ${err.message || String(err)}\n`);
-    self.postMessage({ id, type: 'done', durationMs: Date.now() - start, exitCode: 1 });
+    self.postMessage({
+      id,
+      type: "done",
+      durationMs: Date.now() - start,
+      exitCode: 1,
+    });
   }
 };

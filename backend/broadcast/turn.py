@@ -34,10 +34,7 @@ _MISSING = object()
 
 def _fetch_ice_servers(key_id: str, api_token: str, ttl_seconds: int) -> list[dict[str, Any]]:
     """Call the Cloudflare Realtime API. Raises on any failure."""
-    url = (
-        "https://rtc.live.cloudflare.com/v1/turn/keys/"
-        f"{key_id}/credentials/generate-ice-servers"
-    )
+    url = f"https://rtc.live.cloudflare.com/v1/turn/keys/{key_id}/credentials/generate-ice-servers"
     req = urllib.request.Request(
         url,
         data=json.dumps({"ttl": ttl_seconds}).encode("utf-8"),

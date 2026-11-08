@@ -75,9 +75,7 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
             .annotate(student_count=Count("students", distinct=True))
             .order_by("-created_at")
         )
-        ctx["student_count"] = (
-            BatchStudent.objects.filter(batch__teacher=user).count()
-        )
+        ctx["student_count"] = BatchStudent.objects.filter(batch__teacher=user).count()
         ctx["active_class"] = (
             LabClass.objects.filter(teacher=user, status=ClassStatus.ACTIVE)
             .select_related("batch")

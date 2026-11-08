@@ -19,7 +19,15 @@
     return _codeWorker;
   }
 
-  function executeCodeOnce(language, code, stdinText, harnessMeta, onStdout, onStderr, onDone) {
+  function executeCodeOnce(
+    language,
+    code,
+    stdinText,
+    harnessMeta,
+    onStdout,
+    onStderr,
+    onDone,
+  ) {
     const worker = getWorker();
     const id = ++_executionIdCounter;
     let finished = false;
@@ -32,7 +40,9 @@
       if (typeof onStderr === "function") {
         onStderr("\n[Execution timed out: 10 second limit exceeded.]\n");
       }
-      try { worker.terminate(); } catch (_) {}
+      try {
+        worker.terminate();
+      } catch (_) {}
       _codeWorker = new Worker("/static/js/workers/code_runner.js");
       if (typeof onDone === "function") {
         onDone({ id, durationMs: 10000, error: "Timed out" });
@@ -99,10 +109,13 @@
     const results = [];
     let currentIdx = 0;
 
-    const isConsoleMode = (question.question_mode === "console") ||
-      (question.function_name === "main") ||
-      (question.takes_input === false && (!question.parameters || question.parameters.length === 0)) ||
-      (!question.parameters || question.parameters.length === 0);
+    const isConsoleMode =
+      question.question_mode === "console" ||
+      question.function_name === "main" ||
+      (question.takes_input === false &&
+        (!question.parameters || question.parameters.length === 0)) ||
+      !question.parameters ||
+      question.parameters.length === 0;
 
     function runNext() {
       if (currentIdx >= testCases.length) {
@@ -120,16 +133,20 @@
       const argsList = [];
       if (!isConsoleMode && Array.isArray(question.parameters)) {
         question.parameters.forEach((p) => {
-          const rawVal = tc.input_params && tc.input_params[p.name] !== undefined
-            ? tc.input_params[p.name]
-            : "";
+          const rawVal =
+            tc.input_params && tc.input_params[p.name] !== undefined
+              ? tc.input_params[p.name]
+              : "";
           let parsed = rawVal;
           try {
             parsed = JSON.parse(rawVal);
           } catch (_) {}
           argsList.push(parsed);
           if (language === "c") {
-            const isArr = (p.type || "").includes("list") || (p.type || "").includes("*") || (p.type || "").includes("[]");
+            const isArr =
+              (p.type || "").includes("list") ||
+              (p.type || "").includes("*") ||
+              (p.type || "").includes("[]");
             if (isArr) {
               argsList.push(Array.isArray(parsed) ? parsed.length : 0);
             }
@@ -137,13 +154,15 @@
         });
       }
 
-      const harnessMeta = isConsoleMode ? null : {
-        functionName: question.function_name || "solve",
-        returnType: question.return_type || "void",
-        takesInput: question.takes_input !== false,
-        parameters: question.parameters || [],
-        argsList: argsList,
-      };
+      const harnessMeta = isConsoleMode
+        ? null
+        : {
+            functionName: question.function_name || "solve",
+            returnType: question.return_type || "void",
+            takesInput: question.takes_input !== false,
+            parameters: question.parameters || [],
+            argsList: argsList,
+          };
 
       if (typeof onProgress === "function") {
         onProgress(currentIdx, testCases.length);
@@ -155,8 +174,12 @@
         code,
         tc.input_data || "",
         harnessMeta,
-        function (out) { stdoutBuffer += out; },
-        function (err) { stderrBuffer += err; },
+        function (out) {
+          stdoutBuffer += out;
+        },
+        function (err) {
+          stderrBuffer += err;
+        },
         function () {
           const caseDuration = Date.now() - caseStart;
           totalDuration += caseDuration;
@@ -179,7 +202,9 @@
             actualValue = cleanedStdout;
           }
 
-          const expectedClean = (tc.expected_output || "").replace(/\r\n/g, "\n").trim();
+          const expectedClean = (tc.expected_output || "")
+            .replace(/\r\n/g, "\n")
+            .trim();
           const actualClean = actualValue.replace(/\r\n/g, "\n").trim();
 
           let isMatch = actualClean === expectedClean;
@@ -208,7 +233,7 @@
 
           currentIdx++;
           runNext();
-        }
+        },
       );
     }
 

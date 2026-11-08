@@ -131,9 +131,7 @@ def test_author_class_question_and_test_cases(client, teacher, active_class):
             }
         ],
     }
-    resp_update = client.post(
-        url, data=json.dumps(update_payload), content_type="application/json"
-    )
+    resp_update = client.post(url, data=json.dumps(update_payload), content_type="application/json")
     assert resp_update.status_code == 200
     q.refresh_from_db()
     assert q.title == "Two Sum Updated"

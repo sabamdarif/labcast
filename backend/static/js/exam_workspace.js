@@ -31,12 +31,18 @@
   const drawerResults = document.getElementById("drawer-tab-results");
 
   // Testcase tab elements
-  const testcaseTabsContainer = document.getElementById("testcase-tabs-container");
-  const testcaseParamsDisplay = document.getElementById("testcase-params-display");
+  const testcaseTabsContainer = document.getElementById(
+    "testcase-tabs-container",
+  );
+  const testcaseParamsDisplay = document.getElementById(
+    "testcase-params-display",
+  );
 
   // Result tab elements
   const resultStatusBanner = document.getElementById("result-status-banner");
-  const resultCaseTabsContainer = document.getElementById("result-case-tabs-container");
+  const resultCaseTabsContainer = document.getElementById(
+    "result-case-tabs-container",
+  );
   const resultCaseDetail = document.getElementById("result-case-detail");
 
   let monacoInstance = null;
@@ -88,12 +94,14 @@
     const fn = q.function_name || "solve";
     const ret = q.return_type || "void";
     const takesInput = q.takes_input !== false;
-    const safeParams = takesInput && Array.isArray(q.parameters) ? q.parameters : [];
+    const safeParams =
+      takesInput && Array.isArray(q.parameters) ? q.parameters : [];
 
     if (lang === "python") {
-      const paramStr = safeParams.length > 0
-        ? safeParams.map((p) => `${p.name}: ${p.type || "any"}`).join(", ")
-        : "";
+      const paramStr =
+        safeParams.length > 0
+          ? safeParams.map((p) => `${p.name}: ${p.type || "any"}`).join(", ")
+          : "";
       const retStr = ret === "void" ? "None" : ret;
       const args = paramStr ? `self, ${paramStr}` : "self";
       return `class Solution:\n    def ${fn}(${args}) -> ${retStr}:\n        pass\n`;
@@ -101,29 +109,35 @@
 
     if (lang === "cpp") {
       const cppRet = mapCppType(ret);
-      const paramStr = safeParams.length > 0
-        ? safeParams.map((p) => {
-            const cppT = mapCppType(p.type);
-            const ref = cppT.includes("vector") || cppT === "string" ? "&" : "";
-            return `${cppT}${ref} ${p.name}`;
-          }).join(", ")
-        : "";
+      const paramStr =
+        safeParams.length > 0
+          ? safeParams
+              .map((p) => {
+                const cppT = mapCppType(p.type);
+                const ref =
+                  cppT.includes("vector") || cppT === "string" ? "&" : "";
+                return `${cppT}${ref} ${p.name}`;
+              })
+              .join(", ")
+          : "";
       return `class Solution {\npublic:\n    ${cppRet} ${fn}(${paramStr}) {\n        \n    }\n};\n`;
     }
 
     if (lang === "java") {
       const javaRet = mapJavaType(ret);
-      const paramStr = safeParams.length > 0
-        ? safeParams.map((p) => `${mapJavaType(p.type)} ${p.name}`).join(", ")
-        : "";
+      const paramStr =
+        safeParams.length > 0
+          ? safeParams.map((p) => `${mapJavaType(p.type)} ${p.name}`).join(", ")
+          : "";
       return `class Solution {\n    public ${javaRet} ${fn}(${paramStr}) {\n        \n    }\n}\n`;
     }
 
     if (lang === "c") {
       const cRet = mapCType(ret);
-      const paramStr = safeParams.length > 0
-        ? safeParams.map((p) => `${mapCType(p.type)} ${p.name}`).join(", ")
-        : "void";
+      const paramStr =
+        safeParams.length > 0
+          ? safeParams.map((p) => `${mapCType(p.type)} ${p.name}`).join(", ")
+          : "void";
       return `${cRet} ${fn}(${paramStr}) {\n    \n}\n`;
     }
 
@@ -146,7 +160,10 @@
 
   function getSavedCode(q, lang, fallbackSubmitted) {
     if (fallbackSubmitted) return fallbackSubmitted;
-    return localStorage.getItem(getStorageKey(q.id, lang)) || getQuestionStarterCode(q, lang);
+    return (
+      localStorage.getItem(getStorageKey(q.id, lang)) ||
+      getQuestionStarterCode(q, lang)
+    );
   }
 
   function saveCode(qId, lang, code) {
@@ -159,7 +176,8 @@
   // Monaco Initialization
   // ---------------------------------------------------------------------------
   function getMonacoTheme() {
-    const theme = document.documentElement.getAttribute("data-theme") || "light";
+    const theme =
+      document.documentElement.getAttribute("data-theme") || "light";
     return theme === "dark" ? "vs-dark" : "vs";
   }
 
@@ -188,9 +206,14 @@
       if (!container) return;
 
       const activeQ = questions[activeQIndex] || {};
-      const initialLang = activeQ.submitted_language || langSelect.value || "python";
+      const initialLang =
+        activeQ.submitted_language || langSelect.value || "python";
       langSelect.value = initialLang;
-      const initialCode = getSavedCode(activeQ, initialLang, activeQ.submitted_code);
+      const initialCode = getSavedCode(
+        activeQ,
+        initialLang,
+        activeQ.submitted_code,
+      );
 
       monacoInstance = monaco.editor.create(container, {
         value: initialCode,
@@ -230,9 +253,12 @@
       });
 
       // Ctrl+Enter or Cmd+Enter to run test cases
-      monacoInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, function () {
-        if (runBtn) runBtn.click();
-      });
+      monacoInstance.addCommand(
+        monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter,
+        function () {
+          if (runBtn) runBtn.click();
+        },
+      );
     });
   }
 
@@ -269,7 +295,10 @@
     confirmResetBtn.addEventListener("click", function () {
       if (monacoInstance && questions[activeQIndex]) {
         const currentLang = langSelect.value;
-        const defaultCode = getQuestionStarterCode(questions[activeQIndex], currentLang);
+        const defaultCode = getQuestionStarterCode(
+          questions[activeQIndex],
+          currentLang,
+        );
         monacoInstance.setValue(defaultCode);
       }
       closeResetModal();
@@ -293,7 +322,15 @@
     return codeWorker;
   }
 
-  function executeCodeOnce(language, code, stdinText, harnessMeta, onStdout, onStderr, onDone) {
+  function executeCodeOnce(
+    language,
+    code,
+    stdinText,
+    harnessMeta,
+    onStdout,
+    onStderr,
+    onDone,
+  ) {
     const worker = getCodeWorker();
     const id = ++activeExecutionId;
 
@@ -346,7 +383,8 @@
 
     const testCases = (q.test_cases || []).filter((tc) => !tc.is_hidden);
     if (testCases.length === 0) {
-      testcaseTabsContainer.innerHTML = "<span class='text-xs text-muted'>No public test cases.</span>";
+      testcaseTabsContainer.innerHTML =
+        "<span class='text-xs text-muted'>No public test cases.</span>";
       return;
     }
 
@@ -358,7 +396,8 @@
     testCases.forEach((tc, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "leetcode-case-btn" + (idx === activeTestcaseIndex ? " active" : "");
+      btn.className =
+        "leetcode-case-btn" + (idx === activeTestcaseIndex ? " active" : "");
       btn.textContent = `Case ${idx + 1}`;
       btn.addEventListener("click", () => {
         activeTestcaseIndex = idx;
@@ -380,9 +419,11 @@
         `;
       } else {
         params.forEach((p) => {
-          const val = activeCase.input_params && activeCase.input_params[p.name] !== undefined
-            ? activeCase.input_params[p.name]
-            : "";
+          const val =
+            activeCase.input_params &&
+            activeCase.input_params[p.name] !== undefined
+              ? activeCase.input_params[p.name]
+              : "";
           contentHtml += `
             <div class="leetcode-label">${escapeHtml(p.name)} =</div>
             <div class="leetcode-box">${escapeHtml(val || "(none)")}</div>
@@ -416,7 +457,10 @@
       if (q.passed) solvedCount++;
       const pill = document.createElement("button");
       pill.type = "button";
-      pill.className = "q-pill" + (idx === activeQIndex ? " active" : "") + (q.passed ? " passed" : "");
+      pill.className =
+        "q-pill" +
+        (idx === activeQIndex ? " active" : "") +
+        (q.passed ? " passed" : "");
       pill.innerHTML = `<span>Q${idx + 1}</span>${q.passed ? '<i class="fa-solid fa-check"></i>' : ""}`;
       pill.title = q.title || `Question ${idx + 1}`;
       pill.addEventListener("click", () => {
@@ -448,7 +492,8 @@
   }
 
   function clearResultsDrawer() {
-    resultStatusBanner.innerHTML = "<div class='text-xs text-muted'>Click <strong>Run</strong> to evaluate against test cases.</div>";
+    resultStatusBanner.innerHTML =
+      "<div class='text-xs text-muted'>Click <strong>Run</strong> to evaluate against test cases.</div>";
     resultCaseTabsContainer.style.display = "none";
     resultCaseTabsContainer.innerHTML = "";
     resultCaseDetail.innerHTML = "";
@@ -463,9 +508,12 @@
       return "<p class='text-muted'>No problem statement provided.</p>";
     }
     if (typeof window.marked !== "undefined") {
-      const parseFn = typeof window.marked.parse === "function"
-        ? window.marked.parse
-        : (typeof window.marked === "function" ? window.marked : null);
+      const parseFn =
+        typeof window.marked.parse === "function"
+          ? window.marked.parse
+          : typeof window.marked === "function"
+            ? window.marked
+            : null;
       if (parseFn) {
         try {
           if (typeof window.marked.setOptions === "function") {
@@ -486,9 +534,11 @@
 
     paneTitleEl.innerHTML = `<i class="fa-solid fa-file-lines"></i> Q${activeQIndex + 1}: ${escapeHtml(q.title)}`;
     if (q.passed) {
-      paneStatusEl.innerHTML = '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Solved</span>';
+      paneStatusEl.innerHTML =
+        '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Solved</span>';
     } else {
-      paneStatusEl.innerHTML = '<span class="badge badge-pending">Not solved</span>';
+      paneStatusEl.innerHTML =
+        '<span class="badge badge-pending">Not solved</span>';
     }
 
     // Markdown problem statement
@@ -499,7 +549,8 @@
     sampleCasesEl.innerHTML = "";
     const visibleCases = (q.test_cases || []).filter((tc) => !tc.is_hidden);
     if (visibleCases.length === 0) {
-      sampleCasesEl.innerHTML = "<p class='text-xs text-muted'>No public sample cases.</p>";
+      sampleCasesEl.innerHTML =
+        "<p class='text-xs text-muted'>No public sample cases.</p>";
     } else {
       visibleCases.forEach((tc, cIdx) => {
         const item = document.createElement("div");
@@ -509,10 +560,15 @@
         if (q.takes_input !== false) {
           const params = q.parameters || [];
           if (params.length > 0) {
-            const lines = params.map((p) => {
-              const val = tc.input_params && tc.input_params[p.name] !== undefined ? tc.input_params[p.name] : "";
-              return `${p.name} = ${val}`;
-            }).join(", ");
+            const lines = params
+              .map((p) => {
+                const val =
+                  tc.input_params && tc.input_params[p.name] !== undefined
+                    ? tc.input_params[p.name]
+                    : "";
+                return `${p.name} = ${val}`;
+              })
+              .join(", ");
             sampleInputHtml = `<div class="text-xs text-muted">Input:</div><pre style="margin: 0.25rem 0; padding: 0.4rem; background: var(--surface-dim); border-radius: var(--radius-sm); font-size: 0.8rem;">${escapeHtml(lines)}</pre>`;
           } else if (tc.input_data) {
             sampleInputHtml = `<div class="text-xs text-muted">Input:</div><pre style="margin: 0.25rem 0; padding: 0.4rem; background: var(--surface-dim); border-radius: var(--radius-sm); font-size: 0.8rem;">${escapeHtml(tc.input_data)}</pre>`;
@@ -538,7 +594,8 @@
       const code = getSavedCode(q, preferredLang, q.submitted_code);
       monacoInstance.setValue(code);
       const model = monacoInstance.getModel();
-      if (model) monaco.editor.setModelLanguage(model, getMonacoLang(preferredLang));
+      if (model)
+        monaco.editor.setModelLanguage(model, getMonacoLang(preferredLang));
     }
   }
 
@@ -578,7 +635,14 @@
       function runNextTestCase() {
         if (currentIdx >= testCases.length) {
           // All test cases finished
-          renderFinalTestResults(q, testResults, passedCount, totalDuration, code, lang);
+          renderFinalTestResults(
+            q,
+            testResults,
+            passedCount,
+            totalDuration,
+            code,
+            lang,
+          );
           return;
         }
 
@@ -587,20 +651,27 @@
         let stderrBuffer = "";
 
         // Build args list for LeetCode harness
-        const isConsoleMode = (q.takes_input === false && (!q.parameters || q.parameters.length === 0)) || q.function_name === "main";
+        const isConsoleMode =
+          (q.takes_input === false &&
+            (!q.parameters || q.parameters.length === 0)) ||
+          q.function_name === "main";
         const argsList = [];
         if (!isConsoleMode && Array.isArray(q.parameters)) {
           q.parameters.forEach((p) => {
-            const rawVal = tc.input_params && tc.input_params[p.name] !== undefined
-              ? tc.input_params[p.name]
-              : "";
+            const rawVal =
+              tc.input_params && tc.input_params[p.name] !== undefined
+                ? tc.input_params[p.name]
+                : "";
             let parsed = rawVal;
             try {
               parsed = JSON.parse(rawVal);
             } catch (_) {}
             argsList.push(parsed);
             if (lang === "c") {
-              const isArr = (p.type || "").includes("list") || (p.type || "").includes("*") || (p.type || "").includes("[]");
+              const isArr =
+                (p.type || "").includes("list") ||
+                (p.type || "").includes("*") ||
+                (p.type || "").includes("[]");
               if (isArr) {
                 argsList.push(Array.isArray(parsed) ? parsed.length : 0);
               }
@@ -608,13 +679,15 @@
           });
         }
 
-        const harnessMeta = isConsoleMode ? null : {
-          functionName: q.function_name || "solve",
-          returnType: q.return_type || "void",
-          takesInput: q.takes_input !== false,
-          parameters: q.parameters || [],
-          argsList: argsList,
-        };
+        const harnessMeta = isConsoleMode
+          ? null
+          : {
+              functionName: q.function_name || "solve",
+              returnType: q.return_type || "void",
+              takesInput: q.takes_input !== false,
+              parameters: q.parameters || [],
+              argsList: argsList,
+            };
 
         const caseStart = Date.now();
         executeCodeOnce(
@@ -622,8 +695,12 @@
           code,
           tc.input_data || "",
           harnessMeta,
-          function (out) { stdoutBuffer += out; },
-          function (err) { stderrBuffer += err; },
+          function (out) {
+            stdoutBuffer += out;
+          },
+          function (err) {
+            stderrBuffer += err;
+          },
           function (done) {
             const caseDuration = Date.now() - caseStart;
             totalDuration += caseDuration;
@@ -636,7 +713,9 @@
 
             for (const line of lines) {
               if (line.startsWith("__LABCAST_RETURN__:")) {
-                actualValue = line.substring("__LABCAST_RETURN__:".length).trim();
+                actualValue = line
+                  .substring("__LABCAST_RETURN__:".length)
+                  .trim();
               } else {
                 cleanLines.push(line);
               }
@@ -648,7 +727,9 @@
             }
 
             // Normalization comparison (JSON or string)
-            const expectedClean = (tc.expected_output || "").replace(/\r\n/g, "\n").trim();
+            const expectedClean = (tc.expected_output || "")
+              .replace(/\r\n/g, "\n")
+              .trim();
             const actualClean = actualValue.replace(/\r\n/g, "\n").trim();
 
             let isMatch = actualClean === expectedClean;
@@ -677,7 +758,7 @@
 
             currentIdx++;
             runNextTestCase();
-          }
+          },
         );
       }
 
@@ -685,7 +766,14 @@
     });
   }
 
-  function renderFinalTestResults(q, testResults, passedCount, totalDuration, code, lang) {
+  function renderFinalTestResults(
+    q,
+    testResults,
+    passedCount,
+    totalDuration,
+    code,
+    lang,
+  ) {
     lastTestResults = testResults;
     const allPassed = passedCount === testResults.length;
     runStatus.textContent = allPassed ? "Accepted" : "Wrong Answer";
@@ -702,7 +790,8 @@
       q.submitted_code = code;
       q.submitted_language = lang;
       renderNavigationPills();
-      paneStatusEl.innerHTML = '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Solved</span>';
+      paneStatusEl.innerHTML =
+        '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Solved</span>';
     } else {
       const anyError = testResults.some((r) => r.error);
       const titleText = anyError ? "Runtime Error" : "Wrong Answer";
@@ -722,7 +811,8 @@
     testResults.forEach((r, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "leetcode-case-btn" + (idx === activeResultCaseIndex ? " active" : "");
+      btn.className =
+        "leetcode-case-btn" + (idx === activeResultCaseIndex ? " active" : "");
       const icon = r.passed
         ? '<i class="fa-solid fa-check text-success" style="color: var(--success); margin-left: 0.25rem;"></i>'
         : '<i class="fa-solid fa-times text-danger" style="color: var(--destructive); margin-left: 0.25rem;"></i>';
@@ -764,7 +854,8 @@
   function renderResultTabsSelection() {
     const btns = resultCaseTabsContainer.querySelectorAll("button");
     btns.forEach((btn, idx) => {
-      btn.className = "leetcode-case-btn" + (idx === activeResultCaseIndex ? " active" : "");
+      btn.className =
+        "leetcode-case-btn" + (idx === activeResultCaseIndex ? " active" : "");
     });
   }
 
@@ -777,7 +868,10 @@
       const params = q.parameters || [];
       if (params.length > 0) {
         params.forEach((p) => {
-          const val = r.input_params && r.input_params[p.name] !== undefined ? r.input_params[p.name] : "";
+          const val =
+            r.input_params && r.input_params[p.name] !== undefined
+              ? r.input_params[p.name]
+              : "";
           inputHtml += `
             <div class="leetcode-label">${escapeHtml(p.name)} =</div>
             <div class="leetcode-box">${escapeHtml(val || "(none)")}</div>
@@ -883,7 +977,9 @@
     updateMonacoLayout();
   }
 
-  const savedSplit = parseFloat(localStorage.getItem("labcast_exam_split") || "0.45");
+  const savedSplit = parseFloat(
+    localStorage.getItem("labcast_exam_split") || "0.45",
+  );
   if (!isNaN(savedSplit) && window.innerWidth >= 900) {
     setSplitRatio(savedSplit);
   }
@@ -899,9 +995,13 @@
     gutter.addEventListener("mousedown", (e) => {
       startColDrag(e);
     });
-    gutter.addEventListener("touchstart", (e) => {
-      if (e.touches.length === 1) startColDrag(e.touches[0]);
-    }, { passive: false });
+    gutter.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length === 1) startColDrag(e.touches[0]);
+      },
+      { passive: false },
+    );
 
     gutter.addEventListener("dblclick", () => {
       setSplitRatio(0.45);
@@ -917,14 +1017,18 @@
     }
   });
 
-  window.addEventListener("touchmove", (e) => {
-    if (isDraggingCol && workspace && e.touches.length === 1) {
-      const rect = workspace.getBoundingClientRect();
-      const offset = e.touches[0].clientX - rect.left;
-      const ratio = offset / rect.width;
-      setSplitRatio(ratio);
-    }
-  }, { passive: false });
+  window.addEventListener(
+    "touchmove",
+    (e) => {
+      if (isDraggingCol && workspace && e.touches.length === 1) {
+        const rect = workspace.getBoundingClientRect();
+        const offset = e.touches[0].clientX - rect.left;
+        const ratio = offset / rect.width;
+        setSplitRatio(ratio);
+      }
+    },
+    { passive: false },
+  );
 
   function endColDrag() {
     if (isDraggingCol) {
@@ -951,10 +1055,14 @@
 
   function setConsoleHeight(height) {
     if (!consoleDrawer || !rightPane) return;
-    const paneHeight = rightPane.clientHeight || rightPane.getBoundingClientRect().height;
+    const paneHeight =
+      rightPane.clientHeight || rightPane.getBoundingClientRect().height;
     const minHeight = 36;
     const maxHeight = Math.max(minHeight + 60, paneHeight - 100);
-    const clamped = Math.max(minHeight, Math.min(maxHeight, Math.round(height)));
+    const clamped = Math.max(
+      minHeight,
+      Math.min(maxHeight, Math.round(height)),
+    );
 
     consoleDrawer.style.flex = `0 0 ${clamped}px`;
     consoleDrawer.style.height = `${clamped}px`;
@@ -969,7 +1077,10 @@
     updateMonacoLayout();
   }
 
-  const savedConsoleHeight = parseFloat(localStorage.getItem("labcast_exam_console_height") || String(DEFAULT_CONSOLE_HEIGHT));
+  const savedConsoleHeight = parseFloat(
+    localStorage.getItem("labcast_exam_console_height") ||
+      String(DEFAULT_CONSOLE_HEIGHT),
+  );
   if (!isNaN(savedConsoleHeight)) {
     setConsoleHeight(savedConsoleHeight);
   }
@@ -979,7 +1090,8 @@
     isDraggingRow = true;
     startRowY = clientY;
     startConsoleHeight = consoleDrawer.getBoundingClientRect().height;
-    startRightPaneHeight = rightPane.clientHeight || rightPane.getBoundingClientRect().height;
+    startRightPaneHeight =
+      rightPane.clientHeight || rightPane.getBoundingClientRect().height;
     document.body.classList.add("is-resizing", "is-resizing-row");
   }
 
@@ -988,11 +1100,15 @@
       startRowDrag(e.clientY, e.target);
       e.preventDefault();
     });
-    consoleGutter.addEventListener("touchstart", (e) => {
-      if (e.touches.length === 1) {
-        startRowDrag(e.touches[0].clientY, e.target);
-      }
-    }, { passive: false });
+    consoleGutter.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length === 1) {
+          startRowDrag(e.touches[0].clientY, e.target);
+        }
+      },
+      { passive: false },
+    );
     consoleGutter.addEventListener("dblclick", () => {
       setConsoleHeight(DEFAULT_CONSOLE_HEIGHT);
     });
@@ -1004,12 +1120,16 @@
       startRowDrag(e.clientY, e.target);
       e.preventDefault();
     });
-    header.addEventListener("touchstart", (e) => {
-      if (e.target.closest("button")) return;
-      if (e.touches.length === 1) {
-        startRowDrag(e.touches[0].clientY, e.target);
-      }
-    }, { passive: false });
+    header.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.target.closest("button")) return;
+        if (e.touches.length === 1) {
+          startRowDrag(e.touches[0].clientY, e.target);
+        }
+      },
+      { passive: false },
+    );
     header.addEventListener("dblclick", (e) => {
       if (e.target.closest("button")) return;
       const curHeight = consoleDrawer.getBoundingClientRect().height;
@@ -1026,7 +1146,10 @@
       const deltaY = startRowY - e.clientY;
       const minHeight = 36;
       const maxHeight = Math.max(minHeight + 60, startRightPaneHeight - 100);
-      const clamped = Math.max(minHeight, Math.min(maxHeight, Math.round(startConsoleHeight + deltaY)));
+      const clamped = Math.max(
+        minHeight,
+        Math.min(maxHeight, Math.round(startConsoleHeight + deltaY)),
+      );
       consoleDrawer.style.flex = `0 0 ${clamped}px`;
       consoleDrawer.style.height = `${clamped}px`;
       consoleDrawer.style.maxHeight = `${clamped}px`;
@@ -1034,18 +1157,25 @@
     }
   });
 
-  window.addEventListener("touchmove", (e) => {
-    if (isDraggingRow && e.touches.length === 1) {
-      const deltaY = startRowY - e.touches[0].clientY;
-      const minHeight = 36;
-      const maxHeight = Math.max(minHeight + 60, startRightPaneHeight - 100);
-      const clamped = Math.max(minHeight, Math.min(maxHeight, Math.round(startConsoleHeight + deltaY)));
-      consoleDrawer.style.flex = `0 0 ${clamped}px`;
-      consoleDrawer.style.height = `${clamped}px`;
-      consoleDrawer.style.maxHeight = `${clamped}px`;
-      updateMonacoLayout();
-    }
-  }, { passive: false });
+  window.addEventListener(
+    "touchmove",
+    (e) => {
+      if (isDraggingRow && e.touches.length === 1) {
+        const deltaY = startRowY - e.touches[0].clientY;
+        const minHeight = 36;
+        const maxHeight = Math.max(minHeight + 60, startRightPaneHeight - 100);
+        const clamped = Math.max(
+          minHeight,
+          Math.min(maxHeight, Math.round(startConsoleHeight + deltaY)),
+        );
+        consoleDrawer.style.flex = `0 0 ${clamped}px`;
+        consoleDrawer.style.height = `${clamped}px`;
+        consoleDrawer.style.maxHeight = `${clamped}px`;
+        updateMonacoLayout();
+      }
+    },
+    { passive: false },
+  );
 
   function endRowDrag() {
     if (isDraggingRow) {
@@ -1060,7 +1190,9 @@
 
   window.addEventListener("resize", () => {
     if (window.innerWidth >= 900) {
-      const currentSplit = parseFloat(localStorage.getItem("labcast_exam_split") || "0.45");
+      const currentSplit = parseFloat(
+        localStorage.getItem("labcast_exam_split") || "0.45",
+      );
       setSplitRatio(currentSplit);
     } else {
       if (leftPane) {
@@ -1136,12 +1268,21 @@
   function gatherAllDrafts() {
     const drafts = {};
     questions.forEach((q) => {
-      const lang = langSelect ? langSelect.value : (q.submitted_language || "python");
+      const lang = langSelect
+        ? langSelect.value
+        : q.submitted_language || "python";
       let code = "";
-      if (monacoInstance && questions[activeQIndex] && questions[activeQIndex].id === q.id) {
+      if (
+        monacoInstance &&
+        questions[activeQIndex] &&
+        questions[activeQIndex].id === q.id
+      ) {
         code = monacoInstance.getValue();
       } else {
-        code = localStorage.getItem(getStorageKey(q.id, lang)) || q.submitted_code || "";
+        code =
+          localStorage.getItem(getStorageKey(q.id, lang)) ||
+          q.submitted_code ||
+          "";
       }
       drafts[q.id] = {
         code: code,
@@ -1189,7 +1330,9 @@
 
         if (!resData.is_locked && isSessionLocked) {
           const waitingState = document.getElementById("locked-waiting-state");
-          const resumableState = document.getElementById("locked-resumable-state");
+          const resumableState = document.getElementById(
+            "locked-resumable-state",
+          );
           if (waitingState) waitingState.style.display = "none";
           if (resumableState) resumableState.style.display = "block";
         }
@@ -1223,7 +1366,10 @@
     }
 
     const now = Date.now();
-    if (lastInfractionTimes[eventType] && now - lastInfractionTimes[eventType] < 3000) {
+    if (
+      lastInfractionTimes[eventType] &&
+      now - lastInfractionTimes[eventType] < 3000
+    ) {
       return;
     }
     if (now - lastGlobalInfractionTime < 1200) {
@@ -1259,11 +1405,13 @@
     if (!fsModal) return;
     if (fsWarning) {
       if (customMsg) {
-        const textEl = document.getElementById("fs-barrier-warning-text") || fsWarning;
+        const textEl =
+          document.getElementById("fs-barrier-warning-text") || fsWarning;
         textEl.textContent = customMsg;
         fsWarning.style.display = "block";
       } else {
-        const textEl = document.getElementById("fs-barrier-warning-text") || fsWarning;
+        const textEl =
+          document.getElementById("fs-barrier-warning-text") || fsWarning;
         textEl.textContent =
           "Rule violation detected: exiting fullscreen is logged and reported to your teacher.";
         fsWarning.style.display = isViolation ? "block" : "none";
@@ -1293,27 +1441,33 @@
             .then(() => {
               hideFullscreenBarrier();
               examSessionStarted = true;
-              if (navigator.keyboard && typeof navigator.keyboard.lock === "function") {
+              if (
+                navigator.keyboard &&
+                typeof navigator.keyboard.lock === "function"
+              ) {
                 navigator.keyboard.lock(["Escape"]).catch(() => {});
               }
             })
             .catch(() => {
               showFullscreenBarrier(
                 false,
-                "Fullscreen was denied or blocked by your browser. Please allow fullscreen mode to proceed."
+                "Fullscreen was denied or blocked by your browser. Please allow fullscreen mode to proceed.",
               );
             });
         } else {
           hideFullscreenBarrier();
           examSessionStarted = true;
-          if (navigator.keyboard && typeof navigator.keyboard.lock === "function") {
+          if (
+            navigator.keyboard &&
+            typeof navigator.keyboard.lock === "function"
+          ) {
             navigator.keyboard.lock(["Escape"]).catch(() => {});
           }
         }
       } catch (_) {
         showFullscreenBarrier(
           false,
-          "Fullscreen was denied or blocked by your browser. Please allow fullscreen mode to proceed."
+          "Fullscreen was denied or blocked by your browser. Please allow fullscreen mode to proceed.",
         );
       }
     } else {
@@ -1340,7 +1494,7 @@
       enterLockedState("Exited full screen mode");
       showWarningToast(
         "Fullscreen Exited",
-        "Exiting full screen mode is prohibited. Your exam session has been locked."
+        "Exiting full screen mode is prohibited. Your exam session has been locked.",
       );
     }
   }
@@ -1365,7 +1519,7 @@
     document.addEventListener(evt, () => {
       showFullscreenBarrier(
         false,
-        "Fullscreen request could not be completed. Please click below to grant fullscreen permission."
+        "Fullscreen request could not be completed. Please click below to grant fullscreen permission.",
       );
     });
   });
@@ -1374,7 +1528,10 @@
   let blurSuppressedUntil = 0;
 
   function suppressBlur(durationMs) {
-    blurSuppressedUntil = Math.max(blurSuppressedUntil, Date.now() + (durationMs || 1000));
+    blurSuppressedUntil = Math.max(
+      blurSuppressedUntil,
+      Date.now() + (durationMs || 1000),
+    );
     if (blurTimeout) {
       clearTimeout(blurTimeout);
       blurTimeout = null;
@@ -1393,7 +1550,7 @@
       suppressBlur(2000);
       showWarningToast(
         "Tab Switch Detected",
-        "Navigating away from the exam tab is prohibited. Incident recorded and reported to teacher."
+        "Navigating away from the exam tab is prohibited. Incident recorded and reported to teacher.",
       );
     }
   });
@@ -1416,7 +1573,7 @@
       enterLockedState(lockMsg);
       showWarningToast(
         "Window Focus Lost",
-        "Switching windows or applications is prohibited. Your exam session has been locked."
+        "Switching windows or applications is prohibited. Your exam session has been locked.",
       );
     }, 600);
   });
@@ -1483,14 +1640,17 @@
           shortcutName = (e.ctrlKey ? "Ctrl+" : "Cmd+") + "U";
         }
 
-        reportInfraction("DEVTOOLS_ATTEMPT", "Attempted shortcut: " + shortcutName);
+        reportInfraction(
+          "DEVTOOLS_ATTEMPT",
+          "Attempted shortcut: " + shortcutName,
+        );
         showWarningToast(
           "Prohibited Shortcut",
-          "Developer tools and inspection shortcuts are disabled. Violation logged."
+          "Developer tools and inspection shortcuts are disabled. Violation logged.",
         );
       }
     },
-    true
+    true,
   );
 
   function handleContextMenu(e) {
@@ -1499,8 +1659,14 @@
     if (!examSessionStarted) return;
     activateViolationState();
     suppressBlur(1500);
-    reportInfraction("RIGHT_CLICK_ATTEMPT", "Attempted right-click context menu");
-    showWarningToast("Action Blocked", "Right-click context menu is disabled during the exam.");
+    reportInfraction(
+      "RIGHT_CLICK_ATTEMPT",
+      "Attempted right-click context menu",
+    );
+    showWarningToast(
+      "Action Blocked",
+      "Right-click context menu is disabled during the exam.",
+    );
   }
 
   window.addEventListener("contextmenu", handleContextMenu, true);

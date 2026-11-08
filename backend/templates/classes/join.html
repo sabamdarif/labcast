@@ -13,184 +13,202 @@
 
 {% block content %}
 <div class="class-header">
-  <h1 class="class-title">{{ lab_class.display_name }} <span class="mono text-xs text-muted">#{{ lab_class.code }}</span></h1>
+  <h1 class="class-title">{{ lab_class.display_name }} <span class="mono text-xs text-muted">#{{ lab_class.code
+      }}</span></h1>
 </div>
 
 {% if state == "pending" %}
-  <div class="card">
-    <div class="card-body">
-      <p>Class not started yet. Please wait.</p>
-      <p class="text-sm text-muted" id="status-msg">Waiting for teacher to start the class…</p>
-    </div>
+<div class="card">
+  <div class="card-body">
+    <p>Class not started yet. Please wait.</p>
+    <p class="text-sm text-muted" id="status-msg">Waiting for teacher to start the class…</p>
   </div>
+</div>
 
 {% elif state == "ended" %}
-  <div class="card">
-    <div class="card-body">
-      <p>This class has ended.</p>
-    </div>
+<div class="card">
+  <div class="card-body">
+    <p>This class has ended.</p>
   </div>
+</div>
 
 {% elif state == "joined" %}
-  <div id="student-workspace" class="workspace-split">
-    <!-- Left Pane: Video Stream or Challenge Specs -->
-    <section id="workspace-video-pane" class="workspace-pane" style="position: relative;">
-      <div class="workspace-pane-header">
-        <div class="left-pane-tabs" id="left-pane-tabs">
-          <button type="button" class="left-pane-tab active" id="tab-btn-stream" title="Watch teacher stream (Alt+Q)">
-            <i class="fa-solid fa-video"></i> Broadcast Stream
-          </button>
-          <button type="button" class="left-pane-tab" id="tab-btn-challenge" style="display: none;" title="View challenge statement (Alt+Q)">
-            <i class="fa-solid fa-file-lines"></i> <span id="challenge-tab-title">Challenge</span>
-            <span class="badge badge-success" id="challenge-tab-badge" style="font-size: 0.65rem; padding: 0.1rem 0.35rem; margin-left: 0.3rem;">LIVE</span>
-          </button>
-        </div>
-        <div class="pane-actions">
-          <button type="button" id="btn-collapse-video" class="btn btn-outline btn-xs" title="Collapse video to code full screen" aria-label="Collapse video">
-            <i class="fa-solid fa-arrow-left"></i>
-          </button>
-        </div>
+<div id="student-workspace" class="workspace-split">
+  <!-- Left Pane: Video Stream or Challenge Specs -->
+  <section id="workspace-video-pane" class="workspace-pane" style="position: relative;">
+    <div class="workspace-pane-header">
+      <div class="left-pane-tabs" id="left-pane-tabs">
+        <button type="button" class="left-pane-tab active" id="tab-btn-stream" title="Watch teacher stream (Alt+Q)">
+          <i class="fa-solid fa-video"></i> Broadcast Stream
+        </button>
+        <button type="button" class="left-pane-tab" id="tab-btn-challenge" style="display: none;"
+          title="View challenge statement (Alt+Q)">
+          <i class="fa-solid fa-file-lines"></i> <span id="challenge-tab-title">Challenge</span>
+          <span class="badge badge-success" id="challenge-tab-badge"
+            style="font-size: 0.65rem; padding: 0.1rem 0.35rem; margin-left: 0.3rem;">LIVE</span>
+        </button>
       </div>
-
-      <!-- Video Container -->
-      <div id="video-container" class="video-container">
-        <p>Broadcast paused or ended.</p>
+      <div class="pane-actions">
+        <button type="button" id="btn-collapse-video" class="btn btn-outline btn-xs"
+          title="Collapse video to code full screen" aria-label="Collapse video">
+          <i class="fa-solid fa-arrow-left"></i>
+        </button>
       </div>
-
-      <!-- Challenge Specs Container (shown when Challenge tab is active) -->
-      <div id="challenge-specs-container" class="challenge-specs-container p-2" style="display: none; height: calc(100% - 40px); overflow-y: auto;">
-        <div id="challenge-markdown-view" class="markdown-body"></div>
-        <div class="mt-3" id="challenge-sample-cases-section">
-          <h4 class="mb-1 text-sm"><i class="fa-solid fa-flask"></i> Sample Test Cases</h4>
-          <div id="challenge-sample-cases-container"></div>
-        </div>
-      </div>
-
-      <!-- Floating PiP Video (docked overlay when watching stream while on challenge tab) -->
-      <div id="floating-pip-container" class="floating-pip-video" style="display: none;" title="Double click to return to full stream">
-        <button type="button" class="floating-pip-close" id="btn-close-floating-pip" title="Close mini player">&times;</button>
-        <div id="floating-pip-video-target" style="width: 100%; height: 100%;"></div>
-      </div>
-    </section>
-
-    <!-- Draggable Divider Gutter -->
-    <div id="workspace-gutter" class="workspace-gutter" title="Drag to resize, double-click to reset">
-      <div class="gutter-handle"></div>
-      <button type="button" id="gutter-restore-btn" class="gutter-restore-btn" hidden title="Restore view">
-        <span id="gutter-restore-icon"></span>
-      </button>
     </div>
 
-    <!-- Right Pane: Code Editor -->
-    <section id="workspace-editor-pane" class="workspace-pane">
-      <div class="workspace-pane-header editor-toolbar">
-        <div class="toolbar-left">
-          <label for="code-language" class="visually-hidden">Language</label>
-          <select id="code-language" class="form-select-sm" aria-label="Programming language">
-            <option value="python">Python</option>
-            <option value="c">C</option>
-            <option value="cpp">C++</option>
-            <option value="java">Java</option>
-          </select>
-          <div class="btn-group btn-group-xs" id="editor-mode-toggle" style="display: none; margin-left: 0.25rem;">
-            <button type="button" class="btn btn-xs active" id="btn-mode-scratchpad">Scratchpad</button>
-            <button type="button" class="btn btn-xs" id="btn-mode-challenge">Challenge</button>
+    <!-- Video Container -->
+    <div id="video-container" class="video-container">
+      <p>Broadcast paused or ended.</p>
+    </div>
+
+    <!-- Challenge Specs Container (shown when Challenge tab is active) -->
+    <div id="challenge-specs-container" class="challenge-specs-container p-2"
+      style="display: none; height: calc(100% - 40px); overflow-y: auto;">
+      <div id="challenge-markdown-view" class="markdown-body"></div>
+      <div class="mt-3" id="challenge-sample-cases-section">
+        <h4 class="mb-1 text-sm"><i class="fa-solid fa-flask"></i> Sample Test Cases</h4>
+        <div id="challenge-sample-cases-container"></div>
+      </div>
+    </div>
+
+    <!-- Floating PiP Video (docked overlay when watching stream while on challenge tab) -->
+    <div id="floating-pip-container" class="floating-pip-video" style="display: none;"
+      title="Double click to return to full stream">
+      <button type="button" class="floating-pip-close" id="btn-close-floating-pip"
+        title="Close mini player">&times;</button>
+      <div id="floating-pip-video-target" style="width: 100%; height: 100%;"></div>
+    </div>
+  </section>
+
+  <!-- Draggable Divider Gutter -->
+  <div id="workspace-gutter" class="workspace-gutter" title="Drag to resize, double-click to reset">
+    <div class="gutter-handle"></div>
+    <button type="button" id="gutter-restore-btn" class="gutter-restore-btn" hidden title="Restore view">
+      <span id="gutter-restore-icon"></span>
+    </button>
+  </div>
+
+  <!-- Right Pane: Code Editor -->
+  <section id="workspace-editor-pane" class="workspace-pane">
+    <div class="workspace-pane-header editor-toolbar">
+      <div class="toolbar-left">
+        <label for="code-language" class="visually-hidden">Language</label>
+        <select id="code-language" class="form-select-sm" aria-label="Programming language">
+          <option value="python">Python</option>
+          <option value="c">C</option>
+          <option value="cpp">C++</option>
+          <option value="java">Java</option>
+        </select>
+        <div class="btn-group btn-group-xs" id="editor-mode-toggle" style="display: none; margin-left: 0.25rem;">
+          <button type="button" class="btn btn-xs active" id="btn-mode-scratchpad">Scratchpad</button>
+          <button type="button" class="btn btn-xs" id="btn-mode-challenge">Challenge</button>
+        </div>
+        <button type="button" id="btn-run-code" class="btn btn-primary btn-sm">
+          <i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>
+        </button>
+        <button type="button" id="btn-submit-solution" class="btn btn-success btn-sm" style="display: none;"
+          title="Submit to teacher (Ctrl+Shift+Enter)">
+          <i class="fa-solid fa-paper-plane"></i> Submit
+        </button>
+        <button type="button" id="btn-reset-code" class="btn btn-outline btn-xs" style="display: none;"
+          title="Reset to template">
+          Reset
+        </button>
+        <span id="run-status" class="run-status-text"></span>
+      </div>
+      <div class="toolbar-right">
+        <button type="button" id="btn-collapse-editor" class="btn btn-outline btn-xs"
+          title="Collapse editor for full screen video" aria-label="Collapse editor">
+          <i class="fa-solid fa-arrow-right"></i>
+        </button>
+      </div>
+    </div>
+
+    <div id="monaco-host"></div>
+
+    <!-- Resizable Console Divider Gutter -->
+    <div id="console-gutter" class="console-gutter" title="Drag to resize console, double-click to reset">
+      <div class="console-gutter-handle"></div>
+    </div>
+
+    <!-- Bottom Drawer: Console Output or LeetCode Test Drawer -->
+    <div id="console-drawer" class="console-drawer">
+      <!-- Scratchpad Console View -->
+      <div id="scratchpad-console-view" style="display: flex; flex-direction: column; height: 100%;">
+        <div class="console-header" id="console-header" title="Drag to resize, double-click to toggle">
+          <span class="console-title"><i class="fa-solid fa-desktop"></i> Console Output</span>
+          <div class="console-actions">
+            <button type="button" id="btn-toggle-console" class="btn btn-outline btn-xs" title="Toggle console height">
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M7 15l5 5 5-5M7 9l5-5 5 5" />
+              </svg>
+            </button>
+            <button type="button" id="btn-clear-console" class="btn btn-outline btn-xs">Clear</button>
           </div>
-          <button type="button" id="btn-run-code" class="btn btn-primary btn-sm">
-            <i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>
-          </button>
-          <button type="button" id="btn-submit-solution" class="btn btn-success btn-sm" style="display: none;" title="Submit to teacher (Ctrl+Shift+Enter)">
-            <i class="fa-solid fa-paper-plane"></i> Submit
-          </button>
-          <button type="button" id="btn-reset-code" class="btn btn-outline btn-xs" style="display: none;" title="Reset to template">
-            Reset
-          </button>
-          <span id="run-status" class="run-status-text"></span>
         </div>
-        <div class="toolbar-right">
-          <button type="button" id="btn-collapse-editor" class="btn btn-outline btn-xs" title="Collapse editor for full screen video" aria-label="Collapse editor">
-            <i class="fa-solid fa-arrow-right"></i>
-          </button>
-        </div>
+        <pre id="console-output" class="console-output" tabindex="0">Click 'Run' to execute code locally.</pre>
       </div>
 
-      <div id="monaco-host"></div>
-
-      <!-- Resizable Console Divider Gutter -->
-      <div id="console-gutter" class="console-gutter" title="Drag to resize console, double-click to reset">
-        <div class="console-gutter-handle"></div>
+      <!-- LeetCode Test Drawer View (when Challenge active) -->
+      <div id="leetcode-drawer-host" style="display: none; height: 100%;">
+        {% include "exams/_leetcode_drawer.html" %}
       </div>
 
-      <!-- Bottom Drawer: Console Output or LeetCode Test Drawer -->
-      <div id="console-drawer" class="console-drawer">
-        <!-- Scratchpad Console View -->
-        <div id="scratchpad-console-view" style="display: flex; flex-direction: column; height: 100%;">
-          <div class="console-header" id="console-header" title="Drag to resize, double-click to toggle">
-            <span class="console-title"><i class="fa-solid fa-desktop"></i> Console Output</span>
-            <div class="console-actions">
-              <button type="button" id="btn-toggle-console" class="btn btn-outline btn-xs" title="Toggle console height">
-                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"/></svg>
-              </button>
-              <button type="button" id="btn-clear-console" class="btn btn-outline btn-xs">Clear</button>
-            </div>
+      <!-- Compiler Download Overlay -->
+      <div id="compiler-download-overlay" class="compiler-download-overlay" hidden>
+        <div class="compiler-download-card">
+          <div class="compiler-download-header">
+            <span class="compiler-download-title">
+              <i class="fa-solid fa-cloud-arrow-down"></i> Downloading <span id="download-compiler-name">Compiler</span>
+              (<span id="download-compiler-file">wasm</span>)...
+            </span>
+            <span class="compiler-download-pct" id="compiler-download-pct">0%</span>
           </div>
-          <pre id="console-output" class="console-output" tabindex="0">Click 'Run' to execute code locally.</pre>
-        </div>
-
-        <!-- LeetCode Test Drawer View (when Challenge active) -->
-        <div id="leetcode-drawer-host" style="display: none; height: 100%;">
-          {% include "exams/_leetcode_drawer.html" %}
-        </div>
-
-        <!-- Compiler Download Overlay -->
-        <div id="compiler-download-overlay" class="compiler-download-overlay" hidden>
-          <div class="compiler-download-card">
-            <div class="compiler-download-header">
-              <span class="compiler-download-title">
-                <i class="fa-solid fa-cloud-arrow-down"></i> Downloading <span id="download-compiler-name">Compiler</span> (<span id="download-compiler-file">wasm</span>)...
-              </span>
-              <span class="compiler-download-pct" id="compiler-download-pct">0%</span>
-            </div>
-            <div class="compiler-download-track">
-              <div class="compiler-download-bar" id="compiler-download-bar" style="width: 0%;"></div>
-            </div>
-            <div class="compiler-download-stats">
-              <span id="compiler-download-bytes">0 KB / 0 KB</span>
-              <span class="compiler-download-badge">Offline LAN Cache</span>
-            </div>
+          <div class="compiler-download-track">
+            <div class="compiler-download-bar" id="compiler-download-bar" style="width: 0%;"></div>
+          </div>
+          <div class="compiler-download-stats">
+            <span id="compiler-download-bytes">0 KB / 0 KB</span>
+            <span class="compiler-download-badge">Offline LAN Cache</span>
           </div>
         </div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <!-- Blocked / Removed Modal -->
-    <div id="student-blocked-modal" class="modal-overlay" style="display: none; z-index: 1000002; background: rgba(0, 0, 0, 0.92); backdrop-filter: blur(8px);" role="dialog" aria-modal="true" aria-labelledby="blocked-modal-title">
-      <div class="modal modal-md" style="padding: 2.25rem 2rem; border: 2px solid var(--danger, #ef4444); text-align: center;">
-        <div style="font-size: 3rem; color: var(--danger, #ef4444); margin-bottom: 0.75rem;">
-          <i id="blocked-modal-icon" class="fa-solid fa-shield-halved"></i>
-        </div>
-        <h2 style="margin-bottom: 0.5rem; color: var(--danger, #ef4444);" id="blocked-modal-title">Access Revoked</h2>
-        <p class="text-sm" id="blocked-modal-reason" style="margin-bottom: 1.5rem; font-weight: 500;">
-          You have been removed from this class session.
-        </p>
-        <a href="{% url 'accounts:login' %}?role=student" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 0.75rem 1.5rem; font-size: 0.95rem; font-weight: 600;">
-          <i class="fa-solid fa-right-from-bracket"></i> Return to Home
-        </a>
+  <!-- Blocked / Removed Modal -->
+  <div id="student-blocked-modal" class="modal-overlay"
+    style="display: none; z-index: 1000002; background: rgba(0, 0, 0, 0.92); backdrop-filter: blur(8px);" role="dialog"
+    aria-modal="true" aria-labelledby="blocked-modal-title">
+    <div class="modal modal-md"
+      style="padding: 2.25rem 2rem; border: 2px solid var(--danger, #ef4444); text-align: center;">
+      <div style="font-size: 3rem; color: var(--danger, #ef4444); margin-bottom: 0.75rem;">
+        <i id="blocked-modal-icon" class="fa-solid fa-shield-halved"></i>
       </div>
+      <h2 style="margin-bottom: 0.5rem; color: var(--danger, #ef4444);" id="blocked-modal-title">Access Revoked</h2>
+      <p class="text-sm" id="blocked-modal-reason" style="margin-bottom: 1.5rem; font-weight: 500;">
+        You have been removed from this class session.
+      </p>
+      <a href="{% url 'accounts:login' %}?role=student" class="btn btn-primary"
+        style="width: 100%; justify-content: center; padding: 0.75rem 1.5rem; font-size: 0.95rem; font-weight: 600;">
+        <i class="fa-solid fa-right-from-bracket"></i> Return to Home
+      </a>
     </div>
   </div>
+</div>
 {% endif %}
 {% endblock %}
 
 {% block scripts %}
 {% if state == "pending" %}
 <script>
-const STATUS_URL = "{% url 'classes:status-api' lab_class.code %}";
-setInterval(async () => {
-  const r = await fetch(STATUS_URL);
-  const d = await r.json();
-  if (d.status === "ACTIVE" || d.status === "ENDED") location.reload();
-}, 3000);
+  const STATUS_URL = "{% url 'classes:status-api' lab_class.code %}";
+  setInterval(async () => {
+    const r = await fetch(STATUS_URL);
+    const d = await r.json();
+    if (d.status === "ACTIVE" || d.status === "ENDED") location.reload();
+  }, 3000);
 </script>
 {% endif %}
 
@@ -198,26 +216,26 @@ setInterval(async () => {
 <script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
 {{ turn_ice_servers|json_script:"turn-ice-servers" }}
 <script>
-window.LIVEKIT_URL = "{{ livekit_url }}";
-window.LIVEKIT_TOKEN = "{{ livekit_token }}";
-window.ROOM_ID = "{{ lab_class.code }}";
-window.STATUS_URL = "{% url 'classes:status-api' lab_class.code %}";
-window.ACTIVE_QUESTION_API_URL = "{% url 'classes:active-question-api' lab_class.code %}";
-window.CSRF = "{{ csrf_token }}";
-window.TURN_ICE_SERVERS = JSON.parse(document.getElementById("turn-ice-servers").textContent);
-window.INITIAL_ACTIVE_QUESTION = {{ active_question_json|safe }};
-{% if student %}
-window.STUDENT_ROLL = "{{ student.roll_number }}";
-window.STUDENT_ATTENDANCE_ID = {{ student.pk }};
-{% endif %}
+  window.LIVEKIT_URL = "{{ livekit_url }}";
+  window.LIVEKIT_TOKEN = "{{ livekit_token }}";
+  window.ROOM_ID = "{{ lab_class.code }}";
+  window.STATUS_URL = "{% url 'classes:status-api' lab_class.code %}";
+  window.ACTIVE_QUESTION_API_URL = "{% url 'classes:active-question-api' lab_class.code %}";
+  window.CSRF = "{{ csrf_token }}";
+  window.TURN_ICE_SERVERS = JSON.parse(document.getElementById("turn-ice-servers").textContent);
+  window.INITIAL_ACTIVE_QUESTION = {{active_question_json | safe}};
+  {% if student %}
+  window.STUDENT_ROLL = "{{ student.roll_number }}";
+  window.STUDENT_ATTENDANCE_ID = {{student.pk}};
+  {% endif %}
 
-const LIVEKIT_URL = window.LIVEKIT_URL;
-const LIVEKIT_TOKEN = window.LIVEKIT_TOKEN;
-const ROOM_ID = window.ROOM_ID;
-const STATUS_URL = window.STATUS_URL;
-const ACTIVE_QUESTION_API_URL = window.ACTIVE_QUESTION_API_URL;
-const CSRF = window.CSRF;
-const TURN_ICE_SERVERS = window.TURN_ICE_SERVERS;
+  const LIVEKIT_URL = window.LIVEKIT_URL;
+  const LIVEKIT_TOKEN = window.LIVEKIT_TOKEN;
+  const ROOM_ID = window.ROOM_ID;
+  const STATUS_URL = window.STATUS_URL;
+  const ACTIVE_QUESTION_API_URL = window.ACTIVE_QUESTION_API_URL;
+  const CSRF = window.CSRF;
+  const TURN_ICE_SERVERS = window.TURN_ICE_SERVERS;
 </script>
 <script src="{% static 'vendor/marked/marked.min.js' %}"></script>
 <script src="{% static 'js/question_types.js' %}"></script>

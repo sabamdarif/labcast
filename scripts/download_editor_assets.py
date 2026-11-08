@@ -35,7 +35,9 @@ MONACO_FILES = [
 ]
 
 BRYTHON_URL = "https://cdnjs.cloudflare.com/ajax/libs/brython/3.12.4/brython.min.js"
-BRYTHON_STDLIB_URL = "https://cdnjs.cloudflare.com/ajax/libs/brython/3.12.4/brython_stdlib.min.js"
+BRYTHON_STDLIB_URL = (
+    "https://cdnjs.cloudflare.com/ajax/libs/brython/3.12.4/brython_stdlib.min.js"
+)
 PICOC_URL = "https://unpkg.com/picoc-js@1.0.12/dist/bundle.umd.js"
 MARKED_URL = "https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"
 
@@ -105,7 +107,10 @@ def main() -> None:
     download_runners()
     download_compilers()
     download_markdown()
-    print("\nAll assets downloaded successfully and vendored for offline LAN use.", flush=True)
+    print(
+        "\nAll assets downloaded successfully and vendored for offline LAN use.",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

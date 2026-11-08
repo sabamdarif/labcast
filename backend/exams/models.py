@@ -243,11 +243,7 @@ class ExamParticipant(models.Model):
             for q in self.exam.questions.all():
                 draft = drafts.get(q.pk) or drafts.get(str(q.pk)) or {}
                 code_text = draft.get("code", "") if isinstance(draft, dict) else str(draft)
-                lang = (
-                    draft.get("language")
-                    if isinstance(draft, dict)
-                    else ""
-                ) or "python"
+                lang = (draft.get("language") if isinstance(draft, dict) else "") or "python"
                 sub, created = ExamSubmission.objects.get_or_create(
                     participant=self,
                     question=q,
@@ -331,4 +327,3 @@ class ExamInfraction(models.Model):
 
     def __str__(self) -> str:
         return f"{self.participant.roll_number} - {self.event_type} at {self.created_at}"
-

@@ -180,9 +180,7 @@ class BatchDetailView(TeacherRequiredMixin, View):
     def post(self, request, pk):  # type: ignore[override]
         """Create a new class inside this batch and start it immediately."""
         batch = _teacher_batch(request, pk)
-        active = LabClass.objects.filter(
-            teacher=request.user, status=ClassStatus.ACTIVE
-        ).first()
+        active = LabClass.objects.filter(teacher=request.user, status=ClassStatus.ACTIVE).first()
         if active:
             messages.error(
                 request,
@@ -190,9 +188,7 @@ class BatchDetailView(TeacherRequiredMixin, View):
             )
             return redirect("batch-detail", pk=batch.pk)
 
-        pending = LabClass.objects.filter(
-            teacher=request.user, status=ClassStatus.PENDING
-        ).first()
+        pending = LabClass.objects.filter(teacher=request.user, status=ClassStatus.PENDING).first()
         if pending:
             if pending.batch_id == batch.pk:
                 pending.start()
@@ -291,10 +287,9 @@ class BatchStudentEditView(TeacherRequiredMixin, View):
 
 
 def _is_json_request(request) -> bool:
-    return (
-        request.headers.get("x-requested-with") == "XMLHttpRequest"
-        or "application/json" in request.headers.get("accept", "")
-    )
+    return request.headers.get(
+        "x-requested-with"
+    ) == "XMLHttpRequest" or "application/json" in request.headers.get("accept", "")
 
 
 class BanRollView(TeacherRequiredMixin, View):

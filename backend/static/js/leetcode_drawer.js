@@ -18,7 +18,13 @@
       .replace(/'/g, "&#039;");
   }
 
-  function renderTestcaseDrawer(tabsContainer, paramsDisplay, question, activeIndex, onSelect) {
+  function renderTestcaseDrawer(
+    tabsContainer,
+    paramsDisplay,
+    question,
+    activeIndex,
+    onSelect,
+  ) {
     if (!tabsContainer || !paramsDisplay) return;
     tabsContainer.innerHTML = "";
     paramsDisplay.innerHTML = "";
@@ -26,7 +32,8 @@
     if (!question) return;
     const testCases = (question.test_cases || []).filter((tc) => !tc.is_hidden);
     if (testCases.length === 0) {
-      tabsContainer.innerHTML = "<span class='text-xs text-muted'>No public test cases.</span>";
+      tabsContainer.innerHTML =
+        "<span class='text-xs text-muted'>No public test cases.</span>";
       return;
     }
 
@@ -36,7 +43,8 @@
     testCases.forEach((tc, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "leetcode-case-btn" + (idx === currentIdx ? " active" : "");
+      btn.className =
+        "leetcode-case-btn" + (idx === currentIdx ? " active" : "");
       btn.textContent = `Case ${idx + 1}`;
       btn.addEventListener("click", () => {
         if (typeof onSelect === "function") onSelect(idx);
@@ -57,9 +65,11 @@
         `;
       } else {
         params.forEach((p) => {
-          const val = activeCase.input_params && activeCase.input_params[p.name] !== undefined
-            ? activeCase.input_params[p.name]
-            : "";
+          const val =
+            activeCase.input_params &&
+            activeCase.input_params[p.name] !== undefined
+              ? activeCase.input_params[p.name]
+              : "";
           contentHtml += `
             <div class="leetcode-label">${escapeHtml(p.name)} =</div>
             <div class="leetcode-box">${escapeHtml(val || "(none)")}</div>
@@ -84,7 +94,8 @@
 
   function clearResults(statusBanner, caseTabsContainer, detailContainer) {
     if (statusBanner) {
-      statusBanner.innerHTML = "<div class='text-xs text-muted'>Click <strong>Run</strong> to evaluate against test cases.</div>";
+      statusBanner.innerHTML =
+        "<div class='text-xs text-muted'>Click <strong>Run</strong> to evaluate against test cases.</div>";
     }
     if (caseTabsContainer) {
       caseTabsContainer.style.display = "none";
@@ -95,11 +106,23 @@
     }
   }
 
-  function renderResults(statusBanner, caseTabsContainer, detailContainer, question, testResults, activeIdx, onSelect) {
+  function renderResults(
+    statusBanner,
+    caseTabsContainer,
+    detailContainer,
+    question,
+    testResults,
+    activeIdx,
+    onSelect,
+  ) {
     if (!statusBanner || !caseTabsContainer || !detailContainer) return;
     const passedCount = testResults.filter((r) => r.passed).length;
-    const allPassed = passedCount === testResults.length && testResults.length > 0;
-    const totalDuration = testResults.reduce((acc, r) => acc + (r.durationMs || 0), 0);
+    const allPassed =
+      passedCount === testResults.length && testResults.length > 0;
+    const totalDuration = testResults.reduce(
+      (acc, r) => acc + (r.durationMs || 0),
+      0,
+    );
 
     if (allPassed) {
       statusBanner.innerHTML = `
@@ -126,7 +149,8 @@
     testResults.forEach((r, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "leetcode-case-btn" + (idx === activeIdx ? " active" : "");
+      btn.className =
+        "leetcode-case-btn" + (idx === activeIdx ? " active" : "");
       const icon = r.passed
         ? '<i class="fa-solid fa-check text-success" style="color: var(--success); margin-left: 0.25rem;"></i>'
         : '<i class="fa-solid fa-times text-danger" style="color: var(--destructive); margin-left: 0.25rem;"></i>';
@@ -147,7 +171,10 @@
       const params = question.parameters || [];
       if (params.length > 0) {
         params.forEach((p) => {
-          const val = result.input_params && result.input_params[p.name] !== undefined ? result.input_params[p.name] : "";
+          const val =
+            result.input_params && result.input_params[p.name] !== undefined
+              ? result.input_params[p.name]
+              : "";
           inputHtml += `
             <div class="leetcode-label">${escapeHtml(p.name)} =</div>
             <div class="leetcode-box">${escapeHtml(val)}</div>
@@ -180,7 +207,7 @@
     detailContainer.innerHTML = `
       ${inputHtml}
       <div class="leetcode-label">Output =</div>
-      <div class="leetcode-box" style="border-color: ${result.passed ? 'rgba(34, 197, 94, 0.3)' : 'rgba(239, 68, 68, 0.3)'}">${escapeHtml(result.actual_output || "(no output)")}</div>
+      <div class="leetcode-box" style="border-color: ${result.passed ? "rgba(34, 197, 94, 0.3)" : "rgba(239, 68, 68, 0.3)"}">${escapeHtml(result.actual_output || "(no output)")}</div>
       <div class="leetcode-label">Expected =</div>
       <div class="leetcode-box">${escapeHtml(result.expected_output || "")}</div>
       ${stdoutBlock}

@@ -117,10 +117,14 @@ body.unified-portal-body {
   background: var(--card);
   border: 1px solid var(--surface-container-highest);
   border-radius: var(--radius-lg);
-  box-shadow: 0 10px 25px -5px rgba(19, 27, 46, 0.05), 0 8px 10px -6px rgba(19, 27, 46, 0.03);
+  box-shadow:
+    0 10px 25px -5px rgba(19, 27, 46, 0.05),
+    0 8px 10px -6px rgba(19, 27, 46, 0.03);
   padding: 2.25rem 2rem 2rem;
   position: relative;
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  transition:
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
 }
 
 /* ── Top Video Camera Icon Badge ── */
@@ -137,7 +141,6 @@ body.unified-portal-body {
   color: #2563eb;
   font-size: 1.5rem;
 }
-
 
 /* ── Header ── */
 .auth-card__header {
@@ -285,7 +288,9 @@ body.unified-portal-body {
   border-radius: 8px;
   background: var(--card);
   color: var(--foreground);
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 
 .form-input::placeholder {
@@ -492,7 +497,6 @@ body.unified-portal-body {
   border: 1px solid #282a3c;
   color: #60a5fa;
 }
-
 
 [data-theme="dark"] .auth-card__icon-badge svg {
   stroke: #4d6fe6;

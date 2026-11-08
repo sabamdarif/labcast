@@ -112,26 +112,28 @@ class Batch(models.Model):
             cal_end = cal_start + 1
             sem_odd = (y - 1) * 2 + 1
             sem_even = y * 2
-            years.append({
-                "year_number": y,
-                "label": f"Year {y}",
-                "session_label": f"{cal_start}-{str(cal_end)[-2:]}",
-                "is_current": (y == current_year_num),
-                "semesters": [
-                    {
-                        "number": sem_odd,
-                        "label": f"Semester {sem_odd}",
-                        "short_label": f"Sem {sem_odd}",
-                        "is_current": (sem_odd == current_sem),
-                    },
-                    {
-                        "number": sem_even,
-                        "label": f"Semester {sem_even}",
-                        "short_label": f"Sem {sem_even}",
-                        "is_current": (sem_even == current_sem),
-                    },
-                ],
-            })
+            years.append(
+                {
+                    "year_number": y,
+                    "label": f"Year {y}",
+                    "session_label": f"{cal_start}-{str(cal_end)[-2:]}",
+                    "is_current": (y == current_year_num),
+                    "semesters": [
+                        {
+                            "number": sem_odd,
+                            "label": f"Semester {sem_odd}",
+                            "short_label": f"Sem {sem_odd}",
+                            "is_current": (sem_odd == current_sem),
+                        },
+                        {
+                            "number": sem_even,
+                            "label": f"Semester {sem_even}",
+                            "short_label": f"Sem {sem_even}",
+                            "is_current": (sem_even == current_sem),
+                        },
+                    ],
+                }
+            )
 
         return {
             "current_year": current_year_num,
@@ -167,9 +169,7 @@ class BatchStudent(models.Model):
     class Meta:
         ordering = ["roll_number"]
         constraints = [
-            models.UniqueConstraint(
-                fields=["batch", "roll_number"], name="unique_roll_per_batch"
-            ),
+            models.UniqueConstraint(fields=["batch", "roll_number"], name="unique_roll_per_batch"),
         ]
 
     def __str__(self) -> str:
@@ -413,4 +413,3 @@ class ClassQuestionSubmission(models.Model):
     def __str__(self) -> str:
         status_text = "Passed" if self.passed else "Failed"
         return f"{self.attendance.roll_number} - {self.question.title} [{status_text}]"
-

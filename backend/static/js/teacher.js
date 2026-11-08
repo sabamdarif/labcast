@@ -5,7 +5,8 @@
 
 /* global LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID, CSRF, TURN_ICE_SERVERS, LivekitClient */
 
-const { Room, RoomEvent, Track, ScreenSharePresets, createLocalScreenTracks } = LivekitClient;
+const { Room, RoomEvent, Track, ScreenSharePresets, createLocalScreenTracks } =
+  LivekitClient;
 
 const statusEl = () => document.getElementById("status");
 const statusDot = () => document.getElementById("status-dot");
@@ -33,7 +34,7 @@ async function startBroadcast() {
   // extending them, which would strip STUN from a LAN-only deployment.
   const turnServers = TURN_ICE_SERVERS || [];
   _room = new Room(
-    turnServers.length ? { rtcConfig: { iceServers: turnServers } } : {}
+    turnServers.length ? { rtcConfig: { iceServers: turnServers } } : {},
   );
 
   const updateCount = () => {

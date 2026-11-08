@@ -99,31 +99,33 @@ class ExamBuilderView(TeacherRequiredMixin, DetailView):
         ctx["questions"] = questions
         ctx["allowed_languages"] = exam.allowed_languages
         ctx["allowed_languages_json"] = json.dumps(exam.allowed_languages)
-        ctx["questions_json"] = json.dumps([
-            {
-                "id": q.pk,
-                "order": q.order,
-                "title": q.title,
-                "description_markdown": q.description_markdown,
-                "function_name": q.function_name,
-                "return_type": q.return_type,
-                "takes_input": q.takes_input,
-                "parameters": q.parameters,
-                "starter_code": q.starter_code,
-                "test_cases": [
-                    {
-                        "id": tc.pk,
-                        "order": tc.order,
-                        "input_params": tc.input_params,
-                        "input_data": tc.input_data,
-                        "expected_output": tc.expected_output,
-                        "is_hidden": tc.is_hidden,
-                    }
-                    for tc in q.test_cases.all()
-                ],
-            }
-            for q in questions
-        ])
+        ctx["questions_json"] = json.dumps(
+            [
+                {
+                    "id": q.pk,
+                    "order": q.order,
+                    "title": q.title,
+                    "description_markdown": q.description_markdown,
+                    "function_name": q.function_name,
+                    "return_type": q.return_type,
+                    "takes_input": q.takes_input,
+                    "parameters": q.parameters,
+                    "starter_code": q.starter_code,
+                    "test_cases": [
+                        {
+                            "id": tc.pk,
+                            "order": tc.order,
+                            "input_params": tc.input_params,
+                            "input_data": tc.input_data,
+                            "expected_output": tc.expected_output,
+                            "is_hidden": tc.is_hidden,
+                        }
+                        for tc in q.test_cases.all()
+                    ],
+                }
+                for q in questions
+            ]
+        )
         return ctx
 
 
@@ -193,31 +195,33 @@ class ExamQuestionSaveAPI(TeacherRequiredMixin, View):
                     is_hidden=bool(tc_data.get("is_hidden", False)),
                 )
 
-        return JsonResponse({
-            "status": "ok",
-            "question": {
-                "id": question.pk,
-                "order": question.order,
-                "title": question.title,
-                "description_markdown": question.description_markdown,
-                "function_name": question.function_name,
-                "return_type": question.return_type,
-                "takes_input": question.takes_input,
-                "parameters": question.parameters,
-                "starter_code": question.starter_code,
-                "test_cases": [
-                    {
-                        "id": tc.pk,
-                        "order": tc.order,
-                        "input_params": tc.input_params,
-                        "input_data": tc.input_data,
-                        "expected_output": tc.expected_output,
-                        "is_hidden": tc.is_hidden,
-                    }
-                    for tc in question.test_cases.all()
-                ],
-            },
-        })
+        return JsonResponse(
+            {
+                "status": "ok",
+                "question": {
+                    "id": question.pk,
+                    "order": question.order,
+                    "title": question.title,
+                    "description_markdown": question.description_markdown,
+                    "function_name": question.function_name,
+                    "return_type": question.return_type,
+                    "takes_input": question.takes_input,
+                    "parameters": question.parameters,
+                    "starter_code": question.starter_code,
+                    "test_cases": [
+                        {
+                            "id": tc.pk,
+                            "order": tc.order,
+                            "input_params": tc.input_params,
+                            "input_data": tc.input_data,
+                            "expected_output": tc.expected_output,
+                            "is_hidden": tc.is_hidden,
+                        }
+                        for tc in question.test_cases.all()
+                    ],
+                },
+            }
+        )
 
     def delete(self, request: HttpRequest, pk: int) -> JsonResponse:
         exam = _teacher_exam(request, pk)
@@ -317,27 +321,31 @@ class ExamSubmissionsAPI(TeacherRequiredMixin, View):
         total_questions = exam.questions.count()
         rows = []
         for p in participants:
-            rows.append({
-                "id": p.pk,
-                "roll_number": p.roll_number,
-                "name": p.name,
-                "status": p.status,
-                "status_display": p.get_status_display(),
-                "is_locked": p.is_locked,
-                "lock_reason": p.lock_reason,
-                "joined_at": p.joined_at.strftime("%H:%M"),
-                "submitted_at": p.submitted_at.strftime("%H:%M") if p.submitted_at else "-",
-                "solved_count": getattr(p, "solved_count", 0),
-                "total_questions": total_questions,
-                "infraction_count": getattr(p, "infraction_count", 0),
-            })
-        return JsonResponse({
-            "joined_count": len(rows),
-            "submitted_count": sum(
-                1 for p in participants if p.status == ParticipantStatus.SUBMITTED
-            ),
-            "participants": rows,
-        })
+            rows.append(
+                {
+                    "id": p.pk,
+                    "roll_number": p.roll_number,
+                    "name": p.name,
+                    "status": p.status,
+                    "status_display": p.get_status_display(),
+                    "is_locked": p.is_locked,
+                    "lock_reason": p.lock_reason,
+                    "joined_at": p.joined_at.strftime("%H:%M"),
+                    "submitted_at": p.submitted_at.strftime("%H:%M") if p.submitted_at else "-",
+                    "solved_count": getattr(p, "solved_count", 0),
+                    "total_questions": total_questions,
+                    "infraction_count": getattr(p, "infraction_count", 0),
+                }
+            )
+        return JsonResponse(
+            {
+                "joined_count": len(rows),
+                "submitted_count": sum(
+                    1 for p in participants if p.status == ParticipantStatus.SUBMITTED
+                ),
+                "participants": rows,
+            }
+        )
 
 
 class ExamStudentInfractionsAPI(TeacherRequiredMixin, View):
@@ -355,14 +363,16 @@ class ExamStudentInfractionsAPI(TeacherRequiredMixin, View):
             }
             for inf in participant.infractions.all()
         ]
-        return JsonResponse({
-            "roll_number": participant.roll_number,
-            "name": participant.name,
-            "is_locked": participant.is_locked,
-            "lock_reason": participant.lock_reason,
-            "infraction_count": len(infractions),
-            "infractions": infractions,
-        })
+        return JsonResponse(
+            {
+                "roll_number": participant.roll_number,
+                "name": participant.name,
+                "is_locked": participant.is_locked,
+                "lock_reason": participant.lock_reason,
+                "infraction_count": len(infractions),
+                "infractions": infractions,
+            }
+        )
 
 
 class ExamUnlockStudentAPI(TeacherRequiredMixin, View):
@@ -372,11 +382,13 @@ class ExamUnlockStudentAPI(TeacherRequiredMixin, View):
         exam = _teacher_exam(request, pk)
         participant = get_object_or_404(exam.participants, pk=participant_id)
         participant.unlock_session()
-        return JsonResponse({
-            "status": "ok",
-            "is_locked": participant.is_locked,
-            "participant_id": participant.pk,
-        })
+        return JsonResponse(
+            {
+                "status": "ok",
+                "is_locked": participant.is_locked,
+                "participant_id": participant.pk,
+            }
+        )
 
 
 class ExamForceSubmitStudentAPI(TeacherRequiredMixin, View):
@@ -387,11 +399,13 @@ class ExamForceSubmitStudentAPI(TeacherRequiredMixin, View):
         participant = get_object_or_404(exam.participants, pk=participant_id)
         if participant.status != ParticipantStatus.SUBMITTED:
             participant.auto_submit_all()
-        return JsonResponse({
-            "status": "ok",
-            "participant_status": participant.status,
-            "participant_id": participant.pk,
-        })
+        return JsonResponse(
+            {
+                "status": "ok",
+                "participant_status": participant.status,
+                "participant_id": participant.pk,
+            }
+        )
 
 
 class ExamStudentSubmissionDetailAPI(TeacherRequiredMixin, View):
@@ -405,23 +419,27 @@ class ExamStudentSubmissionDetailAPI(TeacherRequiredMixin, View):
         questions_detail = []
         for q in exam.questions.order_by("order", "id"):
             sub = submissions.get(q.pk)
-            questions_detail.append({
-                "question_id": q.pk,
-                "order": q.order,
-                "title": q.title,
-                "passed": sub.passed if sub else False,
-                "language": sub.language if sub else "-",
-                "code": sub.code if sub else "",
-                "test_results": sub.test_results if sub else [],
-                "submitted_at": sub.submitted_at.strftime("%H:%M:%S") if sub else "-",
-            })
+            questions_detail.append(
+                {
+                    "question_id": q.pk,
+                    "order": q.order,
+                    "title": q.title,
+                    "passed": sub.passed if sub else False,
+                    "language": sub.language if sub else "-",
+                    "code": sub.code if sub else "",
+                    "test_results": sub.test_results if sub else [],
+                    "submitted_at": sub.submitted_at.strftime("%H:%M:%S") if sub else "-",
+                }
+            )
 
-        return JsonResponse({
-            "roll_number": participant.roll_number,
-            "name": participant.name,
-            "status": participant.status,
-            "questions": questions_detail,
-        })
+        return JsonResponse(
+            {
+                "roll_number": participant.roll_number,
+                "name": participant.name,
+                "status": participant.status,
+                "questions": questions_detail,
+            }
+        )
 
 
 class ExamEndView(TeacherRequiredMixin, View):
@@ -457,16 +475,18 @@ class ExamExportCSVView(TeacherRequiredMixin, View):
         response["Content-Disposition"] = f'attachment; filename="exam_{exam.code}_results.csv"'
 
         writer = csv.writer(response)
-        writer.writerow([
-            "Roll Number",
-            "Student Name",
-            "Status",
-            "Questions Solved",
-            "Total Questions",
-            "Flags",
-            "Joined At",
-            "Submitted At",
-        ])
+        writer.writerow(
+            [
+                "Roll Number",
+                "Student Name",
+                "Status",
+                "Questions Solved",
+                "Total Questions",
+                "Flags",
+                "Joined At",
+                "Submitted At",
+            ]
+        )
 
         total_q = exam.questions.count()
         for p in (
@@ -479,16 +499,20 @@ class ExamExportCSVView(TeacherRequiredMixin, View):
             )
             .order_by("roll_number")
         ):
-            writer.writerow([
-                p.roll_number,
-                p.name,
-                p.get_status_display(),
-                getattr(p, "solved_count", 0),
-                total_q,
-                getattr(p, "infraction_count", 0),
-                p.joined_at.strftime("%Y-%m-%d %H:%M:%S"),
-                p.submitted_at.strftime("%Y-%m-%d %H:%M:%S") if p.submitted_at else "Not Submitted",
-            ])
+            writer.writerow(
+                [
+                    p.roll_number,
+                    p.name,
+                    p.get_status_display(),
+                    getattr(p, "solved_count", 0),
+                    total_q,
+                    getattr(p, "infraction_count", 0),
+                    p.joined_at.strftime("%Y-%m-%d %H:%M:%S"),
+                    p.submitted_at.strftime("%Y-%m-%d %H:%M:%S")
+                    if p.submitted_at
+                    else "Not Submitted",
+                ]
+            )
         return response
 
 
@@ -525,10 +549,12 @@ class ExamWorkspaceView(View):
             questions_data = []
             for q in exam.questions.all():
                 sub = submissions.get(q.pk)
-                questions_data.append({
-                    "question": q,
-                    "submission": sub,
-                })
+                questions_data.append(
+                    {
+                        "question": q,
+                        "submission": sub,
+                    }
+                )
             return render(
                 request,
                 "exams/submitted.html",
@@ -545,31 +571,33 @@ class ExamWorkspaceView(View):
         questions_list = []
         for q in questions:
             sub = submissions.get(q.pk)
-            questions_list.append({
-                "id": q.pk,
-                "order": q.order,
-                "title": q.title,
-                "description_markdown": q.description_markdown,
-                "function_name": q.function_name,
-                "return_type": q.return_type,
-                "takes_input": q.takes_input,
-                "parameters": q.parameters,
-                "starter_code": q.starter_code,
-                "passed": sub.passed if sub else False,
-                "submitted_code": sub.code if sub else "",
-                "submitted_language": sub.language if sub else "",
-                "test_cases": [
-                    {
-                        "id": tc.pk,
-                        "order": tc.order,
-                        "input_params": tc.input_params,
-                        "input_data": tc.input_data,
-                        "expected_output": tc.expected_output,
-                        "is_hidden": tc.is_hidden,
-                    }
-                    for tc in q.test_cases.all()
-                ],
-            })
+            questions_list.append(
+                {
+                    "id": q.pk,
+                    "order": q.order,
+                    "title": q.title,
+                    "description_markdown": q.description_markdown,
+                    "function_name": q.function_name,
+                    "return_type": q.return_type,
+                    "takes_input": q.takes_input,
+                    "parameters": q.parameters,
+                    "starter_code": q.starter_code,
+                    "passed": sub.passed if sub else False,
+                    "submitted_code": sub.code if sub else "",
+                    "submitted_language": sub.language if sub else "",
+                    "test_cases": [
+                        {
+                            "id": tc.pk,
+                            "order": tc.order,
+                            "input_params": tc.input_params,
+                            "input_data": tc.input_data,
+                            "expected_output": tc.expected_output,
+                            "is_hidden": tc.is_hidden,
+                        }
+                        for tc in q.test_cases.all()
+                    ],
+                }
+            )
 
         infraction_count = participant.infractions.count()
         return render(
@@ -648,12 +676,14 @@ class ExamInfractionLogAPI(View):
         # Global rate limit: at most 1 infraction created per second across all types
         global_threshold = timezone.now() - timedelta(seconds=1)
         if participant.infractions.filter(created_at__gte=global_threshold).exists():
-            return JsonResponse({
-                "status": "ok",
-                "infraction_count": participant.infractions.count(),
-                "is_locked": participant.is_locked,
-                "lock_reason": participant.lock_reason,
-            })
+            return JsonResponse(
+                {
+                    "status": "ok",
+                    "infraction_count": participant.infractions.count(),
+                    "is_locked": participant.is_locked,
+                    "lock_reason": participant.lock_reason,
+                }
+            )
 
         # Event-type debounce: at most 1 infraction of same type per 3 seconds
         recent_threshold = timezone.now() - timedelta(seconds=3)
@@ -666,12 +696,14 @@ class ExamInfractionLogAPI(View):
                 detail=detail,
             )
 
-        return JsonResponse({
-            "status": "ok",
-            "infraction_count": participant.infractions.count(),
-            "is_locked": participant.is_locked,
-            "lock_reason": participant.lock_reason,
-        })
+        return JsonResponse(
+            {
+                "status": "ok",
+                "infraction_count": participant.infractions.count(),
+                "is_locked": participant.is_locked,
+                "lock_reason": participant.lock_reason,
+            }
+        )
 
 
 class ExamSubmitQuestionAPI(View):
@@ -722,13 +754,15 @@ class ExamSubmitQuestionAPI(View):
         all_questions = exam.questions.count()
         solved_count = participant.submissions.filter(passed=True).count()
 
-        return JsonResponse({
-            "status": "ok",
-            "passed": submission.passed,
-            "solved_count": solved_count,
-            "total_questions": all_questions,
-            "all_passed": solved_count == all_questions,
-        })
+        return JsonResponse(
+            {
+                "status": "ok",
+                "passed": submission.passed,
+                "solved_count": solved_count,
+                "total_questions": all_questions,
+                "all_passed": solved_count == all_questions,
+            }
+        )
 
 
 class ExamFinishView(View):
@@ -785,9 +819,11 @@ class ExamStudentSessionStatusAPI(View):
         if exam.status == ExamStatus.ENDED and participant.status != ParticipantStatus.SUBMITTED:
             participant.auto_submit_all()
 
-        return JsonResponse({
-            "is_locked": participant.is_locked,
-            "lock_reason": participant.lock_reason,
-            "status": participant.status,
-            "exam_status": exam.status,
-        })
+        return JsonResponse(
+            {
+                "is_locked": participant.is_locked,
+                "lock_reason": participant.lock_reason,
+                "status": participant.status,
+                "exam_status": exam.status,
+            }
+        )

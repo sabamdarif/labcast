@@ -17,22 +17,22 @@
 </div>
 
 <script>
-(function() {
-  var code = "{{ exam.code }}";
-  var statusUrl = "{% url 'exams:status-api' exam.code %}";
+  (function () {
+    var code = "{{ exam.code }}";
+    var statusUrl = "{% url 'exams:status-api' exam.code %}";
 
-  function checkStatus() {
-    fetch(statusUrl)
-      .then(function(res) { return res.json(); })
-      .then(function(data) {
-        if (data.status === "ACTIVE") {
-          window.location.reload();
-        }
-      })
-      .catch(function(_) {});
-  }
+    function checkStatus() {
+      fetch(statusUrl)
+        .then(function (res) {return res.json();})
+        .then(function (data) {
+          if (data.status === "ACTIVE") {
+            window.location.reload();
+          }
+        })
+        .catch(function (_) { });
+    }
 
-  setInterval(checkStatus, 3000);
-})();
+    setInterval(checkStatus, 3000);
+  })();
 </script>
 {% endblock %}

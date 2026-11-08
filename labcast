@@ -551,9 +551,9 @@ _native_deps() {
         _ok "caddy $("$caddy_bin" version 2>/dev/null | awk '{print $1}') (vendored)"
     else
         _warn "caddy not found (it serves the LAN and tunnel listeners)"
-        if [ -n "$pm" ] && _can_root \
-           && _confirm "Install Caddy with ${pm}?" \
-           && _pkg_install "$pm" "$(_pkg_name "$pm" caddy caddy)"; then
+        if [ -n "$pm" ] && _can_root &&
+            _confirm "Install Caddy with ${pm}?" &&
+            _pkg_install "$pm" "$(_pkg_name "$pm" caddy caddy)"; then
             caddy_bin="$(command -v caddy || true)"
             [ -n "$caddy_bin" ] && _ok "caddy installed"
         fi
@@ -607,9 +607,9 @@ _native_deps() {
         _warn "livekit-server not found (it serves screen share)"
         # Only pacman reliably ships it; a failed attempt under apt/dnf just adds
         # noise, so those go straight to the pinned download below.
-        if [ "$pm" = "pacman" ] && _can_root \
-           && _confirm "Install livekit-server with pacman?" \
-           && _pkg_install pacman livekit; then
+        if [ "$pm" = "pacman" ] && _can_root &&
+            _confirm "Install livekit-server with pacman?" &&
+            _pkg_install pacman livekit; then
             lk_bin="$(command -v livekit-server || true)"
             [ -n "$lk_bin" ] && _ok "livekit-server installed"
         fi
@@ -635,10 +635,10 @@ _native_deps() {
     # counts as a missing dependency.
     if ! command -v certutil >/dev/null 2>&1; then
         _warn "certutil not found (needed to trust the self-signed cert in browsers)"
-        if [ -n "$pm" ] && _can_root \
-           && _confirm "Install NSS tools with ${pm}?"; then
-            _pkg_install "$pm" "$(_pkg_name "$pm" libnss3-tools nss)" \
-                && _ok "certutil installed"
+        if [ -n "$pm" ] && _can_root &&
+            _confirm "Install NSS tools with ${pm}?"; then
+            _pkg_install "$pm" "$(_pkg_name "$pm" libnss3-tools nss)" &&
+                _ok "certutil installed"
         else
             _info "Browsers can still import ./labcast.crt manually."
         fi
@@ -680,9 +680,12 @@ _native_python_env() {
         owner="$(stat -c '%U' "$NATIVE_VENV" 2>/dev/null || echo "another user")"
         _warn "${NATIVE_VENV} is owned by ${owner}"
         if _confirm "Recreate the native venv (safe — it only holds packages)?"; then
-            rm -rf "$NATIVE_VENV" 2>/dev/null \
-                || _run_root rm -rf "$NATIVE_VENV" \
-                || { _err "Could not remove ${NATIVE_VENV}"; return 1; }
+            rm -rf "$NATIVE_VENV" 2>/dev/null ||
+                _run_root rm -rf "$NATIVE_VENV" ||
+                {
+                    _err "Could not remove ${NATIVE_VENV}"
+                    return 1
+                }
         else
             _err "Native run needs a writable venv at ${NATIVE_VENV}"
             return 1
@@ -692,7 +695,7 @@ _native_python_env() {
     _info "Syncing Python dependencies (backend/uv.lock)..."
     # UV_PROJECT_ENVIRONMENT points uv at the native venv instead of backend/.venv.
     if ! (cd "$SCRIPT_DIR/backend" && UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" \
-            uv sync --frozen >/dev/null 2>&1); then
+        uv sync --frozen >/dev/null 2>&1); then
         # --frozen keeps uv from silently updating the lockfile; if it cannot be
         # honoured, fall back with a warning so a lockfile drift is visible.
         _warn "uv.lock was out of date with pyproject.toml — resyncing"

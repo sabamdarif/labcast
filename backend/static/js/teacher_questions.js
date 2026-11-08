@@ -5,7 +5,12 @@
 /* global marked, LabCastTypes, CODE, ROOM_ID, CSRF */
 
 (function initTeacherQuestions() {
-  let classCode = typeof CODE !== "undefined" && CODE ? CODE : (typeof ROOM_ID !== "undefined" && ROOM_ID ? ROOM_ID : (window.CODE || window.ROOM_ID || ""));
+  let classCode =
+    typeof CODE !== "undefined" && CODE
+      ? CODE
+      : typeof ROOM_ID !== "undefined" && ROOM_ID
+        ? ROOM_ID
+        : window.CODE || window.ROOM_ID || "";
   if (!classCode) {
     const match = window.location.pathname.match(/\/classes\/(\d+)/);
     if (match) classCode = match[1];
@@ -50,7 +55,9 @@
   const modeOptConsole = document.getElementById("mode-opt-console");
   const modeOptFunction = document.getElementById("mode-opt-function");
   const consoleModeNotice = document.getElementById("console-mode-notice");
-  const functionSignatureSection = document.getElementById("function-signature-section");
+  const functionSignatureSection = document.getElementById(
+    "function-signature-section",
+  );
   const fnNameInput = document.getElementById("fn-name-input");
   const fnRetTypeSelect = document.getElementById("fn-ret-type-select");
   const paramsContainer = document.getElementById("parameters-container");
@@ -110,7 +117,9 @@
     if (editorHeadingEl) editorHeadingEl.textContent = "Question Editor";
     if (titleInput) titleInput.value = "";
     if (markdownInput) markdownInput.value = "";
-    if (previewPane) previewPane.innerHTML = "<p class='text-muted'>Live Markdown preview will appear here.</p>";
+    if (previewPane)
+      previewPane.innerHTML =
+        "<p class='text-muted'>Live Markdown preview will appear here.</p>";
     if (fnNameInput) fnNameInput.value = "solve";
     if (fnRetTypeSelect) fnRetTypeSelect.value = "int";
     if (paramsContainer) paramsContainer.innerHTML = "";
@@ -167,7 +176,8 @@
       if (modeOptConsole) modeOptConsole.classList.add("active");
       if (modeOptFunction) modeOptFunction.classList.remove("active");
       if (consoleModeNotice) consoleModeNotice.style.display = "flex";
-      if (functionSignatureSection) functionSignatureSection.style.display = "none";
+      if (functionSignatureSection)
+        functionSignatureSection.style.display = "none";
     } else {
       q.function_name = "solve";
       q.return_type = "int";
@@ -179,7 +189,8 @@
       if (modeOptFunction) modeOptFunction.classList.add("active");
       if (modeOptConsole) modeOptConsole.classList.remove("active");
       if (consoleModeNotice) consoleModeNotice.style.display = "none";
-      if (functionSignatureSection) functionSignatureSection.style.display = "block";
+      if (functionSignatureSection)
+        functionSignatureSection.style.display = "block";
     }
 
     fnNameInput.value = q.function_name;
@@ -205,7 +216,8 @@
     if (!paramsContainer) return;
     paramsContainer.innerHTML = "";
     if (!Array.isArray(params) || params.length === 0) {
-      paramsContainer.innerHTML = '<p class="text-xs text-muted mb-1">No parameters (function takes no arguments).</p>';
+      paramsContainer.innerHTML =
+        '<p class="text-xs text-muted mb-1">No parameters (function takes no arguments).</p>';
       return;
     }
 
@@ -218,9 +230,13 @@
         </div>
         <div>
           <select class="form-select font-mono text-sm param-type-select" data-index="${idx}">
-            ${(T.FRIENDLY_TYPES || []).map((ft) => `
+            ${(T.FRIENDLY_TYPES || [])
+              .map(
+                (ft) => `
               <option value="${ft.value}" ${T.toCanonicalType(p.type) === ft.value ? "selected" : ""}>${ft.label}</option>
-            `).join("")}
+            `,
+              )
+              .join("")}
           </select>
         </div>
         <div>
@@ -283,7 +299,8 @@
   if (fnNameInput) {
     fnNameInput.addEventListener("input", () => {
       if (activeIndex < 0) return;
-      questions[activeIndex].function_name = fnNameInput.value.trim() || "solve";
+      questions[activeIndex].function_name =
+        fnNameInput.value.trim() || "solve";
       updateSignaturePreview();
       scheduleAutoSave();
     });
@@ -299,27 +316,40 @@
   }
 
   function updateSignaturePreview() {
-    if (!signaturePreviewBox || activeIndex < 0 || !questions[activeIndex]) return;
+    if (!signaturePreviewBox || activeIndex < 0 || !questions[activeIndex])
+      return;
     const q = questions[activeIndex];
-    const isConsole = T.isQuestionInConsoleMode ? T.isQuestionInConsoleMode(q) : false;
+    const isConsole = T.isQuestionInConsoleMode
+      ? T.isQuestionInConsoleMode(q)
+      : false;
     if (isConsole) {
-      signaturePreviewBox.textContent = "// Standard Console Program (stdin -> stdout)";
+      signaturePreviewBox.textContent =
+        "// Standard Console Program (stdin -> stdout)";
       return;
     }
 
     const fn = (fnNameInput.value || "").trim() || "solve";
-    const canonRet = T.toCanonicalType ? T.toCanonicalType(q.return_type) : q.return_type;
+    const canonRet = T.toCanonicalType
+      ? T.toCanonicalType(q.return_type)
+      : q.return_type;
     const lang = activeStarterLang || "python";
     const params = Array.isArray(q.parameters) ? q.parameters : [];
 
     let sigText = "";
     if (lang === "c") {
-      const ret = T.fromCanonicalType ? T.fromCanonicalType(canonRet, "c") : canonRet;
+      const ret = T.fromCanonicalType
+        ? T.fromCanonicalType(canonRet, "c")
+        : canonRet;
       const paramParts = [];
       params.forEach((p, i) => {
         const pName = (p.name || "").trim() || `arg${i + 1}`;
-        const cType = T.fromCanonicalType ? T.fromCanonicalType(p.type, "c") : p.type;
-        const isArr = (p.type || "").includes("list") || (p.type || "").includes("*") || (p.type || "").includes("[]");
+        const cType = T.fromCanonicalType
+          ? T.fromCanonicalType(p.type, "c")
+          : p.type;
+        const isArr =
+          (p.type || "").includes("list") ||
+          (p.type || "").includes("*") ||
+          (p.type || "").includes("[]");
         if (isArr) {
           paramParts.push(`const ${cType} ${pName}`);
           paramParts.push(`int ${pName}_len`);
@@ -329,26 +359,41 @@
       });
       sigText = `${ret} ${fn}(${paramParts.length > 0 ? paramParts.join(", ") : "void"})`;
     } else if (lang === "cpp") {
-      const ret = T.fromCanonicalType ? T.fromCanonicalType(canonRet, "cpp") : canonRet;
+      const ret = T.fromCanonicalType
+        ? T.fromCanonicalType(canonRet, "cpp")
+        : canonRet;
       const paramParts = params.map((p, i) => {
-        const cppT = T.fromCanonicalType ? T.fromCanonicalType(p.type, "cpp") : p.type;
+        const cppT = T.fromCanonicalType
+          ? T.fromCanonicalType(p.type, "cpp")
+          : p.type;
         const isComplex = cppT.includes("vector") || cppT === "string";
         const pName = (p.name || "").trim() || `arg${i + 1}`;
         return isComplex ? `const ${cppT}& ${pName}` : `${cppT} ${pName}`;
       });
       sigText = `${ret} ${fn}(${paramParts.join(", ")})`;
     } else if (lang === "java") {
-      const ret = T.fromCanonicalType ? T.fromCanonicalType(canonRet, "java") : canonRet;
+      const ret = T.fromCanonicalType
+        ? T.fromCanonicalType(canonRet, "java")
+        : canonRet;
       const paramParts = params.map((p, i) => {
-        const javaT = T.fromCanonicalType ? T.fromCanonicalType(p.type, "java") : p.type;
+        const javaT = T.fromCanonicalType
+          ? T.fromCanonicalType(p.type, "java")
+          : p.type;
         const pName = (p.name || "").trim() || `arg${i + 1}`;
         return `${javaT} ${pName}`;
       });
       sigText = `public ${ret} ${fn}(${paramParts.join(", ")})`;
     } else {
-      const ret = canonRet === "void" ? "None" : (T.fromCanonicalType ? T.fromCanonicalType(canonRet, "python") : canonRet);
+      const ret =
+        canonRet === "void"
+          ? "None"
+          : T.fromCanonicalType
+            ? T.fromCanonicalType(canonRet, "python")
+            : canonRet;
       const paramParts = params.map((p, i) => {
-        const pyT = T.fromCanonicalType ? T.fromCanonicalType(p.type, "python") : p.type;
+        const pyT = T.fromCanonicalType
+          ? T.fromCanonicalType(p.type, "python")
+          : p.type;
         const pName = (p.name || "").trim() || `arg${i + 1}`;
         return `${pName}: ${pyT}`;
       });
@@ -367,7 +412,8 @@
     allowedLanguages.forEach((lang) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "lang-tab" + (lang === activeStarterLang ? " active" : "");
+      btn.className =
+        "lang-tab" + (lang === activeStarterLang ? " active" : "");
       btn.textContent = lang.toUpperCase();
       btn.addEventListener("click", () => {
         activeStarterLang = lang;
@@ -388,9 +434,17 @@
       return;
     }
 
-    const isConsole = T.isQuestionInConsoleMode ? T.isQuestionInConsoleMode(q) : false;
+    const isConsole = T.isQuestionInConsoleMode
+      ? T.isQuestionInConsoleMode(q)
+      : false;
     const generated = T.generateBoilerplate
-      ? T.generateBoilerplate(lang, q.function_name, q.return_type, q.parameters, isConsole)
+      ? T.generateBoilerplate(
+          lang,
+          q.function_name,
+          q.return_type,
+          q.parameters,
+          isConsole,
+        )
       : "";
     starterCodeInput.value = generated;
     q.starter_code[lang] = generated;
@@ -399,8 +453,10 @@
   if (starterCodeInput) {
     starterCodeInput.addEventListener("input", () => {
       if (activeIndex < 0 || !questions[activeIndex]) return;
-      if (!questions[activeIndex].starter_code) questions[activeIndex].starter_code = {};
-      questions[activeIndex].starter_code[activeStarterLang] = starterCodeInput.value;
+      if (!questions[activeIndex].starter_code)
+        questions[activeIndex].starter_code = {};
+      questions[activeIndex].starter_code[activeStarterLang] =
+        starterCodeInput.value;
       scheduleAutoSave();
     });
   }
@@ -412,13 +468,17 @@
     if (!markdownInput || !previewPane) return;
     const raw = (markdownInput.value || "").trim();
     if (!raw) {
-      previewPane.innerHTML = "<p class='text-muted'>Live Markdown preview will appear here.</p>";
+      previewPane.innerHTML =
+        "<p class='text-muted'>Live Markdown preview will appear here.</p>";
       return;
     }
     if (typeof window.marked !== "undefined") {
-      const parseFn = typeof window.marked.parse === "function"
-        ? window.marked.parse
-        : (typeof window.marked === "function" ? window.marked : null);
+      const parseFn =
+        typeof window.marked.parse === "function"
+          ? window.marked.parse
+          : typeof window.marked === "function"
+            ? window.marked
+            : null;
       if (parseFn) {
         try {
           if (typeof window.marked.setOptions === "function") {
@@ -462,8 +522,11 @@
     if (!testcasesContainer) return;
     testcasesContainer.innerHTML = "";
     const currentQ = activeIndex >= 0 ? questions[activeIndex] : null;
-    const isConsole = T.isQuestionInConsoleMode ? T.isQuestionInConsoleMode(currentQ) : false;
-    const params = currentQ && Array.isArray(currentQ.parameters) ? currentQ.parameters : [];
+    const isConsole = T.isQuestionInConsoleMode
+      ? T.isQuestionInConsoleMode(currentQ)
+      : false;
+    const params =
+      currentQ && Array.isArray(currentQ.parameters) ? currentQ.parameters : [];
 
     if (!testCases || testCases.length === 0) {
       testcasesContainer.innerHTML = `
@@ -496,7 +559,10 @@
         inputFieldsHtml = `<div class="mb-2"><label class="form-label text-xs font-semibold mb-1">Function Arguments:</label>`;
         params.forEach((p) => {
           const pName = (p.name || "").trim();
-          const val = tc.input_params && tc.input_params[pName] !== undefined ? tc.input_params[pName] : "";
+          const val =
+            tc.input_params && tc.input_params[pName] !== undefined
+              ? tc.input_params[pName]
+              : "";
           inputFieldsHtml += `
             <div class="tc-param-grid mb-1">
               <span class="badge font-mono text-xs">${escapeHtml(pName)} =</span>
@@ -550,7 +616,8 @@
 
   function addTestCase() {
     if (activeIndex < 0) return;
-    if (!questions[activeIndex].test_cases) questions[activeIndex].test_cases = [];
+    if (!questions[activeIndex].test_cases)
+      questions[activeIndex].test_cases = [];
     syncTestCasesFromDOM();
     questions[activeIndex].test_cases.push({
       input_params: {},
@@ -571,7 +638,8 @@
   }
 
   function syncTestCasesFromDOM() {
-    if (activeIndex < 0 || !questions[activeIndex] || !testcasesContainer) return;
+    if (activeIndex < 0 || !questions[activeIndex] || !testcasesContainer)
+      return;
     const cards = testcasesContainer.querySelectorAll(".testcase-card");
     const updated = [];
     cards.forEach((card) => {
@@ -610,19 +678,25 @@
     markdownInput.value = q.description_markdown || "";
     updateMarkdownPreview();
 
-    const isConsole = T.isQuestionInConsoleMode ? T.isQuestionInConsoleMode(q) : false;
+    const isConsole = T.isQuestionInConsoleMode
+      ? T.isQuestionInConsoleMode(q)
+      : false;
     q.question_mode = isConsole ? "console" : "function";
 
     if (modeRadioConsole) modeRadioConsole.checked = isConsole;
     if (modeRadioFunction) modeRadioFunction.checked = !isConsole;
     if (modeOptConsole) modeOptConsole.classList.toggle("active", isConsole);
     if (modeOptFunction) modeOptFunction.classList.toggle("active", !isConsole);
-    if (consoleModeNotice) consoleModeNotice.style.display = isConsole ? "flex" : "none";
-    if (functionSignatureSection) functionSignatureSection.style.display = isConsole ? "none" : "block";
+    if (consoleModeNotice)
+      consoleModeNotice.style.display = isConsole ? "flex" : "none";
+    if (functionSignatureSection)
+      functionSignatureSection.style.display = isConsole ? "none" : "block";
 
     fnNameInput.value = q.function_name || (isConsole ? "main" : "solve");
     if (fnRetTypeSelect) {
-      fnRetTypeSelect.value = T.toCanonicalType ? T.toCanonicalType(q.return_type || "int") : q.return_type;
+      fnRetTypeSelect.value = T.toCanonicalType
+        ? T.toCanonicalType(q.return_type || "int")
+        : q.return_type;
     }
 
     renderParameters(q.parameters || []);
@@ -673,7 +747,8 @@
       pill.className = "q-pill" + (idx === activeIndex ? " active" : "");
       let icon = "";
       if (q.is_published) {
-        icon = '<span class="badge badge-success" style="font-size:0.65rem; padding: 0.15rem 0.35rem; margin-left: 0.25rem;">Live</span>';
+        icon =
+          '<span class="badge badge-success" style="font-size:0.65rem; padding: 0.15rem 0.35rem; margin-left: 0.25rem;">Live</span>';
       }
       pill.innerHTML = `<span>Q${idx + 1}</span> ${icon}`;
       pill.title = q.title || `Question ${idx + 1}`;
@@ -804,7 +879,8 @@
   // ---------------------------------------------------------------------------
   function scheduleAutoSave() {
     if (saveStatusEl) {
-      saveStatusEl.innerHTML = '<i class="fa-solid fa-pen text-muted"></i> Typing...';
+      saveStatusEl.innerHTML =
+        '<i class="fa-solid fa-pen text-muted"></i> Typing...';
     }
     clearTimeout(autoSaveTimer);
     autoSaveTimer = setTimeout(saveActiveQuestion, 1500);
@@ -816,7 +892,8 @@
     const q = questions[activeIndex];
 
     if (saveStatusEl) {
-      saveStatusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+      saveStatusEl.innerHTML =
+        '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
     }
 
     try {
@@ -833,7 +910,8 @@
         q.id = data.question.id;
         q.test_cases = data.question.test_cases;
         if (saveStatusEl) {
-          saveStatusEl.innerHTML = '<i class="fa-solid fa-circle-check text-success"></i> Saved';
+          saveStatusEl.innerHTML =
+            '<i class="fa-solid fa-circle-check text-success"></i> Saved';
           setTimeout(() => {
             if (saveStatusEl) saveStatusEl.textContent = "";
           }, 3000);
@@ -842,7 +920,8 @@
       }
     } catch (_) {
       if (saveStatusEl) {
-        saveStatusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-danger"></i> Save failed';
+        saveStatusEl.innerHTML =
+          '<i class="fa-solid fa-triangle-exclamation text-danger"></i> Save failed';
       }
     }
   }
@@ -865,7 +944,9 @@
         alert("Please add at least one test case before publishing.");
         return;
       }
-      const hasEmptyOutput = q.test_cases.some((tc) => !(tc.expected_output || "").trim());
+      const hasEmptyOutput = q.test_cases.some(
+        (tc) => !(tc.expected_output || "").trim(),
+      );
       if (hasEmptyOutput) {
         openWorkbench();
         alert("Please fill expected outputs for all test cases.");
@@ -878,21 +959,26 @@
         return;
       }
 
-      const confirmed = confirm(`Publish "${q.title}" to all students now? It will appear immediately on their screens.`);
+      const confirmed = confirm(
+        `Publish "${q.title}" to all students now? It will appear immediately on their screens.`,
+      );
       if (!confirmed) return;
 
       try {
-        const resp = await fetch(`/classes/${classCode}/questions/${q.id}/publish/`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-CSRFToken": getCsrfToken(),
+        const resp = await fetch(
+          `/classes/${classCode}/questions/${q.id}/publish/`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": getCsrfToken(),
+            },
           },
-        });
+        );
         const resData = await resp.json();
         if (resData.status === "ok" && resData.question) {
           questions.forEach((item) => {
-            item.is_published = (item.id === q.id);
+            item.is_published = item.id === q.id;
           });
           q.is_published = true;
           renderQuestionPills();
@@ -920,13 +1006,16 @@
     if (!confirmed) return;
 
     try {
-      const resp = await fetch(`/classes/${classCode}/questions/${q.id}/withdraw/`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": getCsrfToken(),
+      const resp = await fetch(
+        `/classes/${classCode}/questions/${q.id}/withdraw/`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCsrfToken(),
+          },
         },
-      });
+      );
       const resData = await resp.json();
       if (resData.status === "ok") {
         q.is_published = false;
@@ -956,7 +1045,11 @@
 
   if (withdrawToolbarBtn) {
     withdrawToolbarBtn.addEventListener("click", () => {
-      if (activeIndex >= 0 && questions[activeIndex] && questions[activeIndex].is_published) {
+      if (
+        activeIndex >= 0 &&
+        questions[activeIndex] &&
+        questions[activeIndex].is_published
+      ) {
         withdrawQuestion(questions[activeIndex]);
       }
     });
@@ -991,7 +1084,9 @@
   async function pollResults(qId) {
     if (!qId) return;
     try {
-      const resp = await fetch(`/classes/${classCode}/questions/${qId}/results/`);
+      const resp = await fetch(
+        `/classes/${classCode}/questions/${qId}/results/`,
+      );
       const data = await resp.json();
       if (data.status === "ok" && activeStatsEl) {
         activeStatsEl.innerHTML = `
@@ -1064,24 +1159,30 @@
     const subTitleEl = document.getElementById("modal-student-subtitle");
     const langBadgeEl = document.getElementById("modal-code-lang");
     const codeContentEl = document.getElementById("modal-code-content");
-    const testResultsContainer = document.getElementById("modal-test-results-container");
+    const testResultsContainer = document.getElementById(
+      "modal-test-results-container",
+    );
 
-    if (titleEl) titleEl.textContent = `${sub.name || "Student"} (${sub.roll_number})`;
+    if (titleEl)
+      titleEl.textContent = `${sub.name || "Student"} (${sub.roll_number})`;
     if (subTitleEl) {
       subTitleEl.textContent = `Submitted at ${sub.submitted_at || ""} · ${sub.passed ? "All Test Cases Passed" : "Some Test Cases Failed"}`;
     }
-    if (langBadgeEl) langBadgeEl.textContent = (sub.language || "code").toUpperCase();
+    if (langBadgeEl)
+      langBadgeEl.textContent = (sub.language || "code").toUpperCase();
     if (codeContentEl) codeContentEl.textContent = sub.code || "(no code)";
 
     if (testResultsContainer) {
       testResultsContainer.innerHTML = "";
       const results = Array.isArray(sub.test_results) ? sub.test_results : [];
       if (results.length === 0) {
-        testResultsContainer.innerHTML = '<span class="text-xs text-muted">No test results metadata available.</span>';
+        testResultsContainer.innerHTML =
+          '<span class="text-xs text-muted">No test results metadata available.</span>';
       } else {
         results.forEach((r, idx) => {
           const div = document.createElement("div");
-          div.className = "testcase-result-card " + (r.passed ? "passed" : "failed");
+          div.className =
+            "testcase-result-card " + (r.passed ? "passed" : "failed");
           div.style.marginBottom = "0.4rem";
           div.style.padding = "0.5rem 0.75rem";
           div.innerHTML = `
@@ -1108,14 +1209,17 @@
     const codeEl = document.getElementById("modal-code-content");
     if (!codeEl) return;
     const btn = document.getElementById("btn-copy-modal-code");
-    navigator.clipboard.writeText(codeEl.textContent).then(() => {
-      if (btn) {
-        btn.innerHTML = '<i class="fa-solid fa-check"></i> Copied!';
-        setTimeout(() => {
-          btn.innerHTML = '<i class="fa-solid fa-copy"></i> Copy Code';
-        }, 2000);
-      }
-    }).catch(() => {});
+    navigator.clipboard
+      .writeText(codeEl.textContent)
+      .then(() => {
+        if (btn) {
+          btn.innerHTML = '<i class="fa-solid fa-check"></i> Copied!';
+          setTimeout(() => {
+            btn.innerHTML = '<i class="fa-solid fa-copy"></i> Copy Code';
+          }, 2000);
+        }
+      })
+      .catch(() => {});
   };
 
   const studentCodeModal = document.getElementById("student-code-modal");

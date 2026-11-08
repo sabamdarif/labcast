@@ -135,6 +135,7 @@ for _origin in CSRF_TRUSTED_ORIGINS:
     if _host and _host not in ALLOWED_HOSTS:
         ALLOWED_HOSTS.append(_host)
 
+
 # Security headers (hardened in production)
 #
 # These can be switched off with environment variables because the native

@@ -89,4 +89,3 @@ class RosterUploadForm(forms.Form):
     """Replace or add to a batch's roster."""
 
     roster = forms.FileField(label="Upload CSV (roll,name)")
-

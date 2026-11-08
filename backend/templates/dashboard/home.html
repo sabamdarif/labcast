@@ -37,7 +37,8 @@
         <span class="text-sm text-muted">· {{ active_exam.batch.name }}</span>
       </div>
       <div>
-        <a href="{% url 'exams:monitor' active_exam.pk %}" class="btn btn-sm btn-primary"><i class="fa-solid fa-chart-line"></i> Live Monitor</a>
+        <a href="{% url 'exams:monitor' active_exam.pk %}" class="btn btn-sm btn-primary"><i
+            class="fa-solid fa-chart-line"></i> Live Monitor</a>
       </div>
     </div>
   </div>
@@ -55,7 +56,8 @@
         <span class="text-sm text-muted">· {{ active_class.batch.name }}</span>
       </div>
       <div>
-        <a href="{% url 'classes:detail' active_class.code %}" class="btn btn-sm btn-primary"><i class="fa-solid fa-tv"></i> Broadcast</a>
+        <a href="{% url 'classes:detail' active_class.code %}" class="btn btn-sm btn-primary"><i
+            class="fa-solid fa-tv"></i> Broadcast</a>
       </div>
     </div>
   </div>
@@ -65,35 +67,41 @@
 <section class="mb-3">
   <div class="section-heading flex flex-wrap gap-1" style="justify-content:space-between;align-items:center;">
     <h2>Your batches</h2>
-    <button type="button" class="btn btn-primary" onclick="openAddBatchModal()"><i class="fa-solid fa-plus"></i> Add batch</button>
+    <button type="button" class="btn btn-primary" onclick="openAddBatchModal()"><i class="fa-solid fa-plus"></i> Add
+      batch</button>
   </div>
   {% if batches %}
-    <div class="card">
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>BATCH</th><th>PROGRESS</th><th>STUDENTS</th><th></th></tr>
-          </thead>
-          <tbody>
-            {% for batch in batches %}
-              <tr>
-                <td><a href="{% url 'batch-detail' batch.pk %}">{{ batch.name }}</a></td>
-                <td class="text-sm text-muted">{{ batch.academic_status_display }}</td>
-                <td class="text-sm text-muted">{{ batch.student_count }}</td>
-                <td><a href="{% url 'batch-detail' batch.pk %}" class="btn btn-sm btn-outline">Open</a></td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
+  <div class="card">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>BATCH</th>
+            <th>PROGRESS</th>
+            <th>STUDENTS</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for batch in batches %}
+          <tr>
+            <td><a href="{% url 'batch-detail' batch.pk %}">{{ batch.name }}</a></td>
+            <td class="text-sm text-muted">{{ batch.academic_status_display }}</td>
+            <td class="text-sm text-muted">{{ batch.student_count }}</td>
+            <td><a href="{% url 'batch-detail' batch.pk %}" class="btn btn-sm btn-outline">Open</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
+  </div>
   {% else %}
-    <div class="card">
-      <div class="empty-state">
-        <p>No batches yet.</p>
-        <p class="hint">Create a batch (e.g. “2025-29”), upload its student list, then run classes from it.</p>
-      </div>
+  <div class="card">
+    <div class="empty-state">
+      <p>No batches yet.</p>
+      <p class="hint">Create a batch (e.g. “2025-29”), upload its student list, then run classes from it.</p>
     </div>
+  </div>
   {% endif %}
 </section>
 
@@ -102,64 +110,69 @@
     <h2>Past Classes</h2>
   </div>
   {% if classes %}
-    <div class="card">
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>NAME</th>
-              <th>BATCH</th>
-              <th>SEMESTER</th>
-              <th>CODE</th>
-              <th>STATUS</th>
-              <th>JOINED</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for cls in classes %}
-              <tr>
-                <td><a href="{% url 'classes:detail' cls.code %}">{{ cls.display_name }}</a></td>
-                <td class="text-sm text-muted">{{ cls.batch.name }}</td>
-                <td class="text-sm text-muted">{% if cls.semester %}Sem {{ cls.semester }}{% else %}-{% endif %}</td>
-                <td class="mono">{{ cls.code }}</td>
-                <td><span class="badge badge-{{ cls.status|lower }}">{{ cls.get_status_display }}</span></td>
-                <td class="text-sm text-muted">{{ cls.joined_count }}</td>
-                <td>
-                  <div class="flex gap-1 items-center">
-                    {% if cls.status == "PENDING" %}
-                      <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-primary">Start <i class="fa-solid fa-arrow-right"></i></a>
-                    {% elif cls.status == "ACTIVE" %}
-                      <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-primary"><i class="fa-solid fa-tv"></i> Broadcast</a>
-                    {% else %}
-                      <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-outline"><i class="fa-solid fa-eye"></i> View</a>
-                    {% endif %}
-                    {% if cls.status != "ACTIVE" %}
-                      <form method="post" action="{% url 'classes:delete' cls.code %}" class="inline-form" onsubmit="return confirm('Delete class {{ cls.name }}?')">
-                        {% csrf_token %}
-                        <input type="hidden" name="next" value="{% url 'dashboard' %}">
-                        <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete class"><i class="fa-solid fa-trash"></i> Delete</button>
-                      </form>
-                    {% endif %}
-                  </div>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
+  <div class="card">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>NAME</th>
+            <th>BATCH</th>
+            <th>SEMESTER</th>
+            <th>CODE</th>
+            <th>STATUS</th>
+            <th>JOINED</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for cls in classes %}
+          <tr>
+            <td><a href="{% url 'classes:detail' cls.code %}">{{ cls.display_name }}</a></td>
+            <td class="text-sm text-muted">{{ cls.batch.name }}</td>
+            <td class="text-sm text-muted">{% if cls.semester %}Sem {{ cls.semester }}{% else %}-{% endif %}</td>
+            <td class="mono">{{ cls.code }}</td>
+            <td><span class="badge badge-{{ cls.status|lower }}">{{ cls.get_status_display }}</span></td>
+            <td class="text-sm text-muted">{{ cls.joined_count }}</td>
+            <td>
+              <div class="flex gap-1 items-center">
+                {% if cls.status == "PENDING" %}
+                <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-primary">Start <i
+                    class="fa-solid fa-arrow-right"></i></a>
+                {% elif cls.status == "ACTIVE" %}
+                <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-primary"><i
+                    class="fa-solid fa-tv"></i> Broadcast</a>
+                {% else %}
+                <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-outline"><i
+                    class="fa-solid fa-eye"></i> View</a>
+                {% endif %}
+                {% if cls.status != "ACTIVE" %}
+                <form method="post" action="{% url 'classes:delete' cls.code %}" class="inline-form"
+                  onsubmit="return confirm('Delete class {{ cls.name }}?')">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{% url 'dashboard' %}">
+                  <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete class"><i
+                      class="fa-solid fa-trash"></i> Delete</button>
+                </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
+  </div>
   {% else %}
-    <div class="card">
-      <div class="empty-state">
-        <p>No classes yet.</p>
-        <p class="hint">Open a batch and create a class to start broadcasting.</p>
-      </div>
+  <div class="card">
+    <div class="empty-state">
+      <p>No classes yet.</p>
+      <p class="hint">Open a batch and create a class to start broadcasting.</p>
     </div>
+  </div>
   {% endif %}
 </section>
 
-<div id="add-batch-modal" class="modal-overlay"{% if show_batch_modal %} style="display:flex;"{% endif %}>
+<div id="add-batch-modal" class="modal-overlay" {% if show_batch_modal %} style="display:flex;" {% endif %}>
   <div class="modal modal-sm">
     <div class="modal-header">
       <h3>New batch</h3>
@@ -199,26 +212,26 @@
 </div>
 
 <script>
-function openAddBatchModal() {
-  var modal = document.getElementById('add-batch-modal');
-  if (modal) modal.style.display = 'flex';
-}
-function closeAddBatchModal() {
-  var modal = document.getElementById('add-batch-modal');
-  if (modal) modal.style.display = 'none';
-}
-document.addEventListener('DOMContentLoaded', function() {
-  var modal = document.getElementById('add-batch-modal');
-  if (modal) {
-    modal.addEventListener('click', function(e) {
-      if (e.target === modal) closeAddBatchModal();
-    });
-    document.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape' && modal.style.display === 'flex') {
-        closeAddBatchModal();
-      }
-    });
+  function openAddBatchModal() {
+    var modal = document.getElementById('add-batch-modal');
+    if (modal) modal.style.display = 'flex';
   }
-});
+  function closeAddBatchModal() {
+    var modal = document.getElementById('add-batch-modal');
+    if (modal) modal.style.display = 'none';
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    var modal = document.getElementById('add-batch-modal');
+    if (modal) {
+      modal.addEventListener('click', function (e) {
+        if (e.target === modal) closeAddBatchModal();
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && modal.style.display === 'flex') {
+          closeAddBatchModal();
+        }
+      });
+    }
+  });
 </script>
 {% endblock %}

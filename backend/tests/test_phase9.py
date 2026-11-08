@@ -29,9 +29,7 @@ def _student(cls: LabClass, roll: str = "1", name: str = "A") -> BatchStudent:
     return BatchStudent.objects.create(batch=cls.batch, roll_number=roll, name=name)
 
 
-def _attendance(
-    cls: LabClass, name: str = "A", roll: str = "1", machine: str = "M1"
-) -> Attendance:
+def _attendance(cls: LabClass, name: str = "A", roll: str = "1", machine: str = "M1") -> Attendance:
     student = _student(cls, roll=roll, name=name)
     return Attendance.objects.create(
         student=student, lab_class=cls, name=name, roll_number=roll, machine_number=machine

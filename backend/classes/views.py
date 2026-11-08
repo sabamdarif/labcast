@@ -70,14 +70,16 @@ def _serialize_class_question(q: ClassQuestion, include_hidden: bool = False) ->
     for tc in q.test_cases.all():
         if tc.is_hidden and not include_hidden:
             continue
-        test_cases.append({
-            "id": tc.pk,
-            "order": tc.order,
-            "input_params": tc.input_params,
-            "input_data": tc.input_data,
-            "expected_output": tc.expected_output,
-            "is_hidden": tc.is_hidden,
-        })
+        test_cases.append(
+            {
+                "id": tc.pk,
+                "order": tc.order,
+                "input_params": tc.input_params,
+                "input_data": tc.input_data,
+                "expected_output": tc.expected_output,
+                "is_hidden": tc.is_hidden,
+            }
+        )
     return {
         "id": q.pk,
         "order": q.order,
@@ -102,9 +104,7 @@ def _current_student(request, cls: LabClass):
     attendance_id = session.get("attendance_id")
     if not attendance_id:
         return None
-    return cls.attendance.filter(
-        pk=attendance_id, left_at__isnull=True
-    ).first()
+    return cls.attendance.filter(pk=attendance_id, left_at__isnull=True).first()
 
 
 def _join_state(cls: LabClass, attendance) -> str:
@@ -204,9 +204,11 @@ class ClassStartView(TeacherRequiredMixin, View):
         cls = _teacher_class(request, code)
         if cls.status == ClassStatus.ACTIVE:
             return redirect("classes:detail", code=code)
-        active = LabClass.objects.filter(
-            teacher=request.user, status=ClassStatus.ACTIVE
-        ).exclude(pk=cls.pk).first()
+        active = (
+            LabClass.objects.filter(teacher=request.user, status=ClassStatus.ACTIVE)
+            .exclude(pk=cls.pk)
+            .first()
+        )
         if active is not None:
             messages.error(
                 request,
@@ -233,10 +235,9 @@ class ClassStopView(TeacherRequiredMixin, View):
 
 
 def _is_json_request(request) -> bool:
-    return (
-        request.headers.get("x-requested-with") == "XMLHttpRequest"
-        or "application/json" in request.headers.get("accept", "")
-    )
+    return request.headers.get(
+        "x-requested-with"
+    ) == "XMLHttpRequest" or "application/json" in request.headers.get("accept", "")
 
 
 class ClassDeleteView(TeacherRequiredMixin, View):
@@ -268,9 +269,7 @@ class KickStudentView(TeacherRequiredMixin, View):
 
     def post(self, request, code, attendance_id):  # type: ignore[override]
         cls = _teacher_class(request, code)
-        attendance = get_object_or_404(
-            cls.attendance, pk=attendance_id, left_at__isnull=True
-        )
+        attendance = get_object_or_404(cls.attendance, pk=attendance_id, left_at__isnull=True)
         remote_participant(str(cls.room_id), student_identity(attendance))
         attendance.leave()
         if _is_json_request(request):
@@ -342,11 +341,7 @@ class ClassStatusAPI(View):
 
     def get(self, request, code):  # type: ignore[override]
         cls = get_object_or_404(LabClass, code=code)
-        active_q = (
-            cls.questions.filter(is_published=True)
-            .order_by("-published_at", "-id")
-            .first()
-        )
+        active_q = cls.questions.filter(is_published=True).order_by("-published_at", "-id").first()
         data: dict[str, Any] = {
             "status": cls.status,
             "name": cls.name,
@@ -390,9 +385,7 @@ class ClassRosterAPI(TeacherRequiredMixin, View):
             .exclude(roll_number__in=banned_rolls)
             .count()
         )
-        return JsonResponse(
-            {"students": students, "count": present_count}
-        )
+        return JsonResponse({"students": students, "count": present_count})
 
 
 # ---------------------------------------------------------------------------
@@ -479,9 +472,7 @@ class JoinByCodeView(View):
             )
             return redirect(reverse("accounts:login") + "?role=student")
 
-        attendance = cls.attendance.filter(
-            student=student, left_at__isnull=True
-        ).first()
+        attendance = cls.attendance.filter(student=student, left_at__isnull=True).first()
         if attendance is None:
             attendance = Attendance.objects.create(
                 student=student,
@@ -538,9 +529,7 @@ class ClassJoinView(View):
             context["livekit_url"] = browser_livekit_url(request)
             context["turn_ice_servers"] = get_cloudflare_turn_credentials()
             active_q = (
-                cls.questions.filter(is_published=True)
-                .order_by("-published_at", "-id")
-                .first()
+                cls.questions.filter(is_published=True).order_by("-published_at", "-id").first()
             )
             if active_q:
                 sub = ClassQuestionSubmission.objects.filter(
@@ -577,9 +566,7 @@ class ClassJoinView(View):
             messages.error(request, f"{roll} has been banned from this batch.")
             return redirect("classes:join", code=code)
 
-        attendance = cls.attendance.filter(
-            student=student, left_at__isnull=True
-        ).first()
+        attendance = cls.attendance.filter(student=student, left_at__isnull=True).first()
         if attendance is None:
             attendance = Attendance.objects.create(
                 student=student,
@@ -677,10 +664,12 @@ class ClassQuestionAPI(TeacherRequiredMixin, View):
                     is_hidden=bool(tc.get("is_hidden", False)),
                 )
 
-        return JsonResponse({
-            "status": "ok",
-            "question": _serialize_class_question(q, include_hidden=True),
-        })
+        return JsonResponse(
+            {
+                "status": "ok",
+                "question": _serialize_class_question(q, include_hidden=True),
+            }
+        )
 
     def delete(self, request, code):  # type: ignore[override]
         cls = _teacher_class(request, code)
@@ -708,10 +697,12 @@ class ClassQuestionPublishAPI(TeacherRequiredMixin, View):
             q.published_at = timezone.now()
             q.save(update_fields=["is_published", "published_at"])
 
-        return JsonResponse({
-            "status": "ok",
-            "question": _serialize_class_question(q, include_hidden=True),
-        })
+        return JsonResponse(
+            {
+                "status": "ok",
+                "question": _serialize_class_question(q, include_hidden=True),
+            }
+        )
 
 
 class ClassQuestionWithdrawAPI(TeacherRequiredMixin, View):
@@ -745,14 +736,16 @@ class ClassQuestionResultsAPI(TeacherRequiredMixin, View):
             }
             for s in submissions
         ]
-        return JsonResponse({
-            "status": "ok",
-            "question_id": q.pk,
-            "total_joined": joined_count,
-            "submitted_count": len(sub_list),
-            "passed_count": sum(1 for s in sub_list if s["passed"]),
-            "submissions": sub_list,
-        })
+        return JsonResponse(
+            {
+                "status": "ok",
+                "question_id": q.pk,
+                "total_joined": joined_count,
+                "submitted_count": len(sub_list),
+                "passed_count": sum(1 for s in sub_list if s["passed"]),
+                "submissions": sub_list,
+            }
+        )
 
 
 class ClassActiveQuestionAPI(View):
@@ -764,11 +757,7 @@ class ClassActiveQuestionAPI(View):
         if attendance is None:
             return JsonResponse({"error": "Forbidden"}, status=403)
 
-        active_q = (
-            cls.questions.filter(is_published=True)
-            .order_by("-published_at", "-id")
-            .first()
-        )
+        active_q = cls.questions.filter(is_published=True).order_by("-published_at", "-id").first()
         if not active_q:
             return JsonResponse({"active": False})
 
@@ -776,17 +765,19 @@ class ClassActiveQuestionAPI(View):
             attendance=attendance, question=active_q
         ).first()
         q_data = _serialize_class_question(active_q, include_hidden=False)
-        return JsonResponse({
-            "active": True,
-            "question": q_data,
-            "submission": {
-                "passed": sub.passed,
-                "code": sub.code,
-                "language": sub.language,
+        return JsonResponse(
+            {
+                "active": True,
+                "question": q_data,
+                "submission": {
+                    "passed": sub.passed,
+                    "code": sub.code,
+                    "language": sub.language,
+                }
+                if sub
+                else None,
             }
-            if sub
-            else None,
-        })
+        )
 
 
 class ClassQuestionSubmitAPI(View):
@@ -820,4 +811,3 @@ class ClassQuestionSubmitAPI(View):
             },
         )
         return JsonResponse({"status": "ok", "passed": submission.passed})
-

@@ -110,7 +110,5 @@ def parse_roster(raw: bytes) -> RosterParseResult:
         result.error = "No usable rows found. Expected two columns: roll number, name."
         return result
 
-    result.rows = [
-        {"roll_number": roll, "name": name} for roll, name in sorted(seen.items())
-    ]
+    result.rows = [{"roll_number": roll, "name": name} for roll, name in sorted(seen.items())]
     return result

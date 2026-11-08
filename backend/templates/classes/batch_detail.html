@@ -12,15 +12,19 @@
     </p>
   </div>
   <div class="flex gap-1 items-center">
-    <button type="button" class="btn btn-outline" onclick="openCreateExamModal()"><i class="fa-solid fa-file-pen"></i> Create exam</button>
+    <button type="button" class="btn btn-outline" onclick="openCreateExamModal()"><i class="fa-solid fa-file-pen"></i>
+      Create exam</button>
     {% if active_class %}
-      <a href="{% url 'classes:detail' active_class.code %}" class="btn btn-primary"><i class="fa-solid fa-tv"></i> Broadcast active class</a>
+    <a href="{% url 'classes:detail' active_class.code %}" class="btn btn-primary"><i class="fa-solid fa-tv"></i>
+      Broadcast active class</a>
     {% elif pending_class %}
-      <form method="post" action="{% url 'classes:start' pending_class.code %}" class="inline-form">
-        {% csrf_token %}<button type="submit" class="btn btn-primary">Start class <i class="fa-solid fa-arrow-right"></i></button>
-      </form>
+    <form method="post" action="{% url 'classes:start' pending_class.code %}" class="inline-form">
+      {% csrf_token %}<button type="submit" class="btn btn-primary">Start class <i
+          class="fa-solid fa-arrow-right"></i></button>
+    </form>
     {% else %}
-      <button type="button" class="btn btn-primary" onclick="openStartClassModal()"><i class="fa-solid fa-plus"></i> Start class</button>
+    <button type="button" class="btn btn-primary" onclick="openStartClassModal()"><i class="fa-solid fa-plus"></i> Start
+      class</button>
     {% endif %}
   </div>
 </div>
@@ -35,7 +39,8 @@
   <button type="button" class="tab-btn" id="tab-btn-roster" onclick="switchBatchTab('roster')">
     <i class="fa-solid fa-users"></i> Student roster ({{ students|length }})
   </button>
-  <button type="button" class="tab-btn" id="tab-btn-bans" onclick="switchBatchTab('bans')" {% if not bans %}style="display: none;"{% endif %}>
+  <button type="button" class="tab-btn" id="tab-btn-bans" onclick="switchBatchTab('bans')" {% if not bans
+    %}style="display: none;" {% endif %}>
     <i class="fa-solid fa-shield-halved"></i> Banned rolls (<span id="bans-total-count">{{ bans|length }}</span>)
   </button>
 </div>
@@ -45,45 +50,40 @@
   <div class="progression-card">
     <div class="flex flex-wrap items-center justify-between gap-1 mb-2">
       <span class="progression-label">Academic progression</span>
-      <button type="button" class="btn btn-xs btn-ghost text-muted" onclick="filterSemester('all', 'all')">Show all classes</button>
+      <button type="button" class="btn btn-xs btn-ghost text-muted" onclick="filterSemester('all', 'all')">Show all
+        classes</button>
     </div>
 
     <!-- Year Pills -->
     <div class="progression-group mb-2" id="year-pills-row">
       <span class="progression-tag">Year:</span>
       {% for yr in academic_structure.years %}
-        <button type="button"
-                class="progression-pill year-btn {% if yr.is_current %}active{% endif %}"
-                id="year-btn-{{ yr.year_number }}"
-                onclick="selectYear('{{ yr.year_number }}')">
-          <span>{{ yr.label }} ({{ yr.session_label }})</span>
-          {% if yr.is_current %}<span class="pill-dot" title="Current session"></span>{% endif %}
-        </button>
+      <button type="button" class="progression-pill year-btn {% if yr.is_current %}active{% endif %}"
+        id="year-btn-{{ yr.year_number }}" onclick="selectYear('{{ yr.year_number }}')">
+        <span>{{ yr.label }} ({{ yr.session_label }})</span>
+        {% if yr.is_current %}<span class="pill-dot" title="Current session"></span>{% endif %}
+      </button>
       {% endfor %}
     </div>
 
     <!-- Continuous Semester Pills for each year -->
     {% for yr in academic_structure.years %}
-      <div class="progression-group year-sem-row" id="sem-row-{{ yr.year_number }}" style="{% if not yr.is_current %}display: none;{% endif %} margin-top: 0.5rem;">
-        <span class="progression-tag">Semesters:</span>
-        {% for sem in yr.semesters %}
-          <button type="button"
-                  class="progression-pill sem-btn {% if sem.number == current_semester %}active{% endif %}"
-                  id="sem-btn-{{ sem.number }}"
-                  data-sem="{{ sem.number }}"
-                  data-year="{{ yr.year_number }}"
-                  onclick="filterSemester('{{ yr.year_number }}', '{{ sem.number }}')">
-            <span>{{ sem.label }}</span>
-            {% if sem.number == current_semester %}<span class="pill-dot" title="Active semester"></span>{% endif %}
-          </button>
-        {% endfor %}
-        <button type="button"
-                class="progression-pill sem-btn"
-                id="sem-btn-yr-{{ yr.year_number }}-all"
-                onclick="filterSemester('{{ yr.year_number }}', 'all')">
-          <span>All in {{ yr.label }}</span>
-        </button>
-      </div>
+    <div class="progression-group year-sem-row" id="sem-row-{{ yr.year_number }}"
+      style="{% if not yr.is_current %}display: none;{% endif %} margin-top: 0.5rem;">
+      <span class="progression-tag">Semesters:</span>
+      {% for sem in yr.semesters %}
+      <button type="button" class="progression-pill sem-btn {% if sem.number == current_semester %}active{% endif %}"
+        id="sem-btn-{{ sem.number }}" data-sem="{{ sem.number }}" data-year="{{ yr.year_number }}"
+        onclick="filterSemester('{{ yr.year_number }}', '{{ sem.number }}')">
+        <span>{{ sem.label }}</span>
+        {% if sem.number == current_semester %}<span class="pill-dot" title="Active semester"></span>{% endif %}
+      </button>
+      {% endfor %}
+      <button type="button" class="progression-pill sem-btn" id="sem-btn-yr-{{ yr.year_number }}-all"
+        onclick="filterSemester('{{ yr.year_number }}', 'all')">
+        <span>All in {{ yr.label }}</span>
+      </button>
+    </div>
     {% endfor %}
   </div>
 
@@ -93,87 +93,101 @@
   </div>
 
   {% if classes %}
-    <div class="card" id="classes-table-card">
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>CLASS / SUBJECT</th>
-              <th>SEMESTER</th>
-              <th>CODE</th>
-              <th>STATUS</th>
-              <th>ATTENDED</th>
-              <th>WHEN</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody id="classes-table-body">
-            {% for cls in classes %}
-              <tr class="class-row"
-                  id="class-row-{{ cls.code }}"
-                  data-year="{{ cls.academic_year|default:'' }}"
-                  data-semester="{{ cls.semester|default:'' }}">
-                <td>
-                  <a href="{% url 'classes:detail' cls.code %}">
-                    <strong>{{ cls.display_name }}</strong>
-                  </a>
-                  {% if cls.subject and cls.name != cls.subject %}
-                    <div class="text-xs text-muted">{{ cls.name }}</div>
-                  {% endif %}
-                </td>
-                <td>
-                  {% if cls.semester %}
-                    <span class="badge badge-outline">Sem {{ cls.semester }}</span>
-                  {% else %}
-                    <span class="text-xs text-muted">-</span>
-                  {% endif %}
-                </td>
-                <td class="mono">{% if cls.status == "ACTIVE" or cls.status == "ENDED" %}{{ cls.code }}{% else %}<span class="text-xs text-muted">Not started</span>{% endif %}</td>
-                <td><span class="badge badge-{{ cls.status|lower }}">{{ cls.get_status_display }}</span></td>
-                <td class="text-sm text-muted">{{ cls.present_count }}</td>
-                <td class="text-sm text-muted">{{ cls.created_at|date:"Y-m-d H:i" }}</td>
-                <td>
-                  {% if cls.status == "PENDING" %}
-                    <div class="flex gap-1 items-center">
-                      {% if active_class %}
-                        <button type="button" class="btn btn-sm btn-outline btn-fixed-action" disabled title="Another class is active">Start <i class="fa-solid fa-arrow-right"></i></button>
-                      {% else %}
-                        <form method="post" action="{% url 'classes:start' cls.code %}" class="inline-form">
-                          {% csrf_token %}<button type="submit" class="btn btn-sm btn-primary btn-fixed-action">Start <i class="fa-solid fa-arrow-right"></i></button>
-                        </form>
-                      {% endif %}
-                      <form method="post" action="{% url 'classes:delete' cls.code %}" class="inline-form class-delete-form" data-code="{{ cls.code }}" onsubmit="return confirm('Delete unstarted class {{ cls.name }}?')">
-                        {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete class"><i class="fa-solid fa-trash"></i></button>
-                      </form>
-                    </div>
-                  {% elif cls.status == "ACTIVE" %}
-                    <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-primary btn-fixed-action"><i class="fa-solid fa-tv"></i> Broadcast</a>
-                  {% else %}
-                    <div class="flex gap-1 items-center">
-                      <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-outline btn-fixed-action">Attendance</a>
-                      <form method="post" action="{% url 'classes:delete' cls.code %}" class="inline-form class-delete-form" data-code="{{ cls.code }}" onsubmit="return confirm('Delete class {{ cls.name }}?')">
-                        {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete class"><i class="fa-solid fa-trash"></i></button>
-                      </form>
-                    </div>
-                  {% endif %}
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
+  <div class="card" id="classes-table-card">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>CLASS / SUBJECT</th>
+            <th>SEMESTER</th>
+            <th>CODE</th>
+            <th>STATUS</th>
+            <th>ATTENDED</th>
+            <th>WHEN</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="classes-table-body">
+          {% for cls in classes %}
+          <tr class="class-row" id="class-row-{{ cls.code }}" data-year="{{ cls.academic_year|default:'' }}"
+            data-semester="{{ cls.semester|default:'' }}">
+            <td>
+              <a href="{% url 'classes:detail' cls.code %}">
+                <strong>{{ cls.display_name }}</strong>
+              </a>
+              {% if cls.subject and cls.name != cls.subject %}
+              <div class="text-xs text-muted">{{ cls.name }}</div>
+              {% endif %}
+            </td>
+            <td>
+              {% if cls.semester %}
+              <span class="badge badge-outline">Sem {{ cls.semester }}</span>
+              {% else %}
+              <span class="text-xs text-muted">-</span>
+              {% endif %}
+            </td>
+            <td class="mono">{% if cls.status == "ACTIVE" or cls.status == "ENDED" %}{{ cls.code }}{% else %}<span
+                class="text-xs text-muted">Not started</span>{% endif %}</td>
+            <td><span class="badge badge-{{ cls.status|lower }}">{{ cls.get_status_display }}</span></td>
+            <td class="text-sm text-muted">{{ cls.present_count }}</td>
+            <td class="text-sm text-muted">{{ cls.created_at|date:"Y-m-d H:i" }}</td>
+            <td>
+              {% if cls.status == "PENDING" %}
+              <div class="flex gap-1 items-center">
+                {% if active_class %}
+                <button type="button" class="btn btn-sm btn-outline btn-fixed-action" disabled
+                  title="Another class is active">Start <i class="fa-solid fa-arrow-right"></i></button>
+                {% else %}
+                <form method="post" action="{% url 'classes:start' cls.code %}" class="inline-form">
+                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-primary btn-fixed-action">Start <i
+                      class="fa-solid fa-arrow-right"></i></button>
+                </form>
+                {% endif %}
+                <form method="post" action="{% url 'classes:delete' cls.code %}" class="inline-form class-delete-form"
+                  data-code="{{ cls.code }}" onsubmit="return confirm('Delete unstarted class {{ cls.name }}?')">
+                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"
+                    title="Delete class"><i class="fa-solid fa-trash"></i></button>
+                </form>
+              </div>
+              {% elif cls.status == "ACTIVE" %}
+              <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-primary btn-fixed-action"><i
+                  class="fa-solid fa-tv"></i> Broadcast</a>
+              {% else %}
+              <div class="flex gap-1 items-center">
+                <a href="{% url 'classes:detail' cls.code %}"
+                  class="btn btn-sm btn-outline btn-fixed-action">Attendance</a>
+                <form method="post" action="{% url 'classes:delete' cls.code %}" class="inline-form class-delete-form"
+                  data-code="{{ cls.code }}" onsubmit="return confirm('Delete class {{ cls.name }}?')">
+                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"
+                    title="Delete class"><i class="fa-solid fa-trash"></i></button>
+                </form>
+              </div>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
-    <div id="classes-empty-filtered" class="card" style="display: none;">
-      <div class="empty-state">
-        <p>No classes found for this semester filter.</p>
-        <button type="button" class="btn btn-sm btn-primary mt-1" onclick="openStartClassModal()"><i class="fa-solid fa-plus"></i> Start a class in this semester</button>
-      </div>
+  </div>
+  <div id="classes-empty-filtered" class="card" style="display: none;">
+    <div class="empty-state">
+      <p>No classes found for this semester filter.</p>
+      <button type="button" class="btn btn-sm btn-primary mt-1" onclick="openStartClassModal()"><i
+          class="fa-solid fa-plus"></i> Start a class in this semester</button>
     </div>
-    <div id="classes-main-empty" class="card" style="display: none;">
-      <div class="empty-state"><p>No classes in this batch yet.</p></div>
+  </div>
+  <div id="classes-main-empty" class="card" style="display: none;">
+    <div class="empty-state">
+      <p>No classes in this batch yet.</p>
     </div>
+  </div>
   {% else %}
-    <div class="card" id="classes-main-empty"><div class="empty-state"><p>No classes in this batch yet.</p></div></div>
+  <div class="card" id="classes-main-empty">
+    <div class="empty-state">
+      <p>No classes in this batch yet.</p>
+    </div>
+  </div>
   {% endif %}
 </div>
 
@@ -187,104 +201,110 @@
   </div>
 
   {% if exams %}
-    <div class="card">
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>EXAM TITLE</th>
-              <th>SEMESTER</th>
-              <th>PIN CODE</th>
-              <th>STATUS</th>
-              <th>QUESTIONS</th>
-              <th>STUDENTS</th>
-              <th>CREATED</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for exam in exams %}
-              <tr>
-                <td>
-                  {% if exam.status == "DRAFT" %}
-                    <a href="{% url 'exams:builder' exam.pk %}"><strong>{{ exam.title }}</strong></a>
-                  {% else %}
-                    <a href="{% url 'exams:monitor' exam.pk %}"><strong>{{ exam.title }}</strong></a>
-                  {% endif %}
-                  <div class="text-xs text-muted">
-                    Allowed: {{ exam.allowed_languages|join:", "|upper }}
-                  </div>
-                </td>
-                <td>
-                  {% if exam.semester %}
-                    <span class="badge badge-outline">Sem {{ exam.semester }}</span>
-                  {% else %}
-                    <span class="text-xs text-muted">-</span>
-                  {% endif %}
-                </td>
-                <td class="mono font-semibold">{% if exam.code %}{{ exam.code }}{% else %}<span class="text-xs text-muted">Not started</span>{% endif %}</td>
-                <td>
-                  {% if exam.status == "DRAFT" %}
-                    <span class="badge badge-pending">Draft</span>
-                  {% elif exam.status == "ACTIVE" %}
-                    <span class="badge badge-active">Live</span>
-                  {% else %}
-                    <span class="badge badge-ended">Ended</span>
-                  {% endif %}
-                </td>
-                <td class="text-sm">{{ exam.questions_count }} question{{ exam.questions_count|pluralize }}</td>
-                <td class="text-sm text-muted">{{ exam.participants_count }}</td>
-                <td class="text-sm text-muted">{{ exam.created_at|date:"Y-m-d H:i" }}</td>
-                <td>
-                  <div class="flex gap-1 items-center" style="justify-content: flex-end;">
-                    {% if exam.status == "DRAFT" %}
-                      <a href="{% url 'exams:builder' exam.pk %}" class="btn btn-sm btn-outline">
-                        <i class="fa-solid fa-pen-to-square"></i> Edit
-                      </a>
-                      <form method="post" action="{% url 'exams:publish' exam.pk %}" class="inline-form">
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-sm btn-primary">
-                          <i class="fa-solid fa-play"></i> Publish
-                        </button>
-                      </form>
-                      <form method="post" action="{% url 'exams:delete' exam.pk %}" class="inline-form" onsubmit="return confirm('Delete draft exam {{ exam.title }}?')">
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete exam"><i class="fa-solid fa-trash"></i></button>
-                      </form>
-                    {% elif exam.status == "ACTIVE" %}
-                      <a href="{% url 'exams:monitor' exam.pk %}" class="btn btn-sm btn-primary">
-                        <i class="fa-solid fa-chart-line"></i> Monitor
-                      </a>
-                      <form method="post" action="{% url 'exams:end' exam.pk %}" class="inline-form" onsubmit="return confirm('End exam {{ exam.title }}?')">
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-sm btn-outline btn-outline-danger">End</button>
-                      </form>
-                    {% else %}
-                      <a href="{% url 'exams:monitor' exam.pk %}" class="btn btn-sm btn-outline">
-                        <i class="fa-solid fa-square-poll-vertical"></i> Results
-                      </a>
-                      <form method="post" action="{% url 'exams:delete' exam.pk %}" class="inline-form" onsubmit="return confirm('Delete ended exam {{ exam.title }}?')">
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete exam"><i class="fa-solid fa-trash"></i></button>
-                      </form>
-                    {% endif %}
-                  </div>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
+  <div class="card">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>EXAM TITLE</th>
+            <th>SEMESTER</th>
+            <th>PIN CODE</th>
+            <th>STATUS</th>
+            <th>QUESTIONS</th>
+            <th>STUDENTS</th>
+            <th>CREATED</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for exam in exams %}
+          <tr>
+            <td>
+              {% if exam.status == "DRAFT" %}
+              <a href="{% url 'exams:builder' exam.pk %}"><strong>{{ exam.title }}</strong></a>
+              {% else %}
+              <a href="{% url 'exams:monitor' exam.pk %}"><strong>{{ exam.title }}</strong></a>
+              {% endif %}
+              <div class="text-xs text-muted">
+                Allowed: {{ exam.allowed_languages|join:", "|upper }}
+              </div>
+            </td>
+            <td>
+              {% if exam.semester %}
+              <span class="badge badge-outline">Sem {{ exam.semester }}</span>
+              {% else %}
+              <span class="text-xs text-muted">-</span>
+              {% endif %}
+            </td>
+            <td class="mono font-semibold">{% if exam.code %}{{ exam.code }}{% else %}<span
+                class="text-xs text-muted">Not started</span>{% endif %}</td>
+            <td>
+              {% if exam.status == "DRAFT" %}
+              <span class="badge badge-pending">Draft</span>
+              {% elif exam.status == "ACTIVE" %}
+              <span class="badge badge-active">Live</span>
+              {% else %}
+              <span class="badge badge-ended">Ended</span>
+              {% endif %}
+            </td>
+            <td class="text-sm">{{ exam.questions_count }} question{{ exam.questions_count|pluralize }}</td>
+            <td class="text-sm text-muted">{{ exam.participants_count }}</td>
+            <td class="text-sm text-muted">{{ exam.created_at|date:"Y-m-d H:i" }}</td>
+            <td>
+              <div class="flex gap-1 items-center" style="justify-content: flex-end;">
+                {% if exam.status == "DRAFT" %}
+                <a href="{% url 'exams:builder' exam.pk %}" class="btn btn-sm btn-outline">
+                  <i class="fa-solid fa-pen-to-square"></i> Edit
+                </a>
+                <form method="post" action="{% url 'exams:publish' exam.pk %}" class="inline-form">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-primary">
+                    <i class="fa-solid fa-play"></i> Publish
+                  </button>
+                </form>
+                <form method="post" action="{% url 'exams:delete' exam.pk %}" class="inline-form"
+                  onsubmit="return confirm('Delete draft exam {{ exam.title }}?')">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete exam"><i
+                      class="fa-solid fa-trash"></i></button>
+                </form>
+                {% elif exam.status == "ACTIVE" %}
+                <a href="{% url 'exams:monitor' exam.pk %}" class="btn btn-sm btn-primary">
+                  <i class="fa-solid fa-chart-line"></i> Monitor
+                </a>
+                <form method="post" action="{% url 'exams:end' exam.pk %}" class="inline-form"
+                  onsubmit="return confirm('End exam {{ exam.title }}?')">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline btn-outline-danger">End</button>
+                </form>
+                {% else %}
+                <a href="{% url 'exams:monitor' exam.pk %}" class="btn btn-sm btn-outline">
+                  <i class="fa-solid fa-square-poll-vertical"></i> Results
+                </a>
+                <form method="post" action="{% url 'exams:delete' exam.pk %}" class="inline-form"
+                  onsubmit="return confirm('Delete ended exam {{ exam.title }}?')">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete exam"><i
+                      class="fa-solid fa-trash"></i></button>
+                </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
+  </div>
   {% else %}
-    <div class="card">
-      <div class="empty-state">
-        <p>No exams created for this batch yet.</p>
-        <button type="button" class="btn btn-sm btn-primary mt-1" onclick="openCreateExamModal()">
-          <i class="fa-solid fa-plus"></i> Create first exam
-        </button>
-      </div>
+  <div class="card">
+    <div class="empty-state">
+      <p>No exams created for this batch yet.</p>
+      <button type="button" class="btn btn-sm btn-primary mt-1" onclick="openCreateExamModal()">
+        <i class="fa-solid fa-plus"></i> Create first exam
+      </button>
     </div>
+  </div>
   {% endif %}
 </div>
 
@@ -305,70 +325,96 @@
   </div>
 
   {% if students %}
-    <div class="card">
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>ROLL</th><th>NAME</th><th>BANNED</th><th></th></tr></thead>
-          <tbody>
-            {% for student in students %}
-              <tr id="roster-row-{{ student.roll_number }}">
-                <td class="mono">{{ student.roll_number }}</td>
-                <td>{{ student.name }}</td>
-                <td id="roster-banned-cell-{{ student.roll_number }}">
-                  {% if student.roll_number in banned_rolls %}<span class="badge badge-blocked">Banned</span>{% endif %}
-                </td>
-                <td>
-                  <div class="flex gap-1 items-center" style="justify-content: flex-end;">
-                    <button type="button" class="btn btn-sm btn-outline" onclick="openEditStudentModal('{{ student.pk }}', '{{ student.roll_number|escapejs }}', '{{ student.name|escapejs }}')">
-                      <i class="fa-solid fa-pen-to-square"></i> Edit
-                    </button>
-                    <form method="post" action="{% url 'batch-ban' batch.pk %}" class="inline-form" onsubmit="return confirm('Ban {{ student.roll_number }} from this batch?')">
-                      {% csrf_token %}
-                      <input type="hidden" name="roll_number" value="{{ student.roll_number }}">
-                      <input type="hidden" name="reason" value="Banned from batch">
-                      <button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i class="fa-solid fa-shield-halved"></i> Ban</button>
-                    </form>
-                    <form method="post" action="{% url 'batch-student-delete' batch.pk student.pk %}" class="inline-form" onsubmit="return confirm('Remove {{ student.roll_number }} from the roster?')">
-                      {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i class="fa-solid fa-trash"></i> Remove</button>
-                    </form>
-                  </div>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  {% else %}
-    <div class="card"><div class="empty-state"><p>The roster is empty. Upload a CSV above.</p></div></div>
-  {% endif %}
-</div>
-
-<!-- Tab 4: Banned Rolls -->
-<div id="batch-tab-bans" class="tab-panel">
-  <div class="card" id="bans-table-card" {% if not bans %}style="display: none;"{% endif %}>
+  <div class="card">
     <div class="table-wrap">
       <table>
-        <thead><tr><th>ROLL</th><th>REASON</th><th>WHEN</th><th></th></tr></thead>
-        <tbody id="bans-table-body">
-          {% for ban in bans %}
-            <tr id="ban-row-{{ ban.roll_number }}">
-              <td class="mono">{{ ban.roll_number }}</td>
-              <td class="text-sm">{{ ban.reason|default:"-" }}</td>
-              <td class="text-sm text-muted">{{ ban.created_at|date:"Y-m-d H:i" }}</td>
-              <td>
-                <form method="post" action="{% url 'batch-unban' batch.pk ban.roll_number %}" class="inline-form batch-unban-form" data-roll="{{ ban.roll_number }}">
-                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline">Unban</button>
+        <thead>
+          <tr>
+            <th>ROLL</th>
+            <th>NAME</th>
+            <th>BANNED</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for student in students %}
+          <tr id="roster-row-{{ student.roll_number }}">
+            <td class="mono">{{ student.roll_number }}</td>
+            <td>{{ student.name }}</td>
+            <td id="roster-banned-cell-{{ student.roll_number }}">
+              {% if student.roll_number in banned_rolls %}<span class="badge badge-blocked">Banned</span>{% endif %}
+            </td>
+            <td>
+              <div class="flex gap-1 items-center" style="justify-content: flex-end;">
+                <button type="button" class="btn btn-sm btn-outline"
+                  onclick="openEditStudentModal('{{ student.pk }}', '{{ student.roll_number|escapejs }}', '{{ student.name|escapejs }}')">
+                  <i class="fa-solid fa-pen-to-square"></i> Edit
+                </button>
+                <form method="post" action="{% url 'batch-ban' batch.pk %}" class="inline-form"
+                  onsubmit="return confirm('Ban {{ student.roll_number }} from this batch?')">
+                  {% csrf_token %}
+                  <input type="hidden" name="roll_number" value="{{ student.roll_number }}">
+                  <input type="hidden" name="reason" value="Banned from batch">
+                  <button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i
+                      class="fa-solid fa-shield-halved"></i> Ban</button>
                 </form>
-              </td>
-            </tr>
+                <form method="post" action="{% url 'batch-student-delete' batch.pk student.pk %}" class="inline-form"
+                  onsubmit="return confirm('Remove {{ student.roll_number }} from the roster?')">
+                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i
+                      class="fa-solid fa-trash"></i> Remove</button>
+                </form>
+              </div>
+            </td>
+          </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
   </div>
-  <div id="bans-empty-card" class="card" {% if bans %}style="display: none;"{% endif %}>
-    <div class="empty-state"><p>No banned students in this batch.</p></div>
+  {% else %}
+  <div class="card">
+    <div class="empty-state">
+      <p>The roster is empty. Upload a CSV above.</p>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Tab 4: Banned Rolls -->
+<div id="batch-tab-bans" class="tab-panel">
+  <div class="card" id="bans-table-card" {% if not bans %}style="display: none;" {% endif %}>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ROLL</th>
+            <th>REASON</th>
+            <th>WHEN</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="bans-table-body">
+          {% for ban in bans %}
+          <tr id="ban-row-{{ ban.roll_number }}">
+            <td class="mono">{{ ban.roll_number }}</td>
+            <td class="text-sm">{{ ban.reason|default:"-" }}</td>
+            <td class="text-sm text-muted">{{ ban.created_at|date:"Y-m-d H:i" }}</td>
+            <td>
+              <form method="post" action="{% url 'batch-unban' batch.pk ban.roll_number %}"
+                class="inline-form batch-unban-form" data-roll="{{ ban.roll_number }}">
+                {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline">Unban</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div id="bans-empty-card" class="card" {% if bans %}style="display: none;" {% endif %}>
+    <div class="empty-state">
+      <p>No banned students in this batch.</p>
+    </div>
   </div>
 </div>
 
@@ -377,27 +423,30 @@
   <div class="modal modal-sm">
     <div class="modal-header">
       <h3>Start class</h3>
-      <button type="button" class="modal-close" onclick="closeStartClassModal()" aria-label="Close modal">&times;</button>
+      <button type="button" class="modal-close" onclick="closeStartClassModal()"
+        aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
       <form method="post" action="{% url 'batch-detail' batch.pk %}">
         {% csrf_token %}
         <div class="form-group">
-          <label class="form-label" for="start-class-subject">Subject / Lab name <span class="text-muted">(optional)</span></label>
-          <input type="text" id="start-class-subject" name="subject" placeholder="e.g. Operating Systems Lab" class="form-input" autocomplete="off">
+          <label class="form-label" for="start-class-subject">Subject / Lab name <span
+              class="text-muted">(optional)</span></label>
+          <input type="text" id="start-class-subject" name="subject" placeholder="e.g. Operating Systems Lab"
+            class="form-input" autocomplete="off">
           <p class="form-hint">Leave blank to use current time as the class name.</p>
         </div>
         <div class="form-group">
           <label class="form-label" for="start-class-semester">Semester</label>
           <select id="start-class-semester" name="semester" class="form-select">
             {% for yr in academic_structure.years %}
-              <optgroup label="{{ yr.label }} ({{ yr.session_label }})">
-                {% for sem in yr.semesters %}
-                  <option value="{{ sem.number }}" {% if sem.number == current_semester %}selected{% endif %}>
-                    {{ sem.label }} {% if sem.number == current_semester %}(Current active){% endif %}
-                  </option>
-                {% endfor %}
-              </optgroup>
+            <optgroup label="{{ yr.label }} ({{ yr.session_label }})">
+              {% for sem in yr.semesters %}
+              <option value="{{ sem.number }}" {% if sem.number==current_semester %}selected{% endif %}>
+                {{ sem.label }} {% if sem.number == current_semester %}(Current active){% endif %}
+              </option>
+              {% endfor %}
+            </optgroup>
             {% endfor %}
           </select>
         </div>
@@ -415,27 +464,30 @@
   <div class="modal modal-sm">
     <div class="modal-header">
       <h3>Create exam</h3>
-      <button type="button" class="modal-close" onclick="closeCreateExamModal()" aria-label="Close modal">&times;</button>
+      <button type="button" class="modal-close" onclick="closeCreateExamModal()"
+        aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
       <form method="post" action="{% url 'exams:create' batch.pk %}">
         {% csrf_token %}
         <div class="form-group">
-          <label class="form-label" for="create-exam-title">Exam title <span class="text-muted">(optional)</span></label>
-          <input type="text" id="create-exam-title" name="title" placeholder="e.g. Data Structures Midterm Lab Exam" class="form-input" autocomplete="off">
+          <label class="form-label" for="create-exam-title">Exam title <span
+              class="text-muted">(optional)</span></label>
+          <input type="text" id="create-exam-title" name="title" placeholder="e.g. Data Structures Midterm Lab Exam"
+            class="form-input" autocomplete="off">
           <p class="form-hint">Leave blank to use current date as the exam title.</p>
         </div>
         <div class="form-group">
           <label class="form-label" for="create-exam-semester">Semester</label>
           <select id="create-exam-semester" name="semester" class="form-select">
             {% for yr in academic_structure.years %}
-              <optgroup label="{{ yr.label }} ({{ yr.session_label }})">
-                {% for sem in yr.semesters %}
-                  <option value="{{ sem.number }}" {% if sem.number == current_semester %}selected{% endif %}>
-                    {{ sem.label }} {% if sem.number == current_semester %}(Current active){% endif %}
-                  </option>
-                {% endfor %}
-              </optgroup>
+            <optgroup label="{{ yr.label }} ({{ yr.session_label }})">
+              {% for sem in yr.semesters %}
+              <option value="{{ sem.number }}" {% if sem.number==current_semester %}selected{% endif %}>
+                {{ sem.label }} {% if sem.number == current_semester %}(Current active){% endif %}
+              </option>
+              {% endfor %}
+            </optgroup>
             {% endfor %}
           </select>
         </div>
@@ -463,7 +515,8 @@
         </div>
         <div class="flex gap-1" style="justify-content: flex-end; margin-top: 1.25rem;">
           <button type="button" class="btn btn-outline" onclick="closeCreateExamModal()">Cancel</button>
-          <button type="submit" class="btn btn-primary"><i class="fa-solid fa-arrow-right"></i> Continue to questions</button>
+          <button type="submit" class="btn btn-primary"><i class="fa-solid fa-arrow-right"></i> Continue to
+            questions</button>
         </div>
       </form>
     </div>
@@ -475,7 +528,8 @@
   <div class="modal modal-sm">
     <div class="modal-header">
       <h3>Edit student</h3>
-      <button type="button" class="modal-close" onclick="closeEditStudentModal()" aria-label="Close modal">&times;</button>
+      <button type="button" class="modal-close" onclick="closeEditStudentModal()"
+        aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
       <form id="edit-student-form" method="post" action="">
@@ -498,323 +552,323 @@
 </div>
 
 <script>
-var activeYear = '{{ current_year }}';
-var activeSem = '{{ current_semester }}';
+  var activeYear = '{{ current_year }}';
+  var activeSem = '{{ current_semester }}';
 
-function switchBatchTab(tabName) {
-  var panels = document.querySelectorAll('.tab-panel');
-  var buttons = document.querySelectorAll('.manage-tabs .tab-btn');
-  for (var i = 0; i < panels.length; i++) {
-    panels[i].classList.remove('active');
-  }
-  for (var j = 0; j < buttons.length; j++) {
-    buttons[j].classList.remove('active');
-  }
-  var targetPanel = document.getElementById('batch-tab-' + tabName);
-  var targetBtn = document.getElementById('tab-btn-' + tabName);
-  if (targetPanel) targetPanel.classList.add('active');
-  if (targetBtn) targetBtn.classList.add('active');
-  if (history.replaceState) {
-    history.replaceState(null, '', '#' + tabName);
-  }
-}
-
-function selectYear(yearNum) {
-  activeYear = String(yearNum);
-  var yearBtns = document.querySelectorAll('.year-btn');
-  for (var i = 0; i < yearBtns.length; i++) {
-    yearBtns[i].classList.remove('active');
-  }
-  var currentYearBtn = document.getElementById('year-btn-' + yearNum);
-  if (currentYearBtn) currentYearBtn.classList.add('active');
-
-  var semRows = document.querySelectorAll('.year-sem-row');
-  for (var j = 0; j < semRows.length; j++) {
-    semRows[j].style.display = 'none';
-  }
-  var targetRow = document.getElementById('sem-row-' + yearNum);
-  if (targetRow) {
-    targetRow.style.display = 'flex';
-    var firstSemBtn = targetRow.querySelector('.sem-btn');
-    if (firstSemBtn && firstSemBtn.dataset.sem) {
-      filterSemester(yearNum, firstSemBtn.dataset.sem);
-    } else {
-      filterSemester(yearNum, 'all');
+  function switchBatchTab(tabName) {
+    var panels = document.querySelectorAll('.tab-panel');
+    var buttons = document.querySelectorAll('.manage-tabs .tab-btn');
+    for (var i = 0; i < panels.length; i++) {
+      panels[i].classList.remove('active');
+    }
+    for (var j = 0; j < buttons.length; j++) {
+      buttons[j].classList.remove('active');
+    }
+    var targetPanel = document.getElementById('batch-tab-' + tabName);
+    var targetBtn = document.getElementById('tab-btn-' + tabName);
+    if (targetPanel) targetPanel.classList.add('active');
+    if (targetBtn) targetBtn.classList.add('active');
+    if (history.replaceState) {
+      history.replaceState(null, '', '#' + tabName);
     }
   }
-}
 
-function filterSemester(yearNum, semNum) {
-  activeYear = String(yearNum);
-  activeSem = String(semNum);
-
-  var rows = document.querySelectorAll('.class-row');
-  var semBtns = document.querySelectorAll('.sem-btn');
-  for (var i = 0; i < semBtns.length; i++) {
-    semBtns[i].classList.remove('active');
-  }
-
-  var heading = document.getElementById('classes-filter-heading');
-  var emptyMsg = document.getElementById('classes-empty-filtered');
-  var tableCard = document.getElementById('classes-table-card');
-  var visibleCountLabel = document.getElementById('classes-visible-count');
-  var semSelect = document.getElementById('start-class-semester');
-
-  if (semNum !== 'all') {
-    var activeSemBtn = document.getElementById('sem-btn-' + semNum);
-    if (activeSemBtn) activeSemBtn.classList.add('active');
-    if (heading) heading.textContent = 'Classes for Semester ' + semNum;
-    if (semSelect) semSelect.value = String(semNum);
-  } else if (yearNum !== 'all') {
-    var yearAllBtn = document.getElementById('sem-btn-yr-' + yearNum + '-all');
-    if (yearAllBtn) yearAllBtn.classList.add('active');
-    if (heading) heading.textContent = 'Classes for Year ' + yearNum;
-  } else {
-    if (heading) heading.textContent = 'All Classes';
+  function selectYear(yearNum) {
+    activeYear = String(yearNum);
     var yearBtns = document.querySelectorAll('.year-btn');
-    for (var k = 0; k < yearBtns.length; k++) {
-      yearBtns[k].classList.remove('active');
+    for (var i = 0; i < yearBtns.length; i++) {
+      yearBtns[i].classList.remove('active');
+    }
+    var currentYearBtn = document.getElementById('year-btn-' + yearNum);
+    if (currentYearBtn) currentYearBtn.classList.add('active');
+
+    var semRows = document.querySelectorAll('.year-sem-row');
+    for (var j = 0; j < semRows.length; j++) {
+      semRows[j].style.display = 'none';
+    }
+    var targetRow = document.getElementById('sem-row-' + yearNum);
+    if (targetRow) {
+      targetRow.style.display = 'flex';
+      var firstSemBtn = targetRow.querySelector('.sem-btn');
+      if (firstSemBtn && firstSemBtn.dataset.sem) {
+        filterSemester(yearNum, firstSemBtn.dataset.sem);
+      } else {
+        filterSemester(yearNum, 'all');
+      }
     }
   }
 
-  var visibleCount = 0;
-  for (var r = 0; r < rows.length; r++) {
-    var row = rows[r];
-    var rowYear = row.dataset.year;
-    var rowSem = row.dataset.semester;
-    var matches = false;
+  function filterSemester(yearNum, semNum) {
+    activeYear = String(yearNum);
+    activeSem = String(semNum);
 
-    if (yearNum === 'all' && semNum === 'all') {
-      matches = true;
-    } else if (semNum !== 'all') {
-      matches = (rowSem === String(semNum));
+    var rows = document.querySelectorAll('.class-row');
+    var semBtns = document.querySelectorAll('.sem-btn');
+    for (var i = 0; i < semBtns.length; i++) {
+      semBtns[i].classList.remove('active');
+    }
+
+    var heading = document.getElementById('classes-filter-heading');
+    var emptyMsg = document.getElementById('classes-empty-filtered');
+    var tableCard = document.getElementById('classes-table-card');
+    var visibleCountLabel = document.getElementById('classes-visible-count');
+    var semSelect = document.getElementById('start-class-semester');
+
+    if (semNum !== 'all') {
+      var activeSemBtn = document.getElementById('sem-btn-' + semNum);
+      if (activeSemBtn) activeSemBtn.classList.add('active');
+      if (heading) heading.textContent = 'Classes for Semester ' + semNum;
+      if (semSelect) semSelect.value = String(semNum);
     } else if (yearNum !== 'all') {
-      matches = (rowYear === String(yearNum));
-    }
-
-    if (matches) {
-      row.style.display = '';
-      visibleCount++;
+      var yearAllBtn = document.getElementById('sem-btn-yr-' + yearNum + '-all');
+      if (yearAllBtn) yearAllBtn.classList.add('active');
+      if (heading) heading.textContent = 'Classes for Year ' + yearNum;
     } else {
-      row.style.display = 'none';
+      if (heading) heading.textContent = 'All Classes';
+      var yearBtns = document.querySelectorAll('.year-btn');
+      for (var k = 0; k < yearBtns.length; k++) {
+        yearBtns[k].classList.remove('active');
+      }
+    }
+
+    var visibleCount = 0;
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r];
+      var rowYear = row.dataset.year;
+      var rowSem = row.dataset.semester;
+      var matches = false;
+
+      if (yearNum === 'all' && semNum === 'all') {
+        matches = true;
+      } else if (semNum !== 'all') {
+        matches = (rowSem === String(semNum));
+      } else if (yearNum !== 'all') {
+        matches = (rowYear === String(yearNum));
+      }
+
+      if (matches) {
+        row.style.display = '';
+        visibleCount++;
+      } else {
+        row.style.display = 'none';
+      }
+    }
+
+    if (visibleCountLabel) {
+      visibleCountLabel.textContent = visibleCount + ' class' + (visibleCount === 1 ? '' : 'es');
+    }
+
+    var mainEmpty = document.getElementById('classes-main-empty');
+    if (rows.length === 0) {
+      if (tableCard) tableCard.style.display = 'none';
+      if (emptyMsg) emptyMsg.style.display = 'none';
+      if (mainEmpty) mainEmpty.style.display = 'block';
+    } else if (visibleCount === 0) {
+      if (tableCard) tableCard.style.display = 'none';
+      if (emptyMsg) emptyMsg.style.display = 'block';
+      if (mainEmpty) mainEmpty.style.display = 'none';
+    } else {
+      if (tableCard) tableCard.style.display = 'block';
+      if (emptyMsg) emptyMsg.style.display = 'none';
+      if (mainEmpty) mainEmpty.style.display = 'none';
     }
   }
 
-  if (visibleCountLabel) {
-    visibleCountLabel.textContent = visibleCount + ' class' + (visibleCount === 1 ? '' : 'es');
-  }
-
-  var mainEmpty = document.getElementById('classes-main-empty');
-  if (rows.length === 0) {
-    if (tableCard) tableCard.style.display = 'none';
-    if (emptyMsg) emptyMsg.style.display = 'none';
-    if (mainEmpty) mainEmpty.style.display = 'block';
-  } else if (visibleCount === 0) {
-    if (tableCard) tableCard.style.display = 'none';
-    if (emptyMsg) emptyMsg.style.display = 'block';
-    if (mainEmpty) mainEmpty.style.display = 'none';
-  } else {
-    if (tableCard) tableCard.style.display = 'block';
-    if (emptyMsg) emptyMsg.style.display = 'none';
-    if (mainEmpty) mainEmpty.style.display = 'none';
-  }
-}
-
-function showFlashMessage(text, type) {
-  var container = document.querySelector('.messages');
-  if (!container) {
-    container = document.createElement('div');
-    container.className = 'messages mb-3';
-    var main = document.querySelector('main.container');
-    if (main) {
-      main.insertBefore(container, main.firstChild);
+  function showFlashMessage(text, type) {
+    var container = document.querySelector('.messages');
+    if (!container) {
+      container = document.createElement('div');
+      container.className = 'messages mb-3';
+      var main = document.querySelector('main.container');
+      if (main) {
+        main.insertBefore(container, main.firstChild);
+      }
     }
+    if (!container) return;
+    var alert = document.createElement('div');
+    alert.className = 'alert alert-' + (type || 'success');
+    alert.textContent = text;
+    container.innerHTML = '';
+    container.appendChild(alert);
   }
-  if (!container) return;
-  var alert = document.createElement('div');
-  alert.className = 'alert alert-' + (type || 'success');
-  alert.textContent = text;
-  container.innerHTML = '';
-  container.appendChild(alert);
-}
 
-function openCreateExamModal() {
-  var modal = document.getElementById('create-exam-modal');
-  if (modal) {
-    modal.style.display = 'flex';
-    var input = document.getElementById('create-exam-title');
-    if (input) input.focus();
-  }
-}
-
-function closeCreateExamModal() {
-  var modal = document.getElementById('create-exam-modal');
-  if (modal) modal.style.display = 'none';
-}
-
-function openStartClassModal() {
-  var modal = document.getElementById('start-class-modal');
-  if (modal) {
-    modal.style.display = 'flex';
-    var input = document.getElementById('start-class-subject');
-    if (input) input.focus();
-  }
-}
-
-function closeStartClassModal() {
-  var modal = document.getElementById('start-class-modal');
-  if (modal) modal.style.display = 'none';
-}
-
-function openEditStudentModal(studentId, rollNumber, name) {
-  var modal = document.getElementById('edit-student-modal');
-  var form = document.getElementById('edit-student-form');
-  var rollInput = document.getElementById('edit-student-roll');
-  var nameInput = document.getElementById('edit-student-name');
-  if (modal && form && rollInput && nameInput) {
-    form.action = '/dashboard/batches/{{ batch.pk }}/students/' + studentId + '/edit/';
-    rollInput.value = rollNumber;
-    nameInput.value = name;
-    modal.style.display = 'flex';
-    nameInput.focus();
-  }
-}
-
-function closeEditStudentModal() {
-  var modal = document.getElementById('edit-student-modal');
-  if (modal) modal.style.display = 'none';
-}
-
-document.addEventListener('DOMContentLoaded', function() {
-  // Restore tab from hash if present
-  var initialTab = window.location.hash ? window.location.hash.substring(1) : '';
-  if (initialTab && document.getElementById('batch-tab-' + initialTab)) {
-    switchBatchTab(initialTab);
-    var targetBtn = document.getElementById('tab-btn-' + initialTab);
-    if (targetBtn && targetBtn.style.display === 'none') {
-      targetBtn.style.display = '';
+  function openCreateExamModal() {
+    var modal = document.getElementById('create-exam-modal');
+    if (modal) {
+      modal.style.display = 'flex';
+      var input = document.getElementById('create-exam-title');
+      if (input) input.focus();
     }
   }
 
-  // Pre-filter to current semester
-  var initialSem = '{{ selected_sem|default:"" }}' || activeSem;
-  var initialYear = '{{ selected_year|default:"" }}' || activeYear;
-  if (initialSem) {
-    filterSemester(initialYear, initialSem);
+  function closeCreateExamModal() {
+    var modal = document.getElementById('create-exam-modal');
+    if (modal) modal.style.display = 'none';
   }
 
-  // Handle unban and class delete without full page reload
-  document.addEventListener('submit', function(e) {
-    var unbanForm = e.target.closest('.batch-unban-form');
-    if (unbanForm) {
-      e.preventDefault();
-      var roll = unbanForm.getAttribute('data-roll');
-      var btn = unbanForm.querySelector('button[type="submit"]');
-      if (btn) btn.disabled = true;
-      var csrfInput = unbanForm.querySelector('[name=csrfmiddlewaretoken]');
-      var csrf = csrfInput ? csrfInput.value : '';
+  function openStartClassModal() {
+    var modal = document.getElementById('start-class-modal');
+    if (modal) {
+      modal.style.display = 'flex';
+      var input = document.getElementById('start-class-subject');
+      if (input) input.focus();
+    }
+  }
 
-      fetch(unbanForm.action, {
-        method: 'POST',
-        headers: {
-          'X-Requested-With': 'XMLHttpRequest',
-          'X-CSRFToken': csrf
-        }
-      })
-      .then(function(res) {
-        if (!res.ok) throw new Error('Unban failed');
-        return res.json();
-      })
-      .then(function(data) {
-        var row = document.getElementById('ban-row-' + roll) || unbanForm.closest('tr');
-        if (row) row.remove();
+  function closeStartClassModal() {
+    var modal = document.getElementById('start-class-modal');
+    if (modal) modal.style.display = 'none';
+  }
 
-        var count = (data && typeof data.bans_count !== 'undefined')
-          ? data.bans_count
-          : document.querySelectorAll('#bans-table-body tr').length;
-        var countBadge = document.getElementById('bans-total-count');
-        if (countBadge) countBadge.textContent = count;
+  function openEditStudentModal(studentId, rollNumber, name) {
+    var modal = document.getElementById('edit-student-modal');
+    var form = document.getElementById('edit-student-form');
+    var rollInput = document.getElementById('edit-student-roll');
+    var nameInput = document.getElementById('edit-student-name');
+    if (modal && form && rollInput && nameInput) {
+      form.action = '/dashboard/batches/{{ batch.pk }}/students/' + studentId + '/edit/';
+      rollInput.value = rollNumber;
+      nameInput.value = name;
+      modal.style.display = 'flex';
+      nameInput.focus();
+    }
+  }
 
-        var rosterBadgeCell = document.getElementById('roster-banned-cell-' + roll);
-        if (rosterBadgeCell) {
-          rosterBadgeCell.innerHTML = '';
-        }
+  function closeEditStudentModal() {
+    var modal = document.getElementById('edit-student-modal');
+    if (modal) modal.style.display = 'none';
+  }
 
-        if (count === 0) {
-          var bansTable = document.getElementById('bans-table-card');
-          if (bansTable) bansTable.style.display = 'none';
-          var bansEmpty = document.getElementById('bans-empty-card');
-          if (bansEmpty) bansEmpty.style.display = 'block';
-        }
-        showFlashMessage(roll + ' may join again.', 'success');
-      })
-      .catch(function(err) {
-        alert('Failed to unban student. Please try again.');
-        if (btn) btn.disabled = false;
+  document.addEventListener('DOMContentLoaded', function () {
+    // Restore tab from hash if present
+    var initialTab = window.location.hash ? window.location.hash.substring(1) : '';
+    if (initialTab && document.getElementById('batch-tab-' + initialTab)) {
+      switchBatchTab(initialTab);
+      var targetBtn = document.getElementById('tab-btn-' + initialTab);
+      if (targetBtn && targetBtn.style.display === 'none') {
+        targetBtn.style.display = '';
+      }
+    }
+
+    // Pre-filter to current semester
+    var initialSem = '{{ selected_sem|default:"" }}' || activeSem;
+    var initialYear = '{{ selected_year|default:"" }}' || activeYear;
+    if (initialSem) {
+      filterSemester(initialYear, initialSem);
+    }
+
+    // Handle unban and class delete without full page reload
+    document.addEventListener('submit', function (e) {
+      var unbanForm = e.target.closest('.batch-unban-form');
+      if (unbanForm) {
+        e.preventDefault();
+        var roll = unbanForm.getAttribute('data-roll');
+        var btn = unbanForm.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        var csrfInput = unbanForm.querySelector('[name=csrfmiddlewaretoken]');
+        var csrf = csrfInput ? csrfInput.value : '';
+
+        fetch(unbanForm.action, {
+          method: 'POST',
+          headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRFToken': csrf
+          }
+        })
+          .then(function (res) {
+            if (!res.ok) throw new Error('Unban failed');
+            return res.json();
+          })
+          .then(function (data) {
+            var row = document.getElementById('ban-row-' + roll) || unbanForm.closest('tr');
+            if (row) row.remove();
+
+            var count = (data && typeof data.bans_count !== 'undefined')
+              ? data.bans_count
+              : document.querySelectorAll('#bans-table-body tr').length;
+            var countBadge = document.getElementById('bans-total-count');
+            if (countBadge) countBadge.textContent = count;
+
+            var rosterBadgeCell = document.getElementById('roster-banned-cell-' + roll);
+            if (rosterBadgeCell) {
+              rosterBadgeCell.innerHTML = '';
+            }
+
+            if (count === 0) {
+              var bansTable = document.getElementById('bans-table-card');
+              if (bansTable) bansTable.style.display = 'none';
+              var bansEmpty = document.getElementById('bans-empty-card');
+              if (bansEmpty) bansEmpty.style.display = 'block';
+            }
+            showFlashMessage(roll + ' may join again.', 'success');
+          })
+          .catch(function (err) {
+            alert('Failed to unban student. Please try again.');
+            if (btn) btn.disabled = false;
+          });
+        return;
+      }
+
+      var deleteForm = e.target.closest('.class-delete-form');
+      if (deleteForm) {
+        e.preventDefault();
+        var code = deleteForm.getAttribute('data-code');
+        var btn = deleteForm.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        var csrfInput = deleteForm.querySelector('[name=csrfmiddlewaretoken]');
+        var csrf = csrfInput ? csrfInput.value : '';
+
+        fetch(deleteForm.action, {
+          method: 'POST',
+          headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRFToken': csrf
+          }
+        })
+          .then(function (res) {
+            if (!res.ok) throw new Error('Deletion failed');
+            return res.json();
+          })
+          .then(function (data) {
+            var row = document.getElementById('class-row-' + code) || deleteForm.closest('tr.class-row');
+            if (row) row.remove();
+
+            var allRows = document.querySelectorAll('.class-row');
+            var totalBadge = document.getElementById('classes-total-count');
+            if (totalBadge) totalBadge.textContent = allRows.length;
+
+            filterSemester(activeYear, activeSem);
+            showFlashMessage('Class deleted.', 'success');
+          })
+          .catch(function (err) {
+            alert('Failed to delete class. Please try again.');
+            if (btn) btn.disabled = false;
+          });
+        return;
+      }
+    });
+
+    // Generic modal backdrop click and Escape handling
+    var modals = [
+      document.getElementById('start-class-modal'),
+      document.getElementById('create-exam-modal'),
+      document.getElementById('edit-student-modal')
+    ];
+
+    modals.forEach(function (modal) {
+      if (!modal) return;
+      modal.addEventListener('click', function (e) {
+        if (e.target === modal) modal.style.display = 'none';
       });
-      return;
-    }
+    });
 
-    var deleteForm = e.target.closest('.class-delete-form');
-    if (deleteForm) {
-      e.preventDefault();
-      var code = deleteForm.getAttribute('data-code');
-      var btn = deleteForm.querySelector('button[type="submit"]');
-      if (btn) btn.disabled = true;
-      var csrfInput = deleteForm.querySelector('[name=csrfmiddlewaretoken]');
-      var csrf = csrfInput ? csrfInput.value : '';
-
-      fetch(deleteForm.action, {
-        method: 'POST',
-        headers: {
-          'X-Requested-With': 'XMLHttpRequest',
-          'X-CSRFToken': csrf
-        }
-      })
-      .then(function(res) {
-        if (!res.ok) throw new Error('Deletion failed');
-        return res.json();
-      })
-      .then(function(data) {
-        var row = document.getElementById('class-row-' + code) || deleteForm.closest('tr.class-row');
-        if (row) row.remove();
-
-        var allRows = document.querySelectorAll('.class-row');
-        var totalBadge = document.getElementById('classes-total-count');
-        if (totalBadge) totalBadge.textContent = allRows.length;
-
-        filterSemester(activeYear, activeSem);
-        showFlashMessage('Class deleted.', 'success');
-      })
-      .catch(function(err) {
-        alert('Failed to delete class. Please try again.');
-        if (btn) btn.disabled = false;
-      });
-      return;
-    }
-  });
-
-  // Generic modal backdrop click and Escape handling
-  var modals = [
-    document.getElementById('start-class-modal'),
-    document.getElementById('create-exam-modal'),
-    document.getElementById('edit-student-modal')
-  ];
-
-  modals.forEach(function(modal) {
-    if (!modal) return;
-    modal.addEventListener('click', function(e) {
-      if (e.target === modal) modal.style.display = 'none';
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        modals.forEach(function (modal) {
+          if (modal) modal.style.display = 'none';
+        });
+      }
     });
   });
-
-  document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') {
-      modals.forEach(function(modal) {
-        if (modal) modal.style.display = 'none';
-      });
-    }
-  });
-});
 </script>
 {% endblock %}

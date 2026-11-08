@@ -22,8 +22,12 @@
   const gutterRestoreIcon = document.getElementById("gutter-restore-icon");
 
   const downloadOverlay = document.getElementById("compiler-download-overlay");
-  const downloadCompilerName = document.getElementById("download-compiler-name");
-  const downloadCompilerFile = document.getElementById("download-compiler-file");
+  const downloadCompilerName = document.getElementById(
+    "download-compiler-name",
+  );
+  const downloadCompilerFile = document.getElementById(
+    "download-compiler-file",
+  );
   const downloadBar = document.getElementById("compiler-download-bar");
   const downloadPct = document.getElementById("compiler-download-pct");
   const downloadBytes = document.getElementById("compiler-download-bytes");
@@ -83,10 +87,18 @@
   const challengeTabTitle = document.getElementById("challenge-tab-title");
   const btnTogglePip = document.getElementById("btn-toggle-pip");
   const videoContainer = document.getElementById("video-container");
-  const challengeSpecsContainer = document.getElementById("challenge-specs-container");
-  const challengeMarkdownView = document.getElementById("challenge-markdown-view");
-  const challengeSampleCasesContainer = document.getElementById("challenge-sample-cases-container");
-  const floatingPipContainer = document.getElementById("floating-pip-container");
+  const challengeSpecsContainer = document.getElementById(
+    "challenge-specs-container",
+  );
+  const challengeMarkdownView = document.getElementById(
+    "challenge-markdown-view",
+  );
+  const challengeSampleCasesContainer = document.getElementById(
+    "challenge-sample-cases-container",
+  );
+  const floatingPipContainer = document.getElementById(
+    "floating-pip-container",
+  );
   const btnCloseFloatingPip = document.getElementById("btn-close-floating-pip");
 
   // Right pane mode elements
@@ -97,23 +109,33 @@
   const btnResetCode = document.getElementById("btn-reset-code");
 
   // Console drawer view elements
-  const scratchpadConsoleView = document.getElementById("scratchpad-console-view");
+  const scratchpadConsoleView = document.getElementById(
+    "scratchpad-console-view",
+  );
   const leetcodeDrawerHost = document.getElementById("leetcode-drawer-host");
   const tabTestcaseBtn = document.getElementById("tab-btn-testcase");
   const tabResultsBtn = document.getElementById("tab-btn-test-results");
   const drawerTestcase = document.getElementById("drawer-tab-testcase");
   const drawerResults = document.getElementById("drawer-tab-results");
-  const testcaseTabsContainer = document.getElementById("testcase-tabs-container");
-  const testcaseParamsDisplay = document.getElementById("testcase-params-display");
+  const testcaseTabsContainer = document.getElementById(
+    "testcase-tabs-container",
+  );
+  const testcaseParamsDisplay = document.getElementById(
+    "testcase-params-display",
+  );
   const resultStatusBanner = document.getElementById("result-status-banner");
-  const resultCaseTabsContainer = document.getElementById("result-case-tabs-container");
+  const resultCaseTabsContainer = document.getElementById(
+    "result-case-tabs-container",
+  );
   const resultCaseDetail = document.getElementById("result-case-detail");
 
   // ---------------------------------------------------------------------------
   // Local storage helpers
   // ---------------------------------------------------------------------------
   function getSavedCode(lang) {
-    return localStorage.getItem(`labcast_code_${lang}`) || STARTER_CODE[lang] || "";
+    return (
+      localStorage.getItem(`labcast_code_${lang}`) || STARTER_CODE[lang] || ""
+    );
   }
 
   function saveCode(lang, code) {
@@ -134,14 +156,18 @@
     const key = `labcast_class_${getRoomId()}_q${q.id}_${lang}`;
     const saved = localStorage.getItem(key);
     if (saved) return saved;
-    if (q.submitted_code && q.submitted_language === lang) return q.submitted_code;
+    if (q.submitted_code && q.submitted_language === lang)
+      return q.submitted_code;
     return T.getQuestionStarterCode ? T.getQuestionStarterCode(q, lang) : "";
   }
 
   function saveChallengeCode(qId, lang, code) {
     if (!qId) return;
     try {
-      localStorage.setItem(`labcast_class_${getRoomId()}_q${qId}_${lang}`, code);
+      localStorage.setItem(
+        `labcast_class_${getRoomId()}_q${qId}_${lang}`,
+        code,
+      );
     } catch (_) {}
   }
 
@@ -149,15 +175,17 @@
   // Monaco Initialization
   // ---------------------------------------------------------------------------
   function getMonacoTheme() {
-    const theme = document.documentElement.getAttribute("data-theme") || "light";
+    const theme =
+      document.documentElement.getAttribute("data-theme") || "light";
     return theme === "dark" ? "vs-dark" : "vs";
   }
 
   function setupMonaco() {
     const initialLang = langSelect.value || "python";
-    const initialCode = currentMode === "challenge" && activeQuestion
-      ? getChallengeCode(activeQuestion, initialLang)
-      : getSavedCode(initialLang);
+    const initialCode =
+      currentMode === "challenge" && activeQuestion
+        ? getChallengeCode(activeQuestion, initialLang)
+        : getSavedCode(initialLang);
 
     require.config({ paths: { vs: "/static/vendor/monaco/vs" } });
 
@@ -167,7 +195,8 @@
 
       monacoInstance = monaco.editor.create(container, {
         value: initialCode,
-        language: initialLang === "c" || initialLang === "cpp" ? "cpp" : initialLang,
+        language:
+          initialLang === "c" || initialLang === "cpp" ? "cpp" : initialLang,
         theme: getMonacoTheme(),
         automaticLayout: true,
         fontSize: 14,
@@ -183,27 +212,37 @@
       // Save code changes to local storage on edit
       monacoInstance.onDidChangeModelContent(() => {
         if (currentMode === "challenge" && activeQuestion) {
-          saveChallengeCode(activeQuestion.id, langSelect.value, monacoInstance.getValue());
+          saveChallengeCode(
+            activeQuestion.id,
+            langSelect.value,
+            monacoInstance.getValue(),
+          );
         } else {
           saveCode(langSelect.value, monacoInstance.getValue());
         }
       });
 
       // Keyboard shortcut: Ctrl+Enter or Cmd+Enter to run
-      monacoInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-        if (currentMode === "challenge" && activeQuestion) {
-          runChallengeTests();
-        } else {
-          executeCode();
-        }
-      });
+      monacoInstance.addCommand(
+        monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter,
+        () => {
+          if (currentMode === "challenge" && activeQuestion) {
+            runChallengeTests();
+          } else {
+            executeCode();
+          }
+        },
+      );
 
       // Keyboard shortcut: Ctrl+Shift+Enter to submit challenge
-      monacoInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => {
-        if (currentMode === "challenge" && activeQuestion) {
-          submitChallengeSolution();
-        }
-      });
+      monacoInstance.addCommand(
+        monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter,
+        () => {
+          if (currentMode === "challenge" && activeQuestion) {
+            submitChallengeSolution();
+          }
+        },
+      );
 
       // Observe theme changes on html tag
       const observer = new MutationObserver(() => {
@@ -230,7 +269,10 @@
       if (!monacoInstance) return;
       const model = monacoInstance.getModel();
       if (model) {
-        monaco.editor.setModelLanguage(model, lang === "c" || lang === "cpp" ? "cpp" : lang);
+        monaco.editor.setModelLanguage(
+          model,
+          lang === "c" || lang === "cpp" ? "cpp" : lang,
+        );
       }
       if (currentMode === "challenge" && activeQuestion) {
         monacoInstance.setValue(getChallengeCode(activeQuestion, lang));
@@ -272,7 +314,8 @@
       if (downloadCompilerFile) downloadCompilerFile.textContent = spec.file;
       if (downloadBar) downloadBar.style.width = "0%";
       if (downloadPct) downloadPct.textContent = "0%";
-      if (downloadBytes) downloadBytes.textContent = `0 KB / ${formatBytes(spec.estimatedBytes)}`;
+      if (downloadBytes)
+        downloadBytes.textContent = `0 KB / ${formatBytes(spec.estimatedBytes)}`;
       downloadOverlay.hidden = false;
     }
 
@@ -282,7 +325,9 @@
         throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
       }
       const headerLen = resp.headers.get("content-length");
-      const totalBytes = headerLen ? parseInt(headerLen, 10) : spec.estimatedBytes;
+      const totalBytes = headerLen
+        ? parseInt(headerLen, 10)
+        : spec.estimatedBytes;
 
       const reader = resp.body ? resp.body.getReader() : null;
       const chunks = [];
@@ -300,10 +345,14 @@
           chunks.push(value);
           loadedBytes += value.length;
 
-          const pct = totalBytes > 0 ? Math.min(100, Math.round((loadedBytes / totalBytes) * 100)) : 100;
+          const pct =
+            totalBytes > 0
+              ? Math.min(100, Math.round((loadedBytes / totalBytes) * 100))
+              : 100;
           if (downloadBar) downloadBar.style.width = pct + "%";
           if (downloadPct) downloadPct.textContent = pct + "%";
-          if (downloadBytes) downloadBytes.textContent = `${formatBytes(loadedBytes)} / ${formatBytes(totalBytes)} (${pct}%)`;
+          if (downloadBytes)
+            downloadBytes.textContent = `${formatBytes(loadedBytes)} / ${formatBytes(totalBytes)} (${pct}%)`;
           if (runStatus) runStatus.textContent = `Downloading ${pct}%`;
         }
       } else {
@@ -314,19 +363,23 @@
 
       if (downloadBar) downloadBar.style.width = "100%";
       if (downloadPct) downloadPct.textContent = "100%";
-      if (downloadBytes) downloadBytes.textContent = `${formatBytes(loadedBytes)} / ${formatBytes(loadedBytes)} (100%)`;
+      if (downloadBytes)
+        downloadBytes.textContent = `${formatBytes(loadedBytes)} / ${formatBytes(loadedBytes)} (100%)`;
 
       // Save into Cache API for offline persistent storage
       const finalBlob = new Blob(chunks, { type: "application/javascript" });
       if ("caches" in window) {
         try {
           const cache = await caches.open("labcast-compilers-v1");
-          await cache.put(spec.url, new Response(finalBlob, {
-            headers: {
-              "Content-Type": "application/javascript",
-              "Content-Length": String(loadedBytes),
-            },
-          }));
+          await cache.put(
+            spec.url,
+            new Response(finalBlob, {
+              headers: {
+                "Content-Type": "application/javascript",
+                "Content-Length": String(loadedBytes),
+              },
+            }),
+          );
         } catch (_) {}
       }
 
@@ -339,7 +392,10 @@
       return true;
     } catch (err) {
       if (downloadOverlay) downloadOverlay.hidden = true;
-      appendOutput(`Download note: ${err.message || String(err)}\nUsing fallback runtime.\n`, true);
+      appendOutput(
+        `Download note: ${err.message || String(err)}\nUsing fallback runtime.\n`,
+        true,
+      );
       return false;
     }
   }
@@ -361,7 +417,8 @@
       } else if (msg.type === "done") {
         clearTimeout(executionTimeoutTimer);
         runBtn.disabled = false;
-        runBtn.innerHTML = '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
+        runBtn.innerHTML =
+          '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
         if (runStatus) {
           runStatus.textContent = `Completed in ${msg.durationMs}ms`;
         }
@@ -372,7 +429,8 @@
       clearTimeout(executionTimeoutTimer);
       appendOutput(`Worker error: ${err.message || String(err)}\n`, true);
       runBtn.disabled = false;
-      runBtn.innerHTML = '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
+      runBtn.innerHTML =
+        '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
       if (runStatus) runStatus.textContent = "Error";
     };
   }
@@ -409,7 +467,8 @@
     }
 
     runBtn.disabled = true;
-    runBtn.innerHTML = '<i class="fa-solid fa-rotate-right fa-spin"></i> Running…';
+    runBtn.innerHTML =
+      '<i class="fa-solid fa-rotate-right fa-spin"></i> Running…';
 
     const cached = await isCompilerCached(spec);
     if (!cached && spec) {
@@ -428,10 +487,14 @@
     clearTimeout(executionTimeoutTimer);
     executionTimeoutTimer = setTimeout(() => {
       if (activeExecutionId === currentId) {
-        appendOutput("\n[Execution timed out: 10 second limit exceeded.]\n", true);
+        appendOutput(
+          "\n[Execution timed out: 10 second limit exceeded.]\n",
+          true,
+        );
         initWorker(); // Kill frozen worker and spawn clean one
         runBtn.disabled = false;
-        runBtn.innerHTML = '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
+        runBtn.innerHTML =
+          '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
         if (runStatus) runStatus.textContent = "Timed out";
       }
     }, 10000);
@@ -485,11 +548,13 @@
       if (tabBtnChallenge) tabBtnChallenge.classList.add("active");
       if (tabBtnStream) tabBtnStream.classList.remove("active");
       if (videoContainer) videoContainer.style.display = "none";
-      if (challengeSpecsContainer) challengeSpecsContainer.style.display = "block";
+      if (challengeSpecsContainer)
+        challengeSpecsContainer.style.display = "block";
     } else {
       if (tabBtnStream) tabBtnStream.classList.add("active");
       if (tabBtnChallenge) tabBtnChallenge.classList.remove("active");
-      if (challengeSpecsContainer) challengeSpecsContainer.style.display = "none";
+      if (challengeSpecsContainer)
+        challengeSpecsContainer.style.display = "none";
       if (videoContainer) videoContainer.style.display = "flex";
       returnVideoFromFloatingPip();
     }
@@ -501,7 +566,9 @@
     const target = document.getElementById("floating-pip-video-target");
     const videoEl = window.getLiveVideoElement
       ? window.getLiveVideoElement()
-      : (target ? target.querySelector("video") : null);
+      : target
+        ? target.querySelector("video")
+        : null;
     if (videoEl && videoContainer && target && target.contains(videoEl)) {
       videoContainer.appendChild(videoEl);
     }
@@ -512,7 +579,9 @@
     const isFloating = floatingPipContainer.style.display !== "none";
     const videoEl = window.getLiveVideoElement
       ? window.getLiveVideoElement()
-      : (videoContainer ? videoContainer.querySelector("video") : null);
+      : videoContainer
+        ? videoContainer.querySelector("video")
+        : null;
 
     if (isFloating) {
       returnVideoFromFloatingPip();
@@ -531,7 +600,9 @@
   async function togglePip() {
     const videoEl = window.getLiveVideoElement
       ? window.getLiveVideoElement()
-      : (videoContainer ? videoContainer.querySelector("video") : null);
+      : videoContainer
+        ? videoContainer.querySelector("video")
+        : null;
     if (!videoEl) return;
 
     if (document.pictureInPictureElement) {
@@ -541,7 +612,10 @@
       } catch (_) {}
     }
 
-    if ("requestPictureInPicture" in videoEl && document.pictureInPictureEnabled) {
+    if (
+      "requestPictureInPicture" in videoEl &&
+      document.pictureInPictureEnabled
+    ) {
       try {
         await videoEl.requestPictureInPicture();
         return;
@@ -560,16 +634,22 @@
     }
     if (challengeMarkdownView) {
       if (typeof marked !== "undefined" && marked.parse) {
-        challengeMarkdownView.innerHTML = marked.parse(activeQuestion.description_markdown || "");
+        challengeMarkdownView.innerHTML = marked.parse(
+          activeQuestion.description_markdown || "",
+        );
       } else {
-        challengeMarkdownView.textContent = activeQuestion.description_markdown || "";
+        challengeMarkdownView.textContent =
+          activeQuestion.description_markdown || "";
       }
     }
     if (challengeSampleCasesContainer) {
       challengeSampleCasesContainer.innerHTML = "";
-      const testCases = (activeQuestion.test_cases || []).filter((tc) => !tc.is_hidden);
+      const testCases = (activeQuestion.test_cases || []).filter(
+        (tc) => !tc.is_hidden,
+      );
       if (testCases.length === 0) {
-        challengeSampleCasesContainer.innerHTML = "<p class='text-xs text-muted'>No public test cases provided.</p>";
+        challengeSampleCasesContainer.innerHTML =
+          "<p class='text-xs text-muted'>No public test cases provided.</p>";
       } else {
         testCases.forEach((tc, idx) => {
           const card = document.createElement("div");
@@ -581,9 +661,10 @@
               inner += `<span class="text-muted">Input:</span> <code>${escapeHtml(tc.input_data || "(none)")}</code><br>`;
             } else {
               const paramParts = params.map((p) => {
-                const val = tc.input_params && tc.input_params[p.name] !== undefined
-                  ? tc.input_params[p.name]
-                  : "";
+                const val =
+                  tc.input_params && tc.input_params[p.name] !== undefined
+                    ? tc.input_params[p.name]
+                    : "";
                 return `${escapeHtml(p.name)} = ${escapeHtml(val)}`;
               });
               inner += `<span class="text-muted">Input:</span> <code>${paramParts.join(", ")}</code><br>`;
@@ -607,7 +688,7 @@
         (newIdx) => {
           activeTestcaseIndex = newIdx;
           renderDrawerTestcases();
-        }
+        },
       );
     }
   }
@@ -622,7 +703,8 @@
       if (btnSubmitSolution) btnSubmitSolution.style.display = "";
       if (btnResetCode) btnResetCode.style.display = "";
       if (runBtn) {
-        runBtn.innerHTML = '<i class="fa-solid fa-flask"></i> Run Tests <kbd>Ctrl+Enter</kbd>';
+        runBtn.innerHTML =
+          '<i class="fa-solid fa-flask"></i> Run Tests <kbd>Ctrl+Enter</kbd>';
       }
       if (scratchpadConsoleView) scratchpadConsoleView.style.display = "none";
       if (leetcodeDrawerHost) leetcodeDrawerHost.style.display = "block";
@@ -637,7 +719,8 @@
       if (btnSubmitSolution) btnSubmitSolution.style.display = "none";
       if (btnResetCode) btnResetCode.style.display = "none";
       if (runBtn) {
-        runBtn.innerHTML = '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
+        runBtn.innerHTML =
+          '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
       }
       if (leetcodeDrawerHost) leetcodeDrawerHost.style.display = "none";
       if (scratchpadConsoleView) scratchpadConsoleView.style.display = "flex";
@@ -654,7 +737,8 @@
 
     window.switchDrawerTab("results");
     if (resultStatusBanner) {
-      resultStatusBanner.innerHTML = '<div class="text-xs text-muted"><i class="fa-solid fa-rotate-right fa-spin"></i> Running test cases...</div>';
+      resultStatusBanner.innerHTML =
+        '<div class="text-xs text-muted"><i class="fa-solid fa-rotate-right fa-spin"></i> Running test cases...</div>';
     }
     if (runStatus) runStatus.textContent = "Testing…";
     if (runBtn) runBtn.disabled = true;
@@ -692,9 +776,9 @@
                 resultCaseDetail,
                 activeQuestion,
                 lastChallengeResults,
-                activeResultCaseIndex
+                activeResultCaseIndex,
               );
-            }
+            },
           );
         }
         if (typeof onComplete === "function") {
@@ -722,7 +806,8 @@
 
     if (btnSubmitSolution) {
       btnSubmitSolution.disabled = true;
-      btnSubmitSolution.innerHTML = '<i class="fa-solid fa-rotate-right fa-spin"></i> Submitting…';
+      btnSubmitSolution.innerHTML =
+        '<i class="fa-solid fa-rotate-right fa-spin"></i> Submitting…';
     }
 
     runChallengeTests(async (results, allPassed) => {
@@ -750,7 +835,9 @@
           activeQuestion.submitted_language = lang;
           activeQuestion.submission_passed = allPassed;
           if (runStatus) {
-            runStatus.textContent = allPassed ? "Submitted: All Passed!" : "Submitted";
+            runStatus.textContent = allPassed
+              ? "Submitted: All Passed!"
+              : "Submitted";
           }
           if (btnSubmitSolution) {
             btnSubmitSolution.innerHTML = allPassed
@@ -758,15 +845,19 @@
               : '<i class="fa-solid fa-paper-plane"></i> Submitted';
           }
         } else {
-          if (runStatus) runStatus.textContent = data.error || "Submission failed";
+          if (runStatus)
+            runStatus.textContent = data.error || "Submission failed";
           if (btnSubmitSolution) {
-            btnSubmitSolution.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Submit';
+            btnSubmitSolution.innerHTML =
+              '<i class="fa-solid fa-paper-plane"></i> Submit';
           }
         }
       } catch (err) {
-        if (runStatus) runStatus.textContent = "Error submitting: " + err.message;
+        if (runStatus)
+          runStatus.textContent = "Error submitting: " + err.message;
         if (btnSubmitSolution) {
-          btnSubmitSolution.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Submit';
+          btnSubmitSolution.innerHTML =
+            '<i class="fa-solid fa-paper-plane"></i> Submit';
         }
       } finally {
         if (btnSubmitSolution) btnSubmitSolution.disabled = false;
@@ -778,7 +869,9 @@
     if (!activeQuestion || !monacoInstance) return;
     const lang = langSelect ? langSelect.value : "python";
     if (confirm("Reset challenge code to default starter code?")) {
-      const defaultCode = T.getQuestionStarterCode ? T.getQuestionStarterCode(activeQuestion, lang) : "";
+      const defaultCode = T.getQuestionStarterCode
+        ? T.getQuestionStarterCode(activeQuestion, lang)
+        : "";
       monacoInstance.setValue(defaultCode);
       saveChallengeCode(activeQuestion.id, lang, defaultCode);
     }
@@ -825,7 +918,9 @@
     tabBtnStream.addEventListener("click", () => switchLeftPane("stream"));
   }
   if (tabBtnChallenge) {
-    tabBtnChallenge.addEventListener("click", () => switchLeftPane("challenge"));
+    tabBtnChallenge.addEventListener("click", () =>
+      switchLeftPane("challenge"),
+    );
   }
   if (btnTogglePip) {
     btnTogglePip.addEventListener("click", togglePip);
@@ -844,10 +939,14 @@
   }
 
   if (btnModeScratchpad) {
-    btnModeScratchpad.addEventListener("click", () => setChallengeMode("scratchpad"));
+    btnModeScratchpad.addEventListener("click", () =>
+      setChallengeMode("scratchpad"),
+    );
   }
   if (btnModeChallenge) {
-    btnModeChallenge.addEventListener("click", () => setChallengeMode("challenge"));
+    btnModeChallenge.addEventListener("click", () =>
+      setChallengeMode("challenge"),
+    );
   }
   if (btnSubmitSolution) {
     btnSubmitSolution.addEventListener("click", submitChallengeSolution);
@@ -861,7 +960,9 @@
     if (e.altKey && (e.key === "q" || e.key === "Q")) {
       e.preventDefault();
       if (!activeQuestion) return;
-      const isChallengeActive = challengeSpecsContainer && challengeSpecsContainer.style.display !== "none";
+      const isChallengeActive =
+        challengeSpecsContainer &&
+        challengeSpecsContainer.style.display !== "none";
       switchLeftPane(isChallengeActive ? "stream" : "challenge");
     }
     if (e.altKey && (e.key === "p" || e.key === "P")) {
@@ -880,13 +981,19 @@
     const activeQId = status.active_question_id;
 
     if (activeQId) {
-      if ((!activeQuestion || activeQuestion.id !== activeQId) && !isFetchingActiveQuestion) {
+      if (
+        (!activeQuestion || activeQuestion.id !== activeQId) &&
+        !isFetchingActiveQuestion
+      ) {
         isFetchingActiveQuestion = true;
         try {
           const roomId = getRoomId();
-          const url = (typeof ACTIVE_QUESTION_API_URL !== "undefined" && ACTIVE_QUESTION_API_URL)
-            ? ACTIVE_QUESTION_API_URL
-            : (window.ACTIVE_QUESTION_API_URL || `/classes/${encodeURIComponent(roomId)}/questions/active/`);
+          const url =
+            typeof ACTIVE_QUESTION_API_URL !== "undefined" &&
+            ACTIVE_QUESTION_API_URL
+              ? ACTIVE_QUESTION_API_URL
+              : window.ACTIVE_QUESTION_API_URL ||
+                `/classes/${encodeURIComponent(roomId)}/questions/active/`;
           const resp = await fetch(url);
           const data = await resp.json();
           if (data.active && data.question) {
@@ -934,7 +1041,9 @@
   }
 
   // Load saved split ratio or default to 0.5
-  const savedSplit = parseFloat(localStorage.getItem("labcast_editor_split") || "0.5");
+  const savedSplit = parseFloat(
+    localStorage.getItem("labcast_editor_split") || "0.5",
+  );
   if (!isNaN(savedSplit) && window.innerWidth >= 900) {
     setSplitRatio(savedSplit);
   }
@@ -956,14 +1065,18 @@
       }
       startColDrag(e);
     });
-    gutter.addEventListener("touchstart", (e) => {
-      if (collapsedPane) {
-        restorePanes();
-        e.preventDefault();
-        return;
-      }
-      if (e.touches.length === 1) startColDrag(e.touches[0]);
-    }, { passive: false });
+    gutter.addEventListener(
+      "touchstart",
+      (e) => {
+        if (collapsedPane) {
+          restorePanes();
+          e.preventDefault();
+          return;
+        }
+        if (e.touches.length === 1) startColDrag(e.touches[0]);
+      },
+      { passive: false },
+    );
 
     gutter.addEventListener("dblclick", () => {
       if (!collapsedPane) {
@@ -981,14 +1094,18 @@
     }
   });
 
-  window.addEventListener("touchmove", (e) => {
-    if (isDraggingCol && e.touches.length === 1) {
-      const rect = workspace.getBoundingClientRect();
-      const offset = e.touches[0].clientX - rect.left;
-      const ratio = offset / rect.width;
-      setSplitRatio(ratio);
-    }
-  }, { passive: false });
+  window.addEventListener(
+    "touchmove",
+    (e) => {
+      if (isDraggingCol && e.touches.length === 1) {
+        const rect = workspace.getBoundingClientRect();
+        const offset = e.touches[0].clientX - rect.left;
+        const ratio = offset / rect.width;
+        setSplitRatio(ratio);
+      }
+    },
+    { passive: false },
+  );
 
   function endColDrag() {
     if (isDraggingCol) {
@@ -1028,10 +1145,14 @@
 
   function setConsoleHeight(height) {
     if (!consoleDrawer || !editorPane) return;
-    const paneHeight = editorPane.clientHeight || editorPane.getBoundingClientRect().height;
+    const paneHeight =
+      editorPane.clientHeight || editorPane.getBoundingClientRect().height;
     const minHeight = 32;
     const maxHeight = Math.max(minHeight + 60, paneHeight - 100);
-    const clamped = Math.max(minHeight, Math.min(maxHeight, Math.round(height)));
+    const clamped = Math.max(
+      minHeight,
+      Math.min(maxHeight, Math.round(height)),
+    );
 
     consoleDrawer.style.flex = `0 0 ${clamped}px`;
     consoleDrawer.style.height = `${clamped}px`;
@@ -1046,7 +1167,10 @@
     updateMonacoLayout();
   }
 
-  const savedConsoleHeight = parseFloat(localStorage.getItem("labcast_console_height") || String(DEFAULT_CONSOLE_HEIGHT));
+  const savedConsoleHeight = parseFloat(
+    localStorage.getItem("labcast_console_height") ||
+      String(DEFAULT_CONSOLE_HEIGHT),
+  );
   if (!isNaN(savedConsoleHeight)) {
     setConsoleHeight(savedConsoleHeight);
   }
@@ -1056,7 +1180,8 @@
     isDraggingRow = true;
     startRowY = clientY;
     startConsoleHeight = consoleDrawer.getBoundingClientRect().height;
-    startEditorPaneHeight = editorPane.clientHeight || editorPane.getBoundingClientRect().height;
+    startEditorPaneHeight =
+      editorPane.clientHeight || editorPane.getBoundingClientRect().height;
     document.body.classList.add("is-resizing", "is-resizing-row");
   }
 
@@ -1065,11 +1190,15 @@
       startRowDrag(e.clientY, e.target);
       e.preventDefault();
     });
-    consoleGutter.addEventListener("touchstart", (e) => {
-      if (e.touches.length === 1) {
-        startRowDrag(e.touches[0].clientY, e.target);
-      }
-    }, { passive: false });
+    consoleGutter.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length === 1) {
+          startRowDrag(e.touches[0].clientY, e.target);
+        }
+      },
+      { passive: false },
+    );
     consoleGutter.addEventListener("dblclick", () => {
       setConsoleHeight(DEFAULT_CONSOLE_HEIGHT);
     });
@@ -1081,17 +1210,24 @@
       startRowDrag(e.clientY, e.target);
       e.preventDefault();
     });
-    header.addEventListener("touchstart", (e) => {
-      if (e.target.closest("button")) return;
-      if (e.touches.length === 1) {
-        startRowDrag(e.touches[0].clientY, e.target);
-      }
-    }, { passive: false });
+    header.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.target.closest("button")) return;
+        if (e.touches.length === 1) {
+          startRowDrag(e.touches[0].clientY, e.target);
+        }
+      },
+      { passive: false },
+    );
     header.addEventListener("dblclick", (e) => {
       if (e.target.closest("button")) return;
       const curHeight = consoleDrawer.getBoundingClientRect().height;
       if (curHeight <= 40) {
-        const saved = parseFloat(localStorage.getItem("labcast_console_height") || String(DEFAULT_CONSOLE_HEIGHT));
+        const saved = parseFloat(
+          localStorage.getItem("labcast_console_height") ||
+            String(DEFAULT_CONSOLE_HEIGHT),
+        );
         setConsoleHeight(saved > 40 ? saved : DEFAULT_CONSOLE_HEIGHT);
       } else {
         setConsoleHeight(32);
@@ -1103,7 +1239,10 @@
     toggleConsoleBtn.addEventListener("click", () => {
       const curHeight = consoleDrawer.getBoundingClientRect().height;
       if (curHeight <= 40) {
-        const saved = parseFloat(localStorage.getItem("labcast_console_height") || String(DEFAULT_CONSOLE_HEIGHT));
+        const saved = parseFloat(
+          localStorage.getItem("labcast_console_height") ||
+            String(DEFAULT_CONSOLE_HEIGHT),
+        );
         setConsoleHeight(saved > 40 ? saved : DEFAULT_CONSOLE_HEIGHT);
       } else {
         setConsoleHeight(32);
@@ -1116,7 +1255,10 @@
       const deltaY = startRowY - e.clientY;
       const minHeight = 32;
       const maxHeight = Math.max(minHeight + 60, startEditorPaneHeight - 100);
-      const clamped = Math.max(minHeight, Math.min(maxHeight, Math.round(startConsoleHeight + deltaY)));
+      const clamped = Math.max(
+        minHeight,
+        Math.min(maxHeight, Math.round(startConsoleHeight + deltaY)),
+      );
       consoleDrawer.style.flex = `0 0 ${clamped}px`;
       consoleDrawer.style.height = `${clamped}px`;
       consoleDrawer.style.maxHeight = `${clamped}px`;
@@ -1124,18 +1266,25 @@
     }
   });
 
-  window.addEventListener("touchmove", (e) => {
-    if (isDraggingRow && e.touches.length === 1) {
-      const deltaY = startRowY - e.touches[0].clientY;
-      const minHeight = 32;
-      const maxHeight = Math.max(minHeight + 60, startEditorPaneHeight - 100);
-      const clamped = Math.max(minHeight, Math.min(maxHeight, Math.round(startConsoleHeight + deltaY)));
-      consoleDrawer.style.flex = `0 0 ${clamped}px`;
-      consoleDrawer.style.height = `${clamped}px`;
-      consoleDrawer.style.maxHeight = `${clamped}px`;
-      updateMonacoLayout();
-    }
-  }, { passive: false });
+  window.addEventListener(
+    "touchmove",
+    (e) => {
+      if (isDraggingRow && e.touches.length === 1) {
+        const deltaY = startRowY - e.touches[0].clientY;
+        const minHeight = 32;
+        const maxHeight = Math.max(minHeight + 60, startEditorPaneHeight - 100);
+        const clamped = Math.max(
+          minHeight,
+          Math.min(maxHeight, Math.round(startConsoleHeight + deltaY)),
+        );
+        consoleDrawer.style.flex = `0 0 ${clamped}px`;
+        consoleDrawer.style.height = `${clamped}px`;
+        consoleDrawer.style.maxHeight = `${clamped}px`;
+        updateMonacoLayout();
+      }
+    },
+    { passive: false },
+  );
 
   function endRowDrag() {
     if (isDraggingRow) {
@@ -1144,7 +1293,10 @@
       const finalHeight = consoleDrawer.getBoundingClientRect().height;
       if (finalHeight > 40) {
         try {
-          localStorage.setItem("labcast_console_height", Math.round(finalHeight).toString());
+          localStorage.setItem(
+            "labcast_console_height",
+            Math.round(finalHeight).toString(),
+          );
         } catch (_) {}
       }
       updateMonacoLayout();
@@ -1159,8 +1311,10 @@
   // ---------------------------------------------------------------------------
   let collapsedPane = null;
 
-  const CHEVRON_RIGHT_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>';
-  const CHEVRON_LEFT_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
+  const CHEVRON_RIGHT_SVG =
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>';
+  const CHEVRON_LEFT_SVG =
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
 
   function updateCollapseState() {
     if (collapsedPane === "video") {
@@ -1184,7 +1338,8 @@
       }
       if (collapseEditorBtn) {
         collapseEditorBtn.disabled = true;
-        collapseEditorBtn.title = "Cannot collapse editor while video is collapsed";
+        collapseEditorBtn.title =
+          "Cannot collapse editor while video is collapsed";
       }
     } else if (collapsedPane === "editor") {
       editorPane.classList.add("pane-collapsed");
@@ -1207,13 +1362,17 @@
       }
       if (collapseVideoBtn) {
         collapseVideoBtn.disabled = true;
-        collapseVideoBtn.title = "Cannot collapse video while editor is collapsed";
+        collapseVideoBtn.title =
+          "Cannot collapse video while editor is collapsed";
       }
     } else {
       videoPane.classList.remove("pane-collapsed", "pane-full");
       editorPane.classList.remove("pane-collapsed", "pane-full");
 
-      gutter.classList.remove("gutter-collapsed-left", "gutter-collapsed-right");
+      gutter.classList.remove(
+        "gutter-collapsed-left",
+        "gutter-collapsed-right",
+      );
 
       if (gutterRestoreBtn) {
         gutterRestoreBtn.hidden = true;
@@ -1229,7 +1388,9 @@
       }
 
       if (window.innerWidth >= 900) {
-        const curSplit = parseFloat(localStorage.getItem("labcast_editor_split") || "0.5");
+        const curSplit = parseFloat(
+          localStorage.getItem("labcast_editor_split") || "0.5",
+        );
         setSplitRatio(curSplit);
       }
     }
@@ -1277,7 +1438,9 @@
       editorPane.style.flex = "";
       editorPane.style.maxWidth = "";
     } else {
-      const curSplit = parseFloat(localStorage.getItem("labcast_editor_split") || "0.5");
+      const curSplit = parseFloat(
+        localStorage.getItem("labcast_editor_split") || "0.5",
+      );
       setSplitRatio(curSplit);
     }
     if (monacoInstance) monacoInstance.layout();

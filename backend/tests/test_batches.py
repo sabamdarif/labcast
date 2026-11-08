@@ -6,7 +6,6 @@ This is the replacement for the old device/IP identity layer, so it covers both
 the parser in isolation and the full upload -> join -> attendance path.
 """
 
-
 import datetime
 
 import pytest
@@ -327,9 +326,7 @@ def test_ban_and_unban_a_roll(client):
     client.post(reverse("batch-ban", kwargs={"pk": batch.pk}), {"roll_number": "21CS014"})
     assert BannedRoll.is_banned(batch, "21CS014")
 
-    client.post(
-        reverse("batch-unban", kwargs={"pk": batch.pk, "roll_number": "21CS014"})
-    )
+    client.post(reverse("batch-unban", kwargs={"pk": batch.pk, "roll_number": "21CS014"}))
     assert not BannedRoll.is_banned(batch, "21CS014")
 
 

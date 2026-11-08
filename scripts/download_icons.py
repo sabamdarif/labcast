@@ -50,7 +50,7 @@ UNICODES = (
     "U+F111,"  # fa-circle
     "U+F013,"  # fa-gear
     "U+F0F3,"  # fa-bell
-    "U+F044"   # fa-pen-to-square, fa-edit
+    "U+F044"  # fa-pen-to-square, fa-edit
 )
 
 FONT_URL = (

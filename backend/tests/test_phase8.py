@@ -32,12 +32,8 @@ def _teacher(name: str = "p8_teacher") -> User:
     return User.objects.create_user(name, password="pass", is_teacher=True)
 
 
-
-
 def _active_class(teacher: User) -> LabClass:
-    cls = LabClass.objects.create(
-        name="Phase 8 Test Class", teacher=teacher, batch=_batch(teacher)
-    )
+    cls = LabClass.objects.create(name="Phase 8 Test Class", teacher=teacher, batch=_batch(teacher))
     cls.start()
     return cls
 
@@ -312,4 +308,3 @@ def test_compiler_assets_vendored_and_accessible(client):
         assert resp.status_code == 200, f"Expected /static/vendor/compilers/{comp} to be accessible"
         content = b"".join(resp.streaming_content)
         assert len(content) > 100
-

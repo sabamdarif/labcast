@@ -191,11 +191,11 @@ size. Read the current header first, then apply:
   diff of these stays trivial.
 - Substantive, header changes: any change to logic, behavior, a fix, or a new
   check or feature, even a single line.
-  - Already listed and the current year falls inside their range: no change.
-  - Already listed, current year outside it: extend the range, so `2026 Alice`
-    becomes `2026-2027 Alice`. Don't duplicate.
-  - Not listed yet: append a line below the existing ones, in contribution
-    order. Never replace or reorder what's there.
+    - Already listed and the current year falls inside their range: no change.
+    - Already listed, current year outside it: extend the range, so `2026 Alice`
+      becomes `2026-2027 Alice`. Don't duplicate.
+    - Not listed yet: append a line below the existing ones, in contribution
+      order. Never replace or reorder what's there.
 
 Fix a wrong header whenever you are in a file, including where your change did
 not touch what it got wrong.

@@ -6,361 +6,377 @@
 <link rel="stylesheet" href="{% static 'css/leetcode_drawer.css' %}">
 {% endblock %}
 {% block content %}
-  <a href="{% url 'batch-detail' lab_class.batch.pk %}" class="back-link">
-    <i class="fa-solid fa-arrow-left"></i> {{ lab_class.batch.name }}
-  </a>
+<a href="{% url 'batch-detail' lab_class.batch.pk %}" class="back-link">
+  <i class="fa-solid fa-arrow-left"></i> {{ lab_class.batch.name }}
+</a>
 
-  <div class="flex flex-wrap items-center justify-between gap-1 mb-3">
-    <div>
-      <h1 style="margin-bottom: 0.25rem;">
-        {{ lab_class.display_name }}
-        {% if lab_class.status != "PENDING" %}
-          <span class="mono text-sm text-muted">#{{ lab_class.code }}</span>
-        {% endif %}
-      </h1>
-      <p class="text-sm text-muted">
-        Cohort: <strong>{{ lab_class.batch.name }}</strong>
-        {% if lab_class.semester %}
-          &middot; Semester <strong>{{ lab_class.semester }}</strong>
-        {% endif %}
-        &middot; Created: <span class="mono">{{ lab_class.created_at|date:"Y-m-d H:i" }}</span>
-      </p>
-    </div>
-    <div class="flex gap-1 items-center">
-      {% if lab_class.status == "PENDING" %}
-        <form method="post" action="{% url 'classes:start' lab_class.code %}" class="inline-form">
-          {% csrf_token %}
-          <button type="submit" class="btn btn-primary">
-            <i class="fa-solid fa-play"></i> Start class
-          </button>
-        </form>
-      {% elif lab_class.status == "ACTIVE" %}
-        <form method="post" action="{% url 'classes:stop' lab_class.code %}" class="inline-form" onsubmit="return confirm('End this class now? Students will be disconnected.')">
-          {% csrf_token %}
-          <button type="submit" class="btn btn-outline btn-outline-danger">
-            <i class="fa-solid fa-stop"></i> End class
-          </button>
-        </form>
+<div class="flex flex-wrap items-center justify-between gap-1 mb-3">
+  <div>
+    <h1 style="margin-bottom: 0.25rem;">
+      {{ lab_class.display_name }}
+      {% if lab_class.status != "PENDING" %}
+      <span class="mono text-sm text-muted">#{{ lab_class.code }}</span>
       {% endif %}
-      {% if lab_class.status != "ACTIVE" %}
-        <form method="post" action="{% url 'classes:delete' lab_class.code %}" class="inline-form" onsubmit="return confirm('Delete this class?')">
-          {% csrf_token %}
-          <button type="submit" class="btn btn-outline btn-outline-danger">
-            <i class="fa-solid fa-trash"></i> Delete class
-          </button>
-        </form>
+    </h1>
+    <p class="text-sm text-muted">
+      Cohort: <strong>{{ lab_class.batch.name }}</strong>
+      {% if lab_class.semester %}
+      &middot; Semester <strong>{{ lab_class.semester }}</strong>
       {% endif %}
-    </div>
+      &middot; Created: <span class="mono">{{ lab_class.created_at|date:"Y-m-d H:i" }}</span>
+    </p>
   </div>
+  <div class="flex gap-1 items-center">
+    {% if lab_class.status == "PENDING" %}
+    <form method="post" action="{% url 'classes:start' lab_class.code %}" class="inline-form">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-primary">
+        <i class="fa-solid fa-play"></i> Start class
+      </button>
+    </form>
+    {% elif lab_class.status == "ACTIVE" %}
+    <form method="post" action="{% url 'classes:stop' lab_class.code %}" class="inline-form"
+      onsubmit="return confirm('End this class now? Students will be disconnected.')">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline btn-outline-danger">
+        <i class="fa-solid fa-stop"></i> End class
+      </button>
+    </form>
+    {% endif %}
+    {% if lab_class.status != "ACTIVE" %}
+    <form method="post" action="{% url 'classes:delete' lab_class.code %}" class="inline-form"
+      onsubmit="return confirm('Delete this class?')">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline btn-outline-danger">
+        <i class="fa-solid fa-trash"></i> Delete class
+      </button>
+    </form>
+    {% endif %}
+  </div>
+</div>
 
-  {% if lab_class.status == "PENDING" %}
-  <div class="card mb-3">
-    <div class="card-body text-center" style="padding: 2.5rem 1rem;">
-      <i class="fa-solid fa-tv fa-2x text-muted mb-2"></i>
-      <h3 style="margin-bottom: 0.5rem;">Class not started</h3>
-      <p class="text-sm text-muted mb-0">Click <strong>Start class</strong> in the top right to begin broadcasting to students.</p>
-    </div>
+{% if lab_class.status == "PENDING" %}
+<div class="card mb-3">
+  <div class="card-body text-center" style="padding: 2.5rem 1rem;">
+    <i class="fa-solid fa-tv fa-2x text-muted mb-2"></i>
+    <h3 style="margin-bottom: 0.5rem;">Class not started</h3>
+    <p class="text-sm text-muted mb-0">Click <strong>Start class</strong> in the top right to begin broadcasting to
+      students.</p>
+  </div>
+</div>
+{% endif %}
+
+{% if lab_class.status == "ACTIVE" %}
+<div class="pin-banner">
+  <span class="pin-banner-label">Classroom PIN &middot; Project for Students</span>
+  <div class="pin-display">{{ lab_class.code }}</div>
+  {% if join_url %}
+  <div class="pin-banner-link-row">
+    <i class="fa-solid fa-link pin-banner-link-icon"></i>
+    <input type="text" id="detail-join-url" readonly value="{{ join_url }}" class="pin-banner-url-input"
+      onclick="this.select()" title="Click to copy URL">
+    <button type="button" class="pin-banner-copy-btn" id="detail-copy-btn" onclick="copyDetailUrl()">
+      <i class="fa-solid fa-copy"></i>
+      <span>Copy Link</span>
+    </button>
   </div>
   {% endif %}
+  <p class="pin-banner-hint">Students join at the home page by entering this 6-digit PIN or using the link above.</p>
+  <span class="sr-only" data-legacy-url="/class/{{ lab_class.code }}/" style="display:none">/class/{{ lab_class.code
+    }}/</span>
+</div>
+{% endif %}
 
-  {% if lab_class.status == "ACTIVE" %}
-  <div class="pin-banner">
-    <span class="pin-banner-label">Classroom PIN &middot; Project for Students</span>
-    <div class="pin-display">{{ lab_class.code }}</div>
-    {% if join_url %}
-    <div class="pin-banner-link-row">
-      <i class="fa-solid fa-link pin-banner-link-icon"></i>
-      <input type="text" id="detail-join-url" readonly value="{{ join_url }}" class="pin-banner-url-input" onclick="this.select()" title="Click to copy URL">
-      <button type="button" class="pin-banner-copy-btn" id="detail-copy-btn" onclick="copyDetailUrl()">
-        <i class="fa-solid fa-copy"></i>
-        <span>Copy Link</span>
+{% if lab_class.status == "ACTIVE" %}
+<section class="stats-grid mb-3">
+  <div class="stat-card">
+    <h3>Enrolled Roster</h3>
+    <span class="stat-value">{{ total_students }}</span>
+    <span class="stat-label">TOTAL ON ROSTER</span>
+  </div>
+  <div class="stat-card">
+    <h3>In Class</h3>
+    <span class="stat-value" id="stat-roster-count">{{ joined_count }}</span>
+    <span class="stat-label">STUDENTS JOINED</span>
+  </div>
+  <div class="stat-card">
+    <h3>Live Viewers</h3>
+    <span class="stat-value" id="viewer-count">0</span>
+    <span class="stat-label">WATCHING STREAM</span>
+  </div>
+  <div class="stat-card">
+    <h3>Screen Broadcast</h3>
+    <div class="stat-status-line">
+      <span class="dot" id="status-dot"></span>
+      <span class="stat-value-sub" id="status" style="font-weight: 700; font-size: 1.25rem;">Ready</span>
+    </div>
+    <span class="stat-label">STREAM STATUS</span>
+  </div>
+</section>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <div class="flex flex-wrap items-center justify-between gap-1">
+      <div class="flex items-center gap-1">
+        <i class="fa-solid fa-tv text-primary" style="font-size: 1.125rem;"></i>
+        <div>
+          <h2 style="font-size: 1rem; margin: 0; font-weight: 600;">Screen Broadcast</h2>
+          <span class="text-xs text-muted">Stream your display to all connected student screens</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-1">
+        <button id="start-btn" class="btn btn-primary" onclick="startBroadcast()">
+          <i class="fa-solid fa-desktop"></i> Share Screen
+        </button>
+        <button id="stop-btn" class="btn btn-outline btn-outline-danger" disabled>
+          <i class="fa-solid fa-stop"></i> Stop Sharing
+        </button>
+      </div>
+    </div>
+
+    <div id="preview-wrapper"
+      style="display:none; margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 1rem;">
+      <div class="preview-video-container">
+        <video id="preview" muted playsinline autoplay></video>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Live In-Class Challenge Section -->
+<div id="live-question-section" class="mb-3">
+  <!-- Active Challenge Summary Banner (visible when a challenge is published) -->
+  <div id="active-challenge-banner" class="card mb-2" style="display: none;">
+    <div class="card-body flex flex-wrap items-center justify-between gap-1" style="padding: 0.75rem 1.25rem;">
+      <div class="flex items-center gap-1">
+        <span class="badge badge-success"><i class="fa-solid fa-circle-play"></i> LIVE CHALLENGE</span>
+        <span class="font-semibold text-sm" id="active-challenge-title">Challenge Title</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-muted" id="active-challenge-stats">0 / 0 Submitted</span>
+        <button type="button" class="btn btn-xs btn-outline btn-outline-danger" id="btn-withdraw-active">
+          <i class="fa-solid fa-ban"></i> Withdraw from Students
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Challenge Toolbar Card -->
+  <div class="card mb-2">
+    <div class="card-body flex flex-wrap items-center justify-between gap-1" style="padding: 0.75rem 1.25rem;">
+      <div class="flex items-center gap-1">
+        <i class="fa-solid fa-code text-primary"></i>
+        <div>
+          <span class="font-semibold text-sm">In-Class Coding Challenges</span>
+          <span class="text-xs text-muted" style="display: block;">Present LeetCode-style problems live to
+            students</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-1">
+        <div class="question-pills-row" id="challenge-pills-row"></div>
+        <button type="button" class="btn btn-xs btn-outline" id="btn-add-challenge-q" title="Add another challenge">
+          <i class="fa-solid fa-plus"></i> New
+        </button>
+        <button type="button" class="btn btn-xs btn-primary" id="btn-publish-active" style="display: none;">
+          <i class="fa-solid fa-paper-plane"></i> Publish to Students
+        </button>
+        <button type="button" class="btn btn-xs btn-outline btn-outline-danger" id="btn-withdraw-toolbar"
+          style="display: none;">
+          <i class="fa-solid fa-ban"></i> Withdraw
+        </button>
+        <button type="button" class="btn btn-xs btn-outline" id="btn-toggle-challenge-workbench" style="display: none;">
+          <i class="fa-solid fa-pen-to-square"></i> Open Question Editor
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Question Editor Workbench (collapsible) -->
+  <div id="question-workbench-card" class="card mb-3" style="display: none;">
+    {% include "exams/_question_builder_form.html" %}
+  </div>
+</div>
+{% endif %}
+
+{% if lab_class.status == "ENDED" %}
+<section class="stats-grid mb-3">
+  <div class="stat-card">
+    <h3>Enrolled Roster</h3>
+    <span class="stat-value">{{ total_students }}</span>
+    <span class="stat-label">TOTAL ON ROSTER</span>
+  </div>
+  <div class="stat-card">
+    <h3>Attended</h3>
+    <span class="stat-value">{{ attendance_count }}</span>
+    <span class="stat-label">PRESENT IN CLASS</span>
+  </div>
+  <div class="stat-card">
+    <h3>Absent</h3>
+    <span class="stat-value">{{ absent_count }}</span>
+    <span class="stat-label">ON THE ROSTER</span>
+  </div>
+</section>
+
+<div class="card mb-3">
+  <div class="card-body pb-0">
+    <h2>Attendance Record &middot; {{ lab_class.ended_at|date:"Y-m-d H:i" }}</h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ROLL</th>
+          <th>STUDENT NAME</th>
+          <th>STATUS</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in attendance_rows %}
+        <tr>
+          <td class="mono font-semibold">{{ row.roll_number }}</td>
+          <td>{{ row.name }}</td>
+          <td>
+            {% if row.present %}
+            <span class="badge badge-success"><i class="fa-solid fa-check"></i> Present</span>
+            {% else %}
+            <span class="badge badge-danger">Absent</span>
+            {% endif %}
+            {% if row.banned %}
+            <span class="badge badge-blocked" style="margin-left: 0.35rem;"><i class="fa-solid fa-shield-halved"></i>
+              Banned</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="card mb-3">
+  <div class="card-body pb-0 flex items-center justify-between">
+    <h2>In class now</h2>
+    <div class="flex items-center gap-1">
+      <button type="button" class="btn btn-xs btn-outline" onclick="fetchRoster()">
+        <i class="fa-solid fa-arrows-rotate"></i> Refresh
       </button>
     </div>
-    {% endif %}
-    <p class="pin-banner-hint">Students join at the home page by entering this 6-digit PIN or using the link above.</p>
-    <span class="sr-only" data-legacy-url="/class/{{ lab_class.code }}/" style="display:none">/class/{{ lab_class.code }}/</span>
   </div>
-  {% endif %}
-
-  {% if lab_class.status == "ACTIVE" %}
-  <section class="stats-grid mb-3">
-    <div class="stat-card">
-      <h3>Enrolled Roster</h3>
-      <span class="stat-value">{{ total_students }}</span>
-      <span class="stat-label">TOTAL ON ROSTER</span>
-    </div>
-    <div class="stat-card">
-      <h3>In Class</h3>
-      <span class="stat-value" id="stat-roster-count">{{ joined_count }}</span>
-      <span class="stat-label">STUDENTS JOINED</span>
-    </div>
-    <div class="stat-card">
-      <h3>Live Viewers</h3>
-      <span class="stat-value" id="viewer-count">0</span>
-      <span class="stat-label">WATCHING STREAM</span>
-    </div>
-    <div class="stat-card">
-      <h3>Screen Broadcast</h3>
-      <div class="stat-status-line">
-        <span class="dot" id="status-dot"></span>
-        <span class="stat-value-sub" id="status" style="font-weight: 700; font-size: 1.25rem;">Ready</span>
-      </div>
-      <span class="stat-label">STREAM STATUS</span>
-    </div>
-  </section>
-
-  <div class="card mb-3">
-    <div class="card-body">
-      <div class="flex flex-wrap items-center justify-between gap-1">
-        <div class="flex items-center gap-1">
-          <i class="fa-solid fa-tv text-primary" style="font-size: 1.125rem;"></i>
-          <div>
-            <h2 style="font-size: 1rem; margin: 0; font-weight: 600;">Screen Broadcast</h2>
-            <span class="text-xs text-muted">Stream your display to all connected student screens</span>
-          </div>
-        </div>
-        <div class="flex items-center gap-1">
-          <button id="start-btn" class="btn btn-primary" onclick="startBroadcast()">
-            <i class="fa-solid fa-desktop"></i> Share Screen
-          </button>
-          <button id="stop-btn" class="btn btn-outline btn-outline-danger" disabled>
-            <i class="fa-solid fa-stop"></i> Stop Sharing
-          </button>
-        </div>
-      </div>
-
-      <div id="preview-wrapper" style="display:none; margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 1rem;">
-        <div class="preview-video-container">
-          <video id="preview" muted playsinline autoplay></video>
-        </div>
-      </div>
-    </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ROLL</th>
+          <th>STUDENT NAME</th>
+          <th>JOINED</th>
+          <th>CHALLENGE</th>
+          <th style="text-align: right;">ACTIONS</th>
+        </tr>
+      </thead>
+      <tbody id="roster-body">
+        {% for row in roster %}
+        <tr data-roll="{{ row.roll_number }}" {% if row.is_banned %} class="text-muted" {% endif %}>
+          <td class="mono font-semibold">{{ row.roll_number }}</td>
+          <td>
+            {{ row.name }}
+            {% if row.is_banned %}
+            <span class="badge badge-blocked" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;">
+              <i class="fa-solid fa-shield-halved"></i> Banned
+            </span>
+            {% endif %}
+          </td>
+          <td class="text-sm text-muted">{{ row.joined_at|date:"H:i" }}</td>
+          <td class="challenge-status-cell"><span class="text-muted text-xs">—</span></td>
+          <td style="text-align: right;">
+            {% if row.is_banned %}
+            <form method="post" action="{% url 'classes:unban' lab_class.code row.pk %}"
+              class="inline-form roster-action-form" data-action="unban" data-roll="{{ row.roll_number }}"
+              data-id="{{ row.pk }}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-xs btn-outline btn-outline-success">
+                <i class="fa-solid fa-rotate"></i> Unban
+              </button>
+            </form>
+            {% else %}
+            <form method="post" action="{% url 'classes:kick' lab_class.code row.pk %}"
+              class="inline-form roster-action-form" data-action="kick" data-roll="{{ row.roll_number }}"
+              data-id="{{ row.pk }}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-xs btn-outline btn-outline-danger">
+                <i class="fa-solid fa-trash"></i> Remove
+              </button>
+            </form>
+            <form method="post" action="{% url 'classes:ban' lab_class.code row.pk %}"
+              class="inline-form roster-action-form" data-action="ban" data-roll="{{ row.roll_number }}"
+              data-id="{{ row.pk }}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-xs btn-outline btn-outline-danger">
+                <i class="fa-solid fa-shield-halved"></i> Ban
+              </button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr id="empty-roster-row">
+          <td colspan="5" class="text-center text-muted" style="padding: 2rem;">
+            No students have joined yet.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
+</div>
 
-  <!-- Live In-Class Challenge Section -->
-  <div id="live-question-section" class="mb-3">
-    <!-- Active Challenge Summary Banner (visible when a challenge is published) -->
-    <div id="active-challenge-banner" class="card mb-2" style="display: none;">
-      <div class="card-body flex flex-wrap items-center justify-between gap-1" style="padding: 0.75rem 1.25rem;">
-        <div class="flex items-center gap-1">
-          <span class="badge badge-success"><i class="fa-solid fa-circle-play"></i> LIVE CHALLENGE</span>
-          <span class="font-semibold text-sm" id="active-challenge-title">Challenge Title</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="text-xs text-muted" id="active-challenge-stats">0 / 0 Submitted</span>
-          <button type="button" class="btn btn-xs btn-outline btn-outline-danger" id="btn-withdraw-active">
-            <i class="fa-solid fa-ban"></i> Withdraw from Students
-          </button>
-        </div>
+<!-- Student Code Submission Modal -->
+<div id="student-code-modal" class="modal-overlay" style="display: none;">
+  <div class="modal modal-md">
+    <div class="modal-header">
+      <div>
+        <h3 id="modal-student-title" style="margin-bottom: 0.15rem;">Student Submission</h3>
+        <span class="text-xs text-muted" id="modal-student-subtitle"></span>
       </div>
+      <button type="button" class="modal-close" onclick="closeStudentCodeModal()"
+        aria-label="Close modal">&times;</button>
     </div>
-
-    <!-- Challenge Toolbar Card -->
-    <div class="card mb-2">
-      <div class="card-body flex flex-wrap items-center justify-between gap-1" style="padding: 0.75rem 1.25rem;">
-        <div class="flex items-center gap-1">
-          <i class="fa-solid fa-code text-primary"></i>
-          <div>
-            <span class="font-semibold text-sm">In-Class Coding Challenges</span>
-            <span class="text-xs text-muted" style="display: block;">Present LeetCode-style problems live to students</span>
-          </div>
-        </div>
-        <div class="flex items-center gap-1">
-          <div class="question-pills-row" id="challenge-pills-row"></div>
-          <button type="button" class="btn btn-xs btn-outline" id="btn-add-challenge-q" title="Add another challenge">
-            <i class="fa-solid fa-plus"></i> New
-          </button>
-          <button type="button" class="btn btn-xs btn-primary" id="btn-publish-active" style="display: none;">
-            <i class="fa-solid fa-paper-plane"></i> Publish to Students
-          </button>
-          <button type="button" class="btn btn-xs btn-outline btn-outline-danger" id="btn-withdraw-toolbar" style="display: none;">
-            <i class="fa-solid fa-ban"></i> Withdraw
-          </button>
-          <button type="button" class="btn btn-xs btn-outline" id="btn-toggle-challenge-workbench" style="display: none;">
-            <i class="fa-solid fa-pen-to-square"></i> Open Question Editor
-          </button>
-        </div>
+    <div class="modal-body">
+      <div class="flex items-center justify-between mb-2">
+        <span class="badge badge-primary text-xs" id="modal-code-lang">PYTHON</span>
+        <button type="button" class="btn btn-xs btn-outline" id="btn-copy-modal-code" onclick="copyModalCode()">
+          <i class="fa-solid fa-copy"></i> Copy Code
+        </button>
       </div>
-    </div>
-
-    <!-- Question Editor Workbench (collapsible) -->
-    <div id="question-workbench-card" class="card mb-3" style="display: none;">
-      {% include "exams/_question_builder_form.html" %}
+      <pre class="submission-modal-code" id="modal-code-display"><code id="modal-code-content"></code></pre>
+      <div id="modal-test-results-section" class="mt-3">
+        <h4 class="text-xs font-semibold text-muted mb-1">Test Evaluation:</h4>
+        <div id="modal-test-results-container"></div>
+      </div>
     </div>
   </div>
-  {% endif %}
-
-  {% if lab_class.status == "ENDED" %}
-    <section class="stats-grid mb-3">
-      <div class="stat-card">
-        <h3>Enrolled Roster</h3>
-        <span class="stat-value">{{ total_students }}</span>
-        <span class="stat-label">TOTAL ON ROSTER</span>
-      </div>
-      <div class="stat-card">
-        <h3>Attended</h3>
-        <span class="stat-value">{{ attendance_count }}</span>
-        <span class="stat-label">PRESENT IN CLASS</span>
-      </div>
-      <div class="stat-card">
-        <h3>Absent</h3>
-        <span class="stat-value">{{ absent_count }}</span>
-        <span class="stat-label">ON THE ROSTER</span>
-      </div>
-    </section>
-
-    <div class="card mb-3">
-      <div class="card-body pb-0">
-        <h2>Attendance Record &middot; {{ lab_class.ended_at|date:"Y-m-d H:i" }}</h2>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>ROLL</th>
-              <th>STUDENT NAME</th>
-              <th>STATUS</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for row in attendance_rows %}
-              <tr>
-                <td class="mono font-semibold">{{ row.roll_number }}</td>
-                <td>{{ row.name }}</td>
-                <td>
-                  {% if row.present %}
-                    <span class="badge badge-success"><i class="fa-solid fa-check"></i> Present</span>
-                  {% else %}
-                    <span class="badge badge-danger">Absent</span>
-                  {% endif %}
-                  {% if row.banned %}
-                    <span class="badge badge-blocked" style="margin-left: 0.35rem;"><i class="fa-solid fa-shield-halved"></i> Banned</span>
-                  {% endif %}
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  {% else %}
-    <div class="card mb-3">
-      <div class="card-body pb-0 flex items-center justify-between">
-        <h2>In class now</h2>
-        <div class="flex items-center gap-1">
-          <button type="button" class="btn btn-xs btn-outline" onclick="fetchRoster()">
-            <i class="fa-solid fa-arrows-rotate"></i> Refresh
-          </button>
-        </div>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>ROLL</th>
-              <th>STUDENT NAME</th>
-              <th>JOINED</th>
-              <th>CHALLENGE</th>
-              <th style="text-align: right;">ACTIONS</th>
-            </tr>
-          </thead>
-          <tbody id="roster-body">
-            {% for row in roster %}
-              <tr data-roll="{{ row.roll_number }}"{% if row.is_banned %} class="text-muted"{% endif %}>
-                <td class="mono font-semibold">{{ row.roll_number }}</td>
-                <td>
-                  {{ row.name }}
-                  {% if row.is_banned %}
-                    <span class="badge badge-blocked" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;">
-                      <i class="fa-solid fa-shield-halved"></i> Banned
-                    </span>
-                  {% endif %}
-                </td>
-                <td class="text-sm text-muted">{{ row.joined_at|date:"H:i" }}</td>
-                <td class="challenge-status-cell"><span class="text-muted text-xs">—</span></td>
-                <td style="text-align: right;">
-                  {% if row.is_banned %}
-                    <form method="post" action="{% url 'classes:unban' lab_class.code row.pk %}" class="inline-form roster-action-form" data-action="unban" data-roll="{{ row.roll_number }}" data-id="{{ row.pk }}">
-                      {% csrf_token %}
-                      <button type="submit" class="btn btn-xs btn-outline btn-outline-success">
-                        <i class="fa-solid fa-rotate"></i> Unban
-                      </button>
-                    </form>
-                  {% else %}
-                    <form method="post" action="{% url 'classes:kick' lab_class.code row.pk %}" class="inline-form roster-action-form" data-action="kick" data-roll="{{ row.roll_number }}" data-id="{{ row.pk }}">
-                      {% csrf_token %}
-                      <button type="submit" class="btn btn-xs btn-outline btn-outline-danger">
-                        <i class="fa-solid fa-trash"></i> Remove
-                      </button>
-                    </form>
-                    <form method="post" action="{% url 'classes:ban' lab_class.code row.pk %}" class="inline-form roster-action-form" data-action="ban" data-roll="{{ row.roll_number }}" data-id="{{ row.pk }}">
-                      {% csrf_token %}
-                      <button type="submit" class="btn btn-xs btn-outline btn-outline-danger">
-                        <i class="fa-solid fa-shield-halved"></i> Ban
-                      </button>
-                    </form>
-                  {% endif %}
-                </td>
-              </tr>
-            {% empty %}
-              <tr id="empty-roster-row">
-                <td colspan="5" class="text-center text-muted" style="padding: 2rem;">
-                  No students have joined yet.
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- Student Code Submission Modal -->
-    <div id="student-code-modal" class="modal-overlay" style="display: none;">
-      <div class="modal modal-md">
-        <div class="modal-header">
-          <div>
-            <h3 id="modal-student-title" style="margin-bottom: 0.15rem;">Student Submission</h3>
-            <span class="text-xs text-muted" id="modal-student-subtitle"></span>
-          </div>
-          <button type="button" class="modal-close" onclick="closeStudentCodeModal()" aria-label="Close modal">&times;</button>
-        </div>
-        <div class="modal-body">
-          <div class="flex items-center justify-between mb-2">
-            <span class="badge badge-primary text-xs" id="modal-code-lang">PYTHON</span>
-            <button type="button" class="btn btn-xs btn-outline" id="btn-copy-modal-code" onclick="copyModalCode()">
-              <i class="fa-solid fa-copy"></i> Copy Code
-            </button>
-          </div>
-          <pre class="submission-modal-code" id="modal-code-display"><code id="modal-code-content"></code></pre>
-          <div id="modal-test-results-section" class="mt-3">
-            <h4 class="text-xs font-semibold text-muted mb-1">Test Evaluation:</h4>
-            <div id="modal-test-results-container"></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  {% endif %}
+</div>
+{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>
-window.CODE = "{{ lab_class.code }}";
-window.ROOM_ID = "{{ lab_class.code }}";
-window.CSRF = "{{ csrf_token }}";
-window.IS_ACTIVE = {% if lab_class.status == "ACTIVE" %}true{% else %}false{% endif %};
+  window.CODE = "{{ lab_class.code }}";
+  window.ROOM_ID = "{{ lab_class.code }}";
+  window.CSRF = "{{ csrf_token }}";
+  window.IS_ACTIVE = {% if lab_class.status == "ACTIVE" %}true{% else %} false{% endif %};
 
-const CODE = window.CODE;
-const ROOM_ID = window.ROOM_ID;
-const CSRF = window.CSRF;
-const IS_ACTIVE = window.IS_ACTIVE;
+  const CODE = window.CODE;
+  const ROOM_ID = window.ROOM_ID;
+  const CSRF = window.CSRF;
+  const IS_ACTIVE = window.IS_ACTIVE;
 </script>
 {% if lab_class.status == "ACTIVE" %}
 <script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
 {{ turn_ice_servers|json_script:"turn-ice-servers" }}
 <script>
-const LIVEKIT_URL = "{{ livekit_url }}";
-const LIVEKIT_TOKEN = "{{ livekit_token }}";
-const TURN_ICE_SERVERS = JSON.parse(document.getElementById("turn-ice-servers").textContent);
-window.CLASS_QUESTIONS = {{ questions_json|safe }};
+  const LIVEKIT_URL = "{{ livekit_url }}";
+  const LIVEKIT_TOKEN = "{{ livekit_token }}";
+  const TURN_ICE_SERVERS = JSON.parse(document.getElementById("turn-ice-servers").textContent);
+  window.CLASS_QUESTIONS = {{questions_json | safe}};
 </script>
 <script src="{% static 'vendor/marked/marked.min.js' %}"></script>
 <script src="{% static 'js/question_types.js' %}"></script>
@@ -369,78 +385,78 @@ window.CLASS_QUESTIONS = {{ questions_json|safe }};
 {% endif %}
 
 <script>
-function copyDetailUrl() {
-  const input = document.getElementById('detail-join-url');
-  if (!input || !input.value) return;
+  function copyDetailUrl() {
+    const input = document.getElementById('detail-join-url');
+    if (!input || !input.value) return;
 
-  function onCopied() {
-    const btn = document.getElementById('detail-copy-btn');
-    if (!btn) return;
-    btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Copied!</span>';
-    btn.classList.add('copied');
-    setTimeout(() => {
-      btn.innerHTML = '<i class="fa-solid fa-copy"></i> <span>Copy Link</span>';
-      btn.classList.remove('copied');
-    }, 2000);
-  }
+    function onCopied() {
+      const btn = document.getElementById('detail-copy-btn');
+      if (!btn) return;
+      btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Copied!</span>';
+      btn.classList.add('copied');
+      setTimeout(() => {
+        btn.innerHTML = '<i class="fa-solid fa-copy"></i> <span>Copy Link</span>';
+        btn.classList.remove('copied');
+      }, 2000);
+    }
 
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(input.value).then(onCopied).catch(() => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(input.value).then(onCopied).catch(() => {
+        input.select();
+        document.execCommand('copy');
+        onCopied();
+      });
+    } else {
       input.select();
       document.execCommand('copy');
       onCopied();
-    });
-  } else {
-    input.select();
-    document.execCommand('copy');
-    onCopied();
+    }
   }
-}
 
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
-
-let lastRosterSignature = "";
-
-function getChallengeStatusHtml(roll) {
-  if (typeof window.getStudentChallengeStatusHtml === "function") {
-    return window.getStudentChallengeStatusHtml(roll);
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
   }
-  return '<span class="text-muted text-xs">—</span>';
-}
 
-function fetchRoster() {
-  if (!CODE) return;
-  fetch("/classes/" + CODE + "/roster/")
-    .then(r => r.json())
-    .then(data => {
-      const tbody = document.getElementById("roster-body");
-      const statCount = document.getElementById("stat-roster-count");
-      if (statCount && typeof data.count !== "undefined") {
-        statCount.textContent = data.count;
-      }
-      if (!tbody || !data.students) return;
+  let lastRosterSignature = "";
 
-      const currentSignature = data.students.map(s => `${s.id}:${s.roll_number}:${s.is_banned ? 1 : 0}`).join(",");
-      const csrf = (typeof CSRF !== "undefined" && CSRF) ? CSRF : "{{ csrf_token }}";
+  function getChallengeStatusHtml(roll) {
+    if (typeof window.getStudentChallengeStatusHtml === "function") {
+      return window.getStudentChallengeStatusHtml(roll);
+    }
+    return '<span class="text-muted text-xs">—</span>';
+  }
 
-      if (currentSignature !== lastRosterSignature) {
-        lastRosterSignature = currentSignature;
-        tbody.innerHTML = data.students.length
-          ? data.students.map(s => `
+  function fetchRoster() {
+    if (!CODE) return;
+    fetch("/classes/" + CODE + "/roster/")
+      .then(r => r.json())
+      .then(data => {
+        const tbody = document.getElementById("roster-body");
+        const statCount = document.getElementById("stat-roster-count");
+        if (statCount && typeof data.count !== "undefined") {
+          statCount.textContent = data.count;
+        }
+        if (!tbody || !data.students) return;
+
+        const currentSignature = data.students.map(s => `${s.id}:${s.roll_number}:${s.is_banned ? 1 : 0}`).join(",");
+        const csrf = (typeof CSRF !== "undefined" && CSRF) ? CSRF : "{{ csrf_token }}";
+
+        if (currentSignature !== lastRosterSignature) {
+          lastRosterSignature = currentSignature;
+          tbody.innerHTML = data.students.length
+            ? data.students.map(s => `
             <tr data-roll="${escapeHtml(s.roll_number)}"${s.is_banned ? ' class="text-muted"' : ''}>
               <td class="mono font-semibold">${escapeHtml(s.roll_number)}</td>
               <td>
                 ${escapeHtml(s.name)}
                 ${s.is_banned ? '<span class="badge badge-blocked" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;"><i class="fa-solid fa-shield-halved"></i> Banned</span>' : ''}
               </td>
-              <td class="text-sm text-muted">${new Date(s.joined_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</td>
+              <td class="text-sm text-muted">${new Date(s.joined_at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</td>
               <td class="challenge-status-cell">${getChallengeStatusHtml(s.roll_number)}</td>
               <td style="text-align: right;">
                 ${s.is_banned ? `
@@ -462,43 +478,43 @@ function fetchRoster() {
                 `}
               </td>
             </tr>`).join("")
-          : '<tr id="empty-roster-row"><td colspan="5" class="text-center text-muted" style="padding: 2rem;">No students have joined yet.</td></tr>';
-      } else {
-        data.students.forEach(s => {
-          const row = tbody.querySelector(`tr[data-roll="${s.roll_number}"]`);
-          if (row) {
-            const cell = row.querySelector(".challenge-status-cell");
-            if (cell) {
-              const newHtml = getChallengeStatusHtml(s.roll_number);
-              if (cell.innerHTML !== newHtml) {
-                cell.innerHTML = newHtml;
+            : '<tr id="empty-roster-row"><td colspan="5" class="text-center text-muted" style="padding: 2rem;">No students have joined yet.</td></tr>';
+        } else {
+          data.students.forEach(s => {
+            const row = tbody.querySelector(`tr[data-roll="${s.roll_number}"]`);
+            if (row) {
+              const cell = row.querySelector(".challenge-status-cell");
+              if (cell) {
+                const newHtml = getChallengeStatusHtml(s.roll_number);
+                if (cell.innerHTML !== newHtml) {
+                  cell.innerHTML = newHtml;
+                }
               }
             }
-          }
-        });
+          });
+        }
+      })
+      .catch(() => { });
+  }
+
+  function updateRowState(form, action, roll, id) {
+    const row = form.closest("tr");
+    if (!row) return;
+    const actionsCell = row.querySelector("td:last-child");
+    const nameCell = row.querySelector("td:nth-child(2)");
+    const csrf = (typeof CSRF !== "undefined" && CSRF) ? CSRF : "";
+
+    if (action === "ban") {
+      row.classList.add("text-muted");
+      if (nameCell && !nameCell.querySelector(".badge-blocked")) {
+        const badge = document.createElement("span");
+        badge.className = "badge badge-blocked";
+        badge.style.cssText = "margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;";
+        badge.innerHTML = '<i class="fa-solid fa-shield-halved"></i> Banned';
+        nameCell.appendChild(badge);
       }
-    })
-    .catch(() => {});
-}
-
-function updateRowState(form, action, roll, id) {
-  const row = form.closest("tr");
-  if (!row) return;
-  const actionsCell = row.querySelector("td:last-child");
-  const nameCell = row.querySelector("td:nth-child(2)");
-  const csrf = (typeof CSRF !== "undefined" && CSRF) ? CSRF : "";
-
-  if (action === "ban") {
-    row.classList.add("text-muted");
-    if (nameCell && !nameCell.querySelector(".badge-blocked")) {
-      const badge = document.createElement("span");
-      badge.className = "badge badge-blocked";
-      badge.style.cssText = "margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;";
-      badge.innerHTML = '<i class="fa-solid fa-shield-halved"></i> Banned';
-      nameCell.appendChild(badge);
-    }
-    if (actionsCell) {
-      actionsCell.innerHTML = `
+      if (actionsCell) {
+        actionsCell.innerHTML = `
         <form method="post" action="/classes/${CODE}/joined/${id}/unban/" class="inline-form roster-action-form" data-action="unban" data-roll="${escapeHtml(roll)}" data-id="${id}">
           <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
           <button type="submit" class="btn btn-xs btn-outline btn-outline-success">
@@ -506,15 +522,15 @@ function updateRowState(form, action, roll, id) {
           </button>
         </form>
       `;
-    }
-  } else if (action === "unban") {
-    row.classList.remove("text-muted");
-    if (nameCell) {
-      const badge = nameCell.querySelector(".badge-blocked");
-      if (badge) badge.remove();
-    }
-    if (actionsCell) {
-      actionsCell.innerHTML = `
+      }
+    } else if (action === "unban") {
+      row.classList.remove("text-muted");
+      if (nameCell) {
+        const badge = nameCell.querySelector(".badge-blocked");
+        if (badge) badge.remove();
+      }
+      if (actionsCell) {
+        actionsCell.innerHTML = `
         <form method="post" action="/classes/${CODE}/joined/${id}/kick/" class="inline-form roster-action-form" data-action="kick" data-roll="${escapeHtml(roll)}" data-id="${id}">
           <input type="hidden" name="csrfmiddlewaretoken" value="${csrf}">
           <button type="submit" class="btn btn-xs btn-outline btn-outline-danger"><i class="fa-solid fa-trash"></i> Remove</button>
@@ -524,60 +540,60 @@ function updateRowState(form, action, roll, id) {
           <button type="submit" class="btn btn-xs btn-outline btn-outline-danger"><i class="fa-solid fa-shield-halved"></i> Ban</button>
         </form>
       `;
-    }
-  }
-}
-
-document.addEventListener("submit", async function(e) {
-  const form = e.target.closest(".roster-action-form");
-  if (!form) return;
-  e.preventDefault();
-
-  const action = form.getAttribute("data-action");
-  const roll = form.getAttribute("data-roll") || "";
-  const id = form.getAttribute("data-id") || "";
-
-  if (action === "ban") {
-    if (!confirm(`Ban ${roll} from this batch?`)) {
-      return;
+      }
     }
   }
 
-  const submitBtn = form.querySelector("button[type=submit]");
-  if (submitBtn) submitBtn.disabled = true;
+  document.addEventListener("submit", async function (e) {
+    const form = e.target.closest(".roster-action-form");
+    if (!form) return;
+    e.preventDefault();
 
-  if (typeof window.broadcastLiveKitData === "function") {
-    const livekitType = action === "ban" ? "STUDENT_BANNED" : (action === "unban" ? "STUDENT_UNBANNED" : "STUDENT_KICKED");
-    window.broadcastLiveKitData({
-      type: livekitType,
-      roll_number: roll,
-      attendance_id: parseInt(id, 10) || id,
-    });
-  }
+    const action = form.getAttribute("data-action");
+    const roll = form.getAttribute("data-roll") || "";
+    const id = form.getAttribute("data-id") || "";
 
-  const csrf = form.querySelector('[name=csrfmiddlewaretoken]')?.value || (typeof CSRF !== "undefined" ? CSRF : "");
-  try {
-    const res = await fetch(form.action, {
-      method: "POST",
-      headers: {
-        "X-Requested-With": "XMLHttpRequest",
-        "X-CSRFToken": csrf,
-      },
-    });
-    if (res.ok) {
-      updateRowState(form, action, roll, id);
-      lastRosterSignature = "";
-      fetchRoster();
+    if (action === "ban") {
+      if (!confirm(`Ban ${roll} from this batch?`)) {
+        return;
+      }
     }
-  } catch (err) {
-    console.error("Failed to execute roster action:", err);
-  } finally {
-    if (submitBtn) submitBtn.disabled = false;
-  }
-});
 
-if (IS_ACTIVE) {
-  setInterval(fetchRoster, 4000);
-}
+    const submitBtn = form.querySelector("button[type=submit]");
+    if (submitBtn) submitBtn.disabled = true;
+
+    if (typeof window.broadcastLiveKitData === "function") {
+      const livekitType = action === "ban" ? "STUDENT_BANNED" : (action === "unban" ? "STUDENT_UNBANNED" : "STUDENT_KICKED");
+      window.broadcastLiveKitData({
+        type: livekitType,
+        roll_number: roll,
+        attendance_id: parseInt(id, 10) || id,
+      });
+    }
+
+    const csrf = form.querySelector('[name=csrfmiddlewaretoken]')?.value || (typeof CSRF !== "undefined" ? CSRF : "");
+    try {
+      const res = await fetch(form.action, {
+        method: "POST",
+        headers: {
+          "X-Requested-With": "XMLHttpRequest",
+          "X-CSRFToken": csrf,
+        },
+      });
+      if (res.ok) {
+        updateRowState(form, action, roll, id);
+        lastRosterSignature = "";
+        fetchRoster();
+      }
+    } catch (err) {
+      console.error("Failed to execute roster action:", err);
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+
+  if (IS_ACTIVE) {
+    setInterval(fetchRoster, 4000);
+  }
 </script>
 {% endblock %}

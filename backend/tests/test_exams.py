@@ -328,13 +328,15 @@ def test_student_submit_and_finish_exam(client, batch):
     submit_url = reverse("exams:submit-api", kwargs={"code": exam.code})
     resp = client.post(
         submit_url,
-        data=json.dumps({
-            "question_id": q1.pk,
-            "language": "python",
-            "code": "print(10)",
-            "passed": True,
-            "test_results": [{"passed": True}],
-        }),
+        data=json.dumps(
+            {
+                "question_id": q1.pk,
+                "language": "python",
+                "code": "print(10)",
+                "passed": True,
+                "test_results": [{"passed": True}],
+            }
+        ),
         content_type="application/json",
     )
     assert resp.status_code == 200
@@ -350,13 +352,15 @@ def test_student_submit_and_finish_exam(client, batch):
     # Submit solution for Q2 (passed)
     client.post(
         submit_url,
-        data=json.dumps({
-            "question_id": q2.pk,
-            "language": "python",
-            "code": "print(20)",
-            "passed": True,
-            "test_results": [{"passed": True}],
-        }),
+        data=json.dumps(
+            {
+                "question_id": q2.pk,
+                "language": "python",
+                "code": "print(20)",
+                "passed": True,
+                "test_results": [{"passed": True}],
+            }
+        ),
         content_type="application/json",
     )
 
@@ -630,11 +634,13 @@ def test_exam_lockout_teacher_unlock_and_auto_submit(client, teacher, batch):
     # Student exits fullscreen: triggers lockout and draft sync
     resp = client.post(
         infraction_url,
-        data=json.dumps({
-            "event_type": "FULLSCREEN_EXIT",
-            "detail": "Exited full screen",
-            "drafts": drafts_payload,
-        }),
+        data=json.dumps(
+            {
+                "event_type": "FULLSCREEN_EXIT",
+                "detail": "Exited full screen",
+                "drafts": drafts_payload,
+            }
+        ),
         content_type="application/json",
     )
     assert resp.status_code == 200
@@ -683,10 +689,12 @@ def test_exam_lockout_teacher_unlock_and_auto_submit(client, teacher, batch):
     # Re-lock via TAB_SWITCH and teacher force-submits
     client.post(
         infraction_url,
-        data=json.dumps({
-            "event_type": "TAB_SWITCH",
-            "detail": "Switched tab",
-        }),
+        data=json.dumps(
+            {
+                "event_type": "TAB_SWITCH",
+                "detail": "Switched tab",
+            }
+        ),
         content_type="application/json",
     )
     participant.refresh_from_db()
@@ -750,4 +758,3 @@ def test_exam_end_auto_submits_unsubmitted_students(client, teacher, batch):
     assert p2_locked.status == ParticipantStatus.SUBMITTED
     assert ExamSubmission.objects.filter(participant=p1, question=q1).exists()
     assert ExamSubmission.objects.filter(participant=p2_locked, question=q1).exists()
-

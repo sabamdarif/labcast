@@ -15,9 +15,24 @@
     str: { c: "char*", cpp: "string", java: "String", python: "str" },
     bool: { c: "bool", cpp: "bool", java: "boolean", python: "bool" },
     float: { c: "double", cpp: "double", java: "double", python: "float" },
-    "list[int]": { c: "int*", cpp: "vector<int>", java: "int[]", python: "list[int]" },
-    "list[str]": { c: "char**", cpp: "vector<string>", java: "String[]", python: "list[str]" },
-    "list[list[int]]": { c: "int**", cpp: "vector<vector<int>>", java: "int[][]", python: "list[list[int]]" },
+    "list[int]": {
+      c: "int*",
+      cpp: "vector<int>",
+      java: "int[]",
+      python: "list[int]",
+    },
+    "list[str]": {
+      c: "char**",
+      cpp: "vector<string>",
+      java: "String[]",
+      python: "list[str]",
+    },
+    "list[list[int]]": {
+      c: "int**",
+      cpp: "vector<vector<int>>",
+      java: "int[][]",
+      python: "list[list[int]]",
+    },
   };
 
   const FRIENDLY_TYPES = [
@@ -39,23 +54,43 @@
         { name: "a", type: "int" },
         { name: "b", type: "int" },
       ],
-      description: "Write a function `add(a, b)` that returns the sum of two integers.\n\n### Example 1:\n**Input:** a = 5, b = 7\n**Output:** 12",
+      description:
+        "Write a function `add(a, b)` that returns the sum of two integers.\n\n### Example 1:\n**Input:** a = 5, b = 7\n**Output:** 12",
       testCases: [
-        { input_params: { a: "5", b: "7" }, input_data: "", expected_output: "12", is_hidden: false },
-        { input_params: { a: "-3", b: "8" }, input_data: "", expected_output: "5", is_hidden: false },
+        {
+          input_params: { a: "5", b: "7" },
+          input_data: "",
+          expected_output: "12",
+          is_hidden: false,
+        },
+        {
+          input_params: { a: "-3", b: "8" },
+          input_data: "",
+          expected_output: "5",
+          is_hidden: false,
+        },
       ],
     },
     array_sum: {
       title: "Array Sum",
       fnName: "sumArray",
       retType: "int",
-      params: [
-        { name: "nums", type: "list[int]" },
-      ],
-      description: "Write a function `sumArray(nums)` that returns the sum of all elements in the array `nums`.\n\n### Example 1:\n**Input:** nums = [1, 2, 3, 4, 5]\n**Output:** 15",
+      params: [{ name: "nums", type: "list[int]" }],
+      description:
+        "Write a function `sumArray(nums)` that returns the sum of all elements in the array `nums`.\n\n### Example 1:\n**Input:** nums = [1, 2, 3, 4, 5]\n**Output:** 15",
       testCases: [
-        { input_params: { nums: "[1, 2, 3, 4, 5]" }, input_data: "", expected_output: "15", is_hidden: false },
-        { input_params: { nums: "[10, -2, 5]" }, input_data: "", expected_output: "13", is_hidden: false },
+        {
+          input_params: { nums: "[1, 2, 3, 4, 5]" },
+          input_data: "",
+          expected_output: "15",
+          is_hidden: false,
+        },
+        {
+          input_params: { nums: "[10, -2, 5]" },
+          input_data: "",
+          expected_output: "13",
+          is_hidden: false,
+        },
       ],
     },
     two_sum: {
@@ -66,23 +101,43 @@
         { name: "nums", type: "list[int]" },
         { name: "target", type: "int" },
       ],
-      description: "Given an array of integers `nums` and an integer `target`, return indices of the two numbers such that they add up to `target`.\n\n### Example 1:\n**Input:** nums = [2, 7, 11, 15], target = 9\n**Output:** [0, 1]",
+      description:
+        "Given an array of integers `nums` and an integer `target`, return indices of the two numbers such that they add up to `target`.\n\n### Example 1:\n**Input:** nums = [2, 7, 11, 15], target = 9\n**Output:** [0, 1]",
       testCases: [
-        { input_params: { nums: "[2, 7, 11, 15]", target: "9" }, input_data: "", expected_output: "[0, 1]", is_hidden: false },
-        { input_params: { nums: "[3, 2, 4]", target: "6" }, input_data: "", expected_output: "[1, 2]", is_hidden: false },
+        {
+          input_params: { nums: "[2, 7, 11, 15]", target: "9" },
+          input_data: "",
+          expected_output: "[0, 1]",
+          is_hidden: false,
+        },
+        {
+          input_params: { nums: "[3, 2, 4]", target: "6" },
+          input_data: "",
+          expected_output: "[1, 2]",
+          is_hidden: false,
+        },
       ],
     },
     palindrome: {
       title: "Valid Palindrome",
       fnName: "isPalindrome",
       retType: "bool",
-      params: [
-        { name: "s", type: "str" },
-      ],
-      description: "Given a string `s`, return `true` if it is a palindrome, or `false` otherwise.\n\n### Example 1:\n**Input:** s = \"racecar\"\n**Output:** true",
+      params: [{ name: "s", type: "str" }],
+      description:
+        'Given a string `s`, return `true` if it is a palindrome, or `false` otherwise.\n\n### Example 1:\n**Input:** s = "racecar"\n**Output:** true',
       testCases: [
-        { input_params: { s: '"racecar"' }, input_data: "", expected_output: "true", is_hidden: false },
-        { input_params: { s: '"hello"' }, input_data: "", expected_output: "false", is_hidden: false },
+        {
+          input_params: { s: '"racecar"' },
+          input_data: "",
+          expected_output: "true",
+          is_hidden: false,
+        },
+        {
+          input_params: { s: '"hello"' },
+          input_data: "",
+          expected_output: "false",
+          is_hidden: false,
+        },
       ],
     },
   };
@@ -91,12 +146,39 @@
     const t = (typeStr || "").trim();
     if (!t || t === "void" || t === "None") return "void";
     if (t === "int") return "int";
-    if (t === "str" || t === "string" || t === "String" || t === "char*" || t === "char *") return "str";
+    if (
+      t === "str" ||
+      t === "string" ||
+      t === "String" ||
+      t === "char*" ||
+      t === "char *"
+    )
+      return "str";
     if (t === "bool" || t === "boolean") return "bool";
     if (t === "float" || t === "double") return "float";
-    if (t === "list[int]" || t === "int*" || t === "int *" || t === "int[]" || t === "vector<int>") return "list[int]";
-    if (t === "list[str]" || t === "char**" || t === "char **" || t === "String[]" || t === "vector<string>") return "list[str]";
-    if (t === "list[list[int]]" || t === "int[][]" || t === "int**" || t === "vector<vector<int>>") return "list[list[int]]";
+    if (
+      t === "list[int]" ||
+      t === "int*" ||
+      t === "int *" ||
+      t === "int[]" ||
+      t === "vector<int>"
+    )
+      return "list[int]";
+    if (
+      t === "list[str]" ||
+      t === "char**" ||
+      t === "char **" ||
+      t === "String[]" ||
+      t === "vector<string>"
+    )
+      return "list[str]";
+    if (
+      t === "list[list[int]]" ||
+      t === "int[][]" ||
+      t === "int**" ||
+      t === "vector<vector<int>>"
+    )
+      return "list[list[int]]";
     return t;
   }
 
@@ -152,7 +234,9 @@
     if (q.question_mode === "function") return false;
     const hasParams = Array.isArray(q.parameters) && q.parameters.length > 0;
     const isMainOrEmpty = !q.function_name || q.function_name === "main";
-    const hasStdin = (q.test_cases || []).some((tc) => (tc.input_data || "").trim().length > 0);
+    const hasStdin = (q.test_cases || []).some(
+      (tc) => (tc.input_data || "").trim().length > 0,
+    );
     return isMainOrEmpty && !hasParams && hasStdin;
   }
 
@@ -161,13 +245,19 @@
     if (!s) return s;
     if (s.startsWith("[") && s.endsWith("]")) return s;
     if (s.includes(",")) {
-      const items = s.split(",").map((x) => x.trim()).filter((x) => x.length > 0);
+      const items = s
+        .split(",")
+        .map((x) => x.trim())
+        .filter((x) => x.length > 0);
       const isAllNum = items.every((x) => !isNaN(Number(x)));
       if (isAllNum) {
         return `[${items.join(", ")}]`;
       }
       const quoted = items.map((x) => {
-        if ((x.startsWith('"') && x.endsWith('"')) || (x.startsWith("'") && x.endsWith("'"))) {
+        if (
+          (x.startsWith('"') && x.endsWith('"')) ||
+          (x.startsWith("'") && x.endsWith("'"))
+        ) {
           return JSON.stringify(x.slice(1, -1));
         }
         return JSON.stringify(x);
@@ -200,7 +290,13 @@
     return `// Write your ${lang} program here\n`;
   }
 
-  function generateBoilerplate(lang, fnName, canonicalRetType, params, isConsole) {
+  function generateBoilerplate(
+    lang,
+    fnName,
+    canonicalRetType,
+    params,
+    isConsole,
+  ) {
     if (isConsole) {
       return generateConsoleBoilerplate(lang);
     }
@@ -209,10 +305,17 @@
     const safeParams = Array.isArray(params) ? params : [];
 
     if (lang === "python") {
-      const paramStr = safeParams.length > 0
-        ? safeParams.map((p, i) => `${(p.name || "").trim() || `arg${i + 1}`}: ${fromCanonicalType(p.type, "python")}`).join(", ")
-        : "";
-      const retStr = canonRet === "void" ? "None" : fromCanonicalType(canonRet, "python");
+      const paramStr =
+        safeParams.length > 0
+          ? safeParams
+              .map(
+                (p, i) =>
+                  `${(p.name || "").trim() || `arg${i + 1}`}: ${fromCanonicalType(p.type, "python")}`,
+              )
+              .join(", ")
+          : "";
+      const retStr =
+        canonRet === "void" ? "None" : fromCanonicalType(canonRet, "python");
       const args = paramStr ? `self, ${paramStr}` : "self";
       return `class Solution:\n    def ${fn}(${args}) -> ${retStr}:\n        pass\n`;
     }
@@ -231,9 +334,15 @@
 
     if (lang === "java") {
       const javaRet = fromCanonicalType(canonRet, "java");
-      const paramStr = safeParams.length > 0
-        ? safeParams.map((p, i) => `${fromCanonicalType(p.type, "java")} ${(p.name || "").trim() || `arg${i + 1}`}`).join(", ")
-        : "";
+      const paramStr =
+        safeParams.length > 0
+          ? safeParams
+              .map(
+                (p, i) =>
+                  `${fromCanonicalType(p.type, "java")} ${(p.name || "").trim() || `arg${i + 1}`}`,
+              )
+              .join(", ")
+          : "";
       return `class Solution {\n    public ${javaRet} ${fn}(${paramStr}) {\n        \n    }\n}\n`;
     }
 
@@ -243,7 +352,10 @@
       safeParams.forEach((p, i) => {
         const pName = (p.name || "").trim() || `arg${i + 1}`;
         const cType = fromCanonicalType(p.type, "c");
-        const isArr = (p.type || "").includes("list") || (p.type || "").includes("*") || (p.type || "").includes("[]");
+        const isArr =
+          (p.type || "").includes("list") ||
+          (p.type || "").includes("*") ||
+          (p.type || "").includes("[]");
         if (isArr) {
           paramParts.push(`const ${cType} ${pName}`);
           paramParts.push(`int ${pName}_len`);
@@ -263,7 +375,13 @@
       return q.starter_code[lang];
     }
     const isConsole = isQuestionInConsoleMode(q);
-    return generateBoilerplate(lang, q.function_name, q.return_type, q.parameters, isConsole);
+    return generateBoilerplate(
+      lang,
+      q.function_name,
+      q.return_type,
+      q.parameters,
+      isConsole,
+    );
   }
 
   return {

@@ -35,13 +35,17 @@ function handleStudentBlocked(reasonType) {
       : "You have been removed from this class session by the teacher.";
   }
   if (icon) {
-    icon.className = isBanned ? "fa-solid fa-shield-halved" : "fa-solid fa-circle-xmark";
+    icon.className = isBanned
+      ? "fa-solid fa-shield-halved"
+      : "fa-solid fa-circle-xmark";
   }
   if (modal) {
     modal.style.display = "flex";
   }
   if (statusEl) {
-    statusEl.textContent = isBanned ? "Banned from class" : "Removed from class";
+    statusEl.textContent = isBanned
+      ? "Banned from class"
+      : "Removed from class";
   }
   if (container) {
     container.innerHTML = `<p class="text-danger" style="text-align: center; padding: 2rem;">${isBanned ? "Access banned by instructor." : "Removed from class by instructor."}</p>`;
@@ -69,11 +73,13 @@ function handleStudentUnbanned() {
   const container = document.getElementById("video-container");
 
   if (title) title.textContent = "Ban Lifted";
-  if (reason) reason.textContent = "The teacher lifted your ban. Rejoining class...";
+  if (reason)
+    reason.textContent = "The teacher lifted your ban. Rejoining class...";
   if (icon) icon.className = "fa-solid fa-circle-check text-success";
   if (statusEl) statusEl.textContent = "Ban lifted";
   if (container) {
-    container.innerHTML = '<p class="text-success" style="text-align: center; padding: 2rem;">Ban lifted. Reloading...</p>';
+    container.innerHTML =
+      '<p class="text-success" style="text-align: center; padding: 2rem;">Ban lifted. Reloading...</p>';
   }
   setTimeout(() => {
     location.reload();
@@ -104,11 +110,18 @@ if (STATUS_URL) {
     try {
       const r = await fetch(STATUS_URL);
       const d = await r.json();
-      if (_isBlocked && _blockedReason === "banned" && d.student_status === "active") {
+      if (
+        _isBlocked &&
+        _blockedReason === "banned" &&
+        d.student_status === "active"
+      ) {
         handleStudentUnbanned();
         return;
       }
-      if (!_isBlocked && (d.student_status === "banned" || d.student_status === "kicked")) {
+      if (
+        !_isBlocked &&
+        (d.student_status === "banned" || d.student_status === "kicked")
+      ) {
         handleStudentBlocked(d.student_status);
         return;
       }
@@ -127,11 +140,16 @@ function attachVideoControls(container, videoEl) {
   const controls = document.createElement("div");
   controls.className = "video-controls";
 
-  const fsEnterIcon = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>';
-  const fsExitIcon = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"></path></svg>';
-  const pipIcon = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><rect x="12" y="11" width="8" height="7" rx="1" fill="currentColor" fill-opacity="0.3"></rect></svg>';
+  const fsEnterIcon =
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>';
+  const fsExitIcon =
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"></path></svg>';
+  const pipIcon =
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><rect x="12" y="11" width="8" height="7" rx="1" fill="currentColor" fill-opacity="0.3"></rect></svg>';
 
-  const pipSupported = "pictureInPictureEnabled" in document || "requestPictureInPicture" in videoEl;
+  const pipSupported =
+    "pictureInPictureEnabled" in document ||
+    "requestPictureInPicture" in videoEl;
   if (pipSupported) {
     const pipBtn = document.createElement("button");
     pipBtn.type = "button";
@@ -160,7 +178,9 @@ function attachVideoControls(container, videoEl) {
   fsBtn.innerHTML = fsEnterIcon;
 
   function updateFsIcon() {
-    const isFs = document.fullscreenElement === container || document.fullscreenElement === videoEl;
+    const isFs =
+      document.fullscreenElement === container ||
+      document.fullscreenElement === videoEl;
     fsBtn.innerHTML = isFs ? fsExitIcon : fsEnterIcon;
     fsBtn.title = isFs ? "Exit Fullscreen" : "Fullscreen";
     fsBtn.setAttribute("aria-label", isFs ? "Exit Fullscreen" : "Fullscreen");
@@ -211,7 +231,7 @@ async function connectViewer() {
   // extending them, which would strip STUN from a LAN-only deployment.
   const turnServers = TURN_ICE_SERVERS || [];
   const room = new Room(
-    turnServers.length ? { rtcConfig: { iceServers: turnServers } } : {}
+    turnServers.length ? { rtcConfig: { iceServers: turnServers } } : {},
   );
   _activeRoom = room;
 
@@ -248,30 +268,58 @@ async function connectViewer() {
       const str = new TextDecoder().decode(payload);
       const data = JSON.parse(str);
       if (data.type === "STUDENT_BANNED" || data.type === "STUDENT_KICKED") {
-        const myRoll = typeof window.STUDENT_ROLL !== "undefined" ? String(window.STUDENT_ROLL) : "";
-        const myId = typeof window.STUDENT_ATTENDANCE_ID !== "undefined" ? window.STUDENT_ATTENDANCE_ID : null;
+        const myRoll =
+          typeof window.STUDENT_ROLL !== "undefined"
+            ? String(window.STUDENT_ROLL)
+            : "";
+        const myId =
+          typeof window.STUDENT_ATTENDANCE_ID !== "undefined"
+            ? window.STUDENT_ATTENDANCE_ID
+            : null;
 
         const targetRoll = data.roll_number ? String(data.roll_number) : "";
-        const targetId = typeof data.attendance_id !== "undefined" ? data.attendance_id : null;
+        const targetId =
+          typeof data.attendance_id !== "undefined" ? data.attendance_id : null;
 
-        if ((myRoll && targetRoll && myRoll === targetRoll) || (myId && targetId && String(myId) === String(targetId))) {
-          handleStudentBlocked(data.type === "STUDENT_BANNED" ? "banned" : "kicked");
+        if (
+          (myRoll && targetRoll && myRoll === targetRoll) ||
+          (myId && targetId && String(myId) === String(targetId))
+        ) {
+          handleStudentBlocked(
+            data.type === "STUDENT_BANNED" ? "banned" : "kicked",
+          );
           return;
         }
       } else if (data.type === "STUDENT_UNBANNED") {
-        const myRoll = typeof window.STUDENT_ROLL !== "undefined" ? String(window.STUDENT_ROLL) : "";
-        const myId = typeof window.STUDENT_ATTENDANCE_ID !== "undefined" ? window.STUDENT_ATTENDANCE_ID : null;
+        const myRoll =
+          typeof window.STUDENT_ROLL !== "undefined"
+            ? String(window.STUDENT_ROLL)
+            : "";
+        const myId =
+          typeof window.STUDENT_ATTENDANCE_ID !== "undefined"
+            ? window.STUDENT_ATTENDANCE_ID
+            : null;
 
         const targetRoll = data.roll_number ? String(data.roll_number) : "";
-        const targetId = typeof data.attendance_id !== "undefined" ? data.attendance_id : null;
+        const targetId =
+          typeof data.attendance_id !== "undefined" ? data.attendance_id : null;
 
-        if ((myRoll && targetRoll && myRoll === targetRoll) || (myId && targetId && String(myId) === String(targetId))) {
+        if (
+          (myRoll && targetRoll && myRoll === targetRoll) ||
+          (myId && targetId && String(myId) === String(targetId))
+        ) {
           handleStudentUnbanned();
           return;
         }
-      } else if (data.type === "QUESTION_PUBLISHED" && typeof window.onLiveQuestionPublished === "function") {
+      } else if (
+        data.type === "QUESTION_PUBLISHED" &&
+        typeof window.onLiveQuestionPublished === "function"
+      ) {
         window.onLiveQuestionPublished(data.question);
-      } else if (data.type === "QUESTION_WITHDRAWN" && typeof window.onLiveQuestionWithdrawn === "function") {
+      } else if (
+        data.type === "QUESTION_WITHDRAWN" &&
+        typeof window.onLiveQuestionWithdrawn === "function"
+      ) {
         window.onLiveQuestionWithdrawn(data.question_id);
       }
     } catch (err) {
@@ -279,7 +327,8 @@ async function connectViewer() {
     }
   });
 
-  window.getLiveVideoElement = () => (container ? container.querySelector("video") : null);
+  window.getLiveVideoElement = () =>
+    container ? container.querySelector("video") : null;
 
   room.on(RoomEvent.TrackUnsubscribed, (track) => {
     track.detach();
@@ -300,7 +349,8 @@ async function connectViewer() {
       return;
     }
     if (statusEl) statusEl.textContent = "Disconnected (refresh to reconnect).";
-    if (container) container.innerHTML = "<p>Disconnected (refresh to reconnect).</p>";
+    if (container)
+      container.innerHTML = "<p>Disconnected (refresh to reconnect).</p>";
   });
 
   room.on(RoomEvent.Reconnecting, () => {
@@ -315,7 +365,8 @@ async function connectViewer() {
     if (statusEl) statusEl.textContent = "Connected";
   } catch (err) {
     if (statusEl) statusEl.textContent = "Connection failed: " + err.message;
-    if (container) container.innerHTML = "<p>Connection failed: " + err.message + "</p>";
+    if (container)
+      container.innerHTML = "<p>Connection failed: " + err.message + "</p>";
   }
 }
 

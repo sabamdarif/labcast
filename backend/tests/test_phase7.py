@@ -183,9 +183,9 @@ def test_dashboard_shows_delete_button_for_non_active_classes(client):
     assert response.status_code == 200
     content = response.content.decode()
 
-    assert f'/classes/{pending_cls.code}/delete/' in content
-    assert f'/classes/{ended_cls.code}/delete/' in content
-    assert f'/classes/{active_cls.code}/delete/' not in content
+    assert f"/classes/{pending_cls.code}/delete/" in content
+    assert f"/classes/{ended_cls.code}/delete/" in content
+    assert f"/classes/{active_cls.code}/delete/" not in content
 
 
 # ---------------------------------------------------------------------------
@@ -324,9 +324,7 @@ def test_join_by_code_from_landing_page(client):
     cls.start()
     _student(batch, roll="21CS014")
 
-    response = client.post(
-        "/join/", {"code": cls.code, "roll_number": "21CS014"}, follow=True
-    )
+    response = client.post("/join/", {"code": cls.code, "roll_number": "21CS014"}, follow=True)
 
     assert Attendance.objects.filter(lab_class=cls).count() == 1
     assert response.status_code == 200

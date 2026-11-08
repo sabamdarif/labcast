@@ -1,23 +1,23 @@
 /* SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com> */
 /* LabCast — Unified Access Portal Logic */
 
-document.addEventListener('DOMContentLoaded', function () {
-  var authCard = document.getElementById('auth');
-  var roleOptions = document.querySelectorAll('.role-slider__option');
-  var allAuthForms = document.querySelectorAll('.auth-form');
-  var portalTitle = document.getElementById('portal-title');
-  var portalSubtitle = document.getElementById('portal-subtitle');
-  var navRoleToggle = document.getElementById('nav-role-toggle');
+document.addEventListener("DOMContentLoaded", function () {
+  var authCard = document.getElementById("auth");
+  var roleOptions = document.querySelectorAll(".role-slider__option");
+  var allAuthForms = document.querySelectorAll(".auth-form");
+  var portalTitle = document.getElementById("portal-title");
+  var portalSubtitle = document.getElementById("portal-subtitle");
+  var navRoleToggle = document.getElementById("nav-role-toggle");
 
   // ── 1. Determine Initial Active Role ──
   var urlParams = new URLSearchParams(window.location.search);
-  var roleParam = urlParams.get('role');
-  var currentRole = 'student';
+  var roleParam = urlParams.get("role");
+  var currentRole = "student";
 
   if (authCard && authCard.dataset.activeRole) {
     currentRole = authCard.dataset.activeRole;
-  } else if (roleParam === 'teacher' || window.location.hash === '#teacher') {
-    currentRole = 'teacher';
+  } else if (roleParam === "teacher" || window.location.hash === "#teacher") {
+    currentRole = "teacher";
   }
 
   function setRole(newRole) {
@@ -26,44 +26,54 @@ document.addEventListener('DOMContentLoaded', function () {
     // Toggle forms
     allAuthForms.forEach(function (form) {
       if (form.dataset.role === currentRole) {
-        form.classList.add('active');
-        var focusInput = form.querySelector('input:not([type="hidden"]):not([disabled])');
-        if (focusInput && document.activeElement && document.activeElement.tagName !== 'INPUT') {
+        form.classList.add("active");
+        var focusInput = form.querySelector(
+          'input:not([type="hidden"]):not([disabled])',
+        );
+        if (
+          focusInput &&
+          document.activeElement &&
+          document.activeElement.tagName !== "INPUT"
+        ) {
           focusInput.focus();
         }
       } else {
-        form.classList.remove('active');
+        form.classList.remove("active");
       }
     });
 
     // Toggle role tab buttons
     roleOptions.forEach(function (btn) {
-      btn.classList.toggle('active', btn.dataset.role === currentRole);
+      btn.classList.toggle("active", btn.dataset.role === currentRole);
     });
 
     // Update Titles and Nav Button
-    if (currentRole === 'teacher') {
-      if (portalTitle) portalTitle.textContent = 'Teacher Sign In';
-      if (portalSubtitle) portalSubtitle.textContent = 'Sign in with your instructor account to broadcast and manage classes';
-      if (navRoleToggle) navRoleToggle.textContent = 'Student Access';
+    if (currentRole === "teacher") {
+      if (portalTitle) portalTitle.textContent = "Teacher Sign In";
+      if (portalSubtitle)
+        portalSubtitle.textContent =
+          "Sign in with your instructor account to broadcast and manage classes";
+      if (navRoleToggle) navRoleToggle.textContent = "Student Access";
     } else {
-      if (portalTitle) portalTitle.textContent = 'Join Classroom Broadcast';
-      if (portalSubtitle) portalSubtitle.textContent = 'Enter your 6-digit class PIN to start viewing';
-      if (navRoleToggle) navRoleToggle.textContent = 'Teacher Sign In';
+      if (portalTitle) portalTitle.textContent = "Join Classroom Broadcast";
+      if (portalSubtitle)
+        portalSubtitle.textContent =
+          "Enter your 6-digit class PIN to start viewing";
+      if (navRoleToggle) navRoleToggle.textContent = "Teacher Sign In";
     }
   }
 
   // Bind role switcher buttons
   roleOptions.forEach(function (btn) {
-    btn.addEventListener('click', function () {
+    btn.addEventListener("click", function () {
       setRole(this.dataset.role);
     });
   });
 
   // Bind top navbar toggle
   if (navRoleToggle) {
-    navRoleToggle.addEventListener('click', function () {
-      setRole(currentRole === 'student' ? 'teacher' : 'student');
+    navRoleToggle.addEventListener("click", function () {
+      setRole(currentRole === "student" ? "teacher" : "student");
     });
   }
 
@@ -71,30 +81,36 @@ document.addEventListener('DOMContentLoaded', function () {
   setRole(currentRole);
 
   // ── 2. PIN 6-Digit Box Handling ──
-  var pinContainer = document.getElementById('pin-inputs');
-  var hiddenCodeInput = document.getElementById('student-code');
+  var pinContainer = document.getElementById("pin-inputs");
+  var hiddenCodeInput = document.getElementById("student-code");
 
   if (pinContainer && hiddenCodeInput) {
-    var pinDigits = Array.from(pinContainer.querySelectorAll('.pin-digit'));
+    var pinDigits = Array.from(pinContainer.querySelectorAll(".pin-digit"));
 
     function syncHiddenCode() {
-      var code = pinDigits.map(function (d) { return d.value.trim(); }).join('');
+      var code = pinDigits
+        .map(function (d) {
+          return d.value.trim();
+        })
+        .join("");
       hiddenCodeInput.value = code;
     }
 
     // Pre-populate if code was passed in URL or initial value
     if (hiddenCodeInput.value) {
-      var initialCode = hiddenCodeInput.value.replace(/[^0-9a-zA-Z]/g, '').slice(0, 6);
-      initialCode.split('').forEach(function (ch, idx) {
+      var initialCode = hiddenCodeInput.value
+        .replace(/[^0-9a-zA-Z]/g, "")
+        .slice(0, 6);
+      initialCode.split("").forEach(function (ch, idx) {
         if (pinDigits[idx]) pinDigits[idx].value = ch;
       });
     }
 
     pinDigits.forEach(function (digit, index) {
       // Single character input & auto-advance
-      digit.addEventListener('input', function () {
-        var clean = digit.value.replace(/[^0-9a-zA-Z]/g, '');
-        digit.value = clean ? clean[clean.length - 1] : '';
+      digit.addEventListener("input", function () {
+        var clean = digit.value.replace(/[^0-9a-zA-Z]/g, "");
+        digit.value = clean ? clean[clean.length - 1] : "";
         syncHiddenCode();
 
         if (digit.value && index < pinDigits.length - 1) {
@@ -104,28 +120,28 @@ document.addEventListener('DOMContentLoaded', function () {
       });
 
       // Backspace and arrow navigation
-      digit.addEventListener('keydown', function (e) {
-        if (e.key === 'Backspace') {
+      digit.addEventListener("keydown", function (e) {
+        if (e.key === "Backspace") {
           if (!digit.value && index > 0) {
             pinDigits[index - 1].focus();
-            pinDigits[index - 1].value = '';
+            pinDigits[index - 1].value = "";
             syncHiddenCode();
           }
-        } else if (e.key === 'ArrowLeft' && index > 0) {
+        } else if (e.key === "ArrowLeft" && index > 0) {
           pinDigits[index - 1].focus();
-        } else if (e.key === 'ArrowRight' && index < pinDigits.length - 1) {
+        } else if (e.key === "ArrowRight" && index < pinDigits.length - 1) {
           pinDigits[index + 1].focus();
         }
       });
 
       // Paste handling
-      digit.addEventListener('paste', function (e) {
+      digit.addEventListener("paste", function (e) {
         e.preventDefault();
-        var paste = (e.clipboardData || window.clipboardData).getData('text');
-        var clean = paste.replace(/[^0-9a-zA-Z]/g, '').slice(0, 6);
+        var paste = (e.clipboardData || window.clipboardData).getData("text");
+        var clean = paste.replace(/[^0-9a-zA-Z]/g, "").slice(0, 6);
         if (!clean) return;
 
-        clean.split('').forEach(function (char, i) {
+        clean.split("").forEach(function (char, i) {
           if (pinDigits[i]) pinDigits[i].value = char;
         });
         syncHiddenCode();
@@ -135,15 +151,15 @@ document.addEventListener('DOMContentLoaded', function () {
       });
 
       // Select text on focus
-      digit.addEventListener('focus', function () {
+      digit.addEventListener("focus", function () {
         digit.select();
       });
     });
 
     // Make sure code is synced before form submit
-    var studentForm = document.getElementById('student-form');
+    var studentForm = document.getElementById("student-form");
     if (studentForm) {
-      studentForm.addEventListener('submit', function () {
+      studentForm.addEventListener("submit", function () {
         syncHiddenCode();
       });
     }
@@ -151,14 +167,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
   // ── 3. OS Detection for Student Attendance ──
   function detectOS() {
-    var p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
-    if (p.indexOf('Win') !== -1) return 'Windows';
-    if (p.indexOf('Linux') !== -1) return 'Linux';
-    if (p.indexOf('Mac') !== -1) return 'macOS';
-    var ua = navigator.userAgent || '';
-    if (ua.indexOf('Android') !== -1) return 'Android';
-    if (ua.indexOf('iPhone') !== -1 || ua.indexOf('iPad') !== -1) return 'iOS';
-    return 'Other';
+    var p =
+      (navigator.userAgentData && navigator.userAgentData.platform) ||
+      navigator.platform ||
+      "";
+    if (p.indexOf("Win") !== -1) return "Windows";
+    if (p.indexOf("Linux") !== -1) return "Linux";
+    if (p.indexOf("Mac") !== -1) return "macOS";
+    var ua = navigator.userAgent || "";
+    if (ua.indexOf("Android") !== -1) return "Android";
+    if (ua.indexOf("iPhone") !== -1 || ua.indexOf("iPad") !== -1) return "iOS";
+    return "Other";
   }
 
   var osFields = document.querySelectorAll('input[name="os"]');
@@ -168,10 +187,10 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   // ── 4. Toast Dismissal ──
-  document.querySelectorAll('.toast').forEach(function (toast) {
-    var dismissBtn = toast.querySelector('.toast__dismiss');
+  document.querySelectorAll(".toast").forEach(function (toast) {
+    var dismissBtn = toast.querySelector(".toast__dismiss");
     if (dismissBtn) {
-      dismissBtn.addEventListener('click', function () {
+      dismissBtn.addEventListener("click", function () {
         toast.remove();
       });
     }
@@ -183,34 +202,34 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   // ── 5. Help & Report Issue Modals ──
-  var helpLink = document.getElementById('help-link');
-  var reportLink = document.getElementById('report-link');
-  var helpModal = document.getElementById('help-modal');
-  var reportModal = document.getElementById('report-modal');
+  var helpLink = document.getElementById("help-link");
+  var reportLink = document.getElementById("report-link");
+  var helpModal = document.getElementById("help-modal");
+  var reportModal = document.getElementById("report-modal");
 
   if (helpLink && helpModal) {
-    helpLink.addEventListener('click', function (e) {
+    helpLink.addEventListener("click", function (e) {
       e.preventDefault();
-      helpModal.style.display = 'flex';
+      helpModal.style.display = "flex";
     });
   }
 
   if (reportLink && reportModal) {
-    reportLink.addEventListener('click', function (e) {
+    reportLink.addEventListener("click", function (e) {
       e.preventDefault();
-      reportModal.style.display = 'flex';
+      reportModal.style.display = "flex";
     });
   }
 
   window.closeHelpModal = function () {
-    if (helpModal) helpModal.style.display = 'none';
+    if (helpModal) helpModal.style.display = "none";
   };
 
   window.closeReportModal = function () {
-    if (reportModal) reportModal.style.display = 'none';
+    if (reportModal) reportModal.style.display = "none";
   };
 
-  window.addEventListener('click', function (e) {
+  window.addEventListener("click", function (e) {
     if (e.target === helpModal) closeHelpModal();
     if (e.target === reportModal) closeReportModal();
   });

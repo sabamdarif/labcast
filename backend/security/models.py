@@ -14,9 +14,7 @@ class BannedRoll(models.Model):
     teacher's batch. A student is refused at join while a matching row exists.
     """
 
-    batch = models.ForeignKey(
-        "classes.Batch", on_delete=models.CASCADE, related_name="bans"
-    )
+    batch = models.ForeignKey("classes.Batch", on_delete=models.CASCADE, related_name="bans")
     roll_number = models.CharField(max_length=50)
     reason = models.CharField(max_length=200, blank=True, default="")
     created_by = models.ForeignKey(
@@ -31,9 +29,7 @@ class BannedRoll(models.Model):
     class Meta:
         ordering = ["-created_at"]
         constraints = [
-            models.UniqueConstraint(
-                fields=["batch", "roll_number"], name="unique_ban_per_roll"
-            ),
+            models.UniqueConstraint(fields=["batch", "roll_number"], name="unique_ban_per_roll"),
         ]
 
     def __str__(self) -> str:
