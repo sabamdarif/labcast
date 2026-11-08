@@ -82,7 +82,7 @@ The LAN has no internet during class, so the JS SDK is vendored.
 
 ```bash
 cd backend
-uv run python ../scripts/download_livekit_client.py
+uv run python ../scripts/helpers/download_livekit_client.py
 cd ..
 ```
 
@@ -180,7 +180,7 @@ docker compose logs <service>
 The two historical culprits on a fresh install: LiveKit API key/secret must be
 set in both `.env` **and** `livekit/config/livekit.yaml` (same key name, and
 the key format is `devkey: devsecret` with a space after the colon), and the
-LiveKit browser client must have been downloaded (`scripts/download_livekit_client.py`).
+LiveKit browser client must have been downloaded (`scripts/helpers/download_livekit_client.py`).
 
 ## Running without Docker
 

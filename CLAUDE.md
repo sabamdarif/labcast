@@ -333,9 +333,9 @@ Server-rendered Django templates (`backend/templates/`, plus
 `backend/static/js/`: `teacher.js` publishes the screen and reports viewer count,
 `student.js` subscribes, polls `/classes/<code>/status/` every 3 s and reloads on
 `ENDED`, `landing.js` drives the login role tabs. `livekit-client.umd.min.js` is
-vendored by `scripts/download_livekit_client.py` and must exist or both media
+vendored by `scripts/helpers/download_livekit_client.py` and must exist or both media
 pages fail with `LivekitClient is not defined`. Icons are a 3.5 KB subsetted
-Nerd Font (`static/css/icons.css`, `scripts/download_icons.py`), not Font Awesome.
+Nerd Font (`static/css/icons.css`, `scripts/helpers/download_icons.py`), not Font Awesome.
 
 ### Route map
 

@@ -8,7 +8,7 @@ Run this **once** with internet access before deploying to the classroom:
 
 ```bash
 cd backend
-uv run python ../scripts/download_livekit_client.py
+uv run python ../scripts/helpers/download_livekit_client.py
 ```
 
 The file is saved to `backend/static/js/livekit-client.umd.min.js` (~1MB) and served by Django.

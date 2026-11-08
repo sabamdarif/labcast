@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-// Standalone PicoC WebAssembly C runtime bundle for in-browser client code execution.
-
 (function (global, factory) {
 	typeof exports === 'object' && typeof module !== 'undefined' ? factory(exports, require('path'), require('fs'), require('crypto'), require('child_process')) :
 	typeof define === 'function' && define.amd ? define(['exports', 'path', 'fs', 'crypto', 'child_process'], factory) :

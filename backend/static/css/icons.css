@@ -1,6 +1,6 @@
 /* SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com> */
 /* Subset of Symbols Nerd Font (MIT) with only the glyphs used in templates.
-   Regenerate with scripts/download_icons.py after adding a new icon. */
+   Regenerate with scripts/helpers/download_icons.py after adding a new icon. */
 @font-face {
   font-family: "LabCast Icons";
   src: url("../fonts/icons.woff2") format("woff2");
