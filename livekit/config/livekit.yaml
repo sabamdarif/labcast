@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
+# SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 # LiveKit server configuration: LAN classroom deployment, single site URL.
 # Keys here must match LIVEKIT_API_KEY / LIVEKIT_API_SECRET in .env.
 # In production: replace devkey/devsecret with real values in BOTH this file
@@ -25,7 +26,7 @@ turn:
   enabled: false
 
 keys:
-  devkey: devsecret
+  devkey: devsecret_labcast_jwt_secret_key_32b
 
 logging:
   level: info

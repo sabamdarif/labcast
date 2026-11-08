@@ -101,7 +101,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LIVEKIT_URL = os.environ.get("LIVEKIT_URL", "ws://livekit:7880")
 LIVEKIT_API_KEY = os.environ.get("LIVEKIT_API_KEY", "devkey")
-LIVEKIT_API_SECRET = os.environ.get("LIVEKIT_API_SECRET", "devsecret")
+LIVEKIT_API_SECRET = os.environ.get(
+    "LIVEKIT_API_SECRET", "devsecret_labcast_jwt_secret_key_32b"
+)
 LIVEKIT_PUBLIC_URL = os.environ.get("LIVEKIT_PUBLIC_URL", "")
 
 ROSTER_MAX_BYTES = 2 * 1024 * 1024

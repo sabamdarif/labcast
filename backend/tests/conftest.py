@@ -12,5 +12,5 @@ def _disable_ssl_redirect(settings):
     termination, so SECURE_SSL_REDIRECT would redirect every request to HTTPS
     and break all tests.  Disable it here; Caddy's redirect is tested separately."""
     settings.SECURE_SSL_REDIRECT = False
-    settings.LIVEKIT_API_SECRET = "devsecret" * 4
+    settings.LIVEKIT_API_SECRET = "devsecret_labcast_jwt_secret_key_32b"
     settings.WHITENOISE_USE_FINDERS = True
