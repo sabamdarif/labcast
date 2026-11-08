@@ -31,7 +31,7 @@
     <form method="post" action="{% url 'classes:start' lab_class.code %}" class="inline-form">
       {% csrf_token %}
       <button type="submit" class="btn btn-primary">
-        <i class="fa-solid fa-play"></i> Start class
+        <i class="fa-solid fa-play"></i> Start Class
       </button>
     </form>
     {% elif lab_class.status == "ACTIVE" %}
@@ -39,7 +39,7 @@
       onsubmit="return confirm('End this class now? Students will be disconnected.')">
       {% csrf_token %}
       <button type="submit" class="btn btn-outline btn-outline-danger">
-        <i class="fa-solid fa-stop"></i> End class
+        <i class="fa-solid fa-stop"></i> End Class
       </button>
     </form>
     {% endif %}
@@ -48,7 +48,7 @@
       onsubmit="return confirm('Delete this class?')">
       {% csrf_token %}
       <button type="submit" class="btn btn-outline btn-outline-danger">
-        <i class="fa-solid fa-trash"></i> Delete class
+        <i class="fa-solid fa-trash"></i> Delete Class
       </button>
     </form>
     {% endif %}
@@ -90,9 +90,9 @@
 {% if lab_class.status == "ACTIVE" %}
 <section class="stats-grid mb-3">
   <div class="stat-card">
-    <h3>Enrolled Roster</h3>
+    <h3>Enrolled Students</h3>
     <span class="stat-value">{{ total_students }}</span>
-    <span class="stat-label">TOTAL ON ROSTER</span>
+    <span class="stat-label">TOTAL ENROLLED</span>
   </div>
   <div class="stat-card">
     <h3>In Class</h3>
@@ -201,9 +201,9 @@
 {% if lab_class.status == "ENDED" %}
 <section class="stats-grid mb-3">
   <div class="stat-card">
-    <h3>Enrolled Roster</h3>
+    <h3>Enrolled Students</h3>
     <span class="stat-value">{{ total_students }}</span>
-    <span class="stat-label">TOTAL ON ROSTER</span>
+    <span class="stat-label">TOTAL ENROLLED</span>
   </div>
   <div class="stat-card">
     <h3>Attended</h3>
@@ -213,7 +213,7 @@
   <div class="stat-card">
     <h3>Absent</h3>
     <span class="stat-value">{{ absent_count }}</span>
-    <span class="stat-label">ON THE ROSTER</span>
+    <span class="stat-label">DID NOT JOIN</span>
   </div>
 </section>
 

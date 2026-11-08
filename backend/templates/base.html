@@ -51,7 +51,7 @@
       </div>
       <form method="post" action="{% url 'accounts:logout' %}" class="inline-form">
         {% csrf_token %}
-        <button type="submit" class="logout-btn"><i class="fa-solid fa-right-from-bracket"></i>Log out</button>
+        <button type="submit" class="logout-btn"><i class="fa-solid fa-right-from-bracket"></i>Log Out</button>
       </form>
       {% elif student %}
       <div class="user-info" title="You are in this class as {{ student.name }} ({{ student.roll_number }})">
@@ -62,8 +62,8 @@
       {% if lab_class and state == "joined" %}
       <form method="post" action="{% url 'classes:leave' lab_class.code %}" class="inline-form">
         {% csrf_token %}
-        <button type="submit" class="logout-btn" title="Leave class"><i class="fa-solid fa-right-from-bracket"></i>Leave
-          class</button>
+        <button type="submit" class="logout-btn" title="Leave Class"><i class="fa-solid fa-right-from-bracket"></i>Leave
+          Class</button>
       </form>
       {% endif %}
       {% elif participant %}
@@ -76,8 +76,8 @@
       <form method="post" action="{% url 'exams:leave' exam.code %}" class="inline-form"
         onsubmit="return confirm('Exit this exam session?')">
         {% csrf_token %}
-        <button type="submit" class="logout-btn" title="Exit exam"><i
-            class="fa-solid fa-right-from-bracket"></i>Exit</button>
+        <button type="submit" class="logout-btn" title="Exit Exam"><i
+            class="fa-solid fa-right-from-bracket"></i>Exit Exam</button>
       </form>
       {% endif %}
       {% endif %}

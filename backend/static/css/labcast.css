@@ -67,7 +67,7 @@
 
   
   --outline: #737686;
-  --outline-variant: #c3c6d7;
+  --outline-variant: #94a3b8;
   --border: #e2e8f0;
   --border-hover: #cbd5e1;
   --border-focus: #2563eb;
@@ -177,11 +177,11 @@
   --input: #303033;
   --input-border: #3e3e44;
   --outline: #73737c;
-  --outline-variant: #3e3e44;
+  --outline-variant: #52525b;
 
   --muted: #222225;
   --muted-foreground: #8e8e93;
-  --text-muted: #71717a;
+  --text-muted: #94a3b8;
   --accent: #26262a;
   --accent-foreground: #ffffff;
   --header-bg: #101012;
@@ -280,13 +280,19 @@ main.container {
   justify-content: space-between;
   align-items: center;
   padding: 0.875rem 2rem;
-  background: var(--header-bg);
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
   color: var(--header-fg);
   position: sticky;
   top: 0;
   z-index: 50;
   border-bottom: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
+}
+
+[data-theme="dark"] .site-header {
+  background: rgba(16, 16, 18, 0.85);
 }
 
 .logo {
@@ -571,6 +577,10 @@ code,
   outline-offset: 2px;
 }
 
+.btn:active {
+  transform: scale(0.98);
+}
+
 .btn:disabled {
   opacity: 0.5;
   pointer-events: none;
@@ -709,8 +719,10 @@ code,
 }
 
 .btn-xs {
-  height: 1.5rem;
-  padding: 0 0.5rem;
+  height: 1.75rem;
+  min-height: 1.75rem;
+  min-width: 1.75rem;
+  padding: 0 0.625rem;
   font-size: 0.75rem;
   border-radius: var(--radius-sm);
 }
@@ -812,14 +824,14 @@ code,
 .stat-label {
   display: inline-block;
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   color: var(--muted-foreground);
   margin-top: 0.5rem;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   font-weight: 600;
   background: var(--surface-container-low);
-  padding: 0.15rem 0.5rem;
+  padding: 0.2rem 0.5rem;
   border-radius: var(--radius-sm);
 }
 
@@ -2255,17 +2267,17 @@ body.is-resizing .console-output {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   font-family: "JetBrains Mono", monospace;
 }
 
 .compiler-download-badge {
-  font-size: 0.65rem;
-  padding: 0.1rem 0.4rem;
+  font-size: 0.75rem;
+  padding: 0.15rem 0.45rem;
   background: var(--bg-base);
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: 4px;
   color: var(--text-muted);
 }
 

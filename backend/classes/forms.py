@@ -48,7 +48,7 @@ class BatchForm(forms.Form):
     )
     roster = forms.FileField(
         required=False,
-        label="Upload CSV (roll,name)",
+        label="Upload student list CSV (roll, name)",
     )
 
     def __init__(self, *args, teacher=None, **kwargs):
@@ -88,4 +88,4 @@ class BatchForm(forms.Form):
 class RosterUploadForm(forms.Form):
     """Replace or add to a batch's roster."""
 
-    roster = forms.FileField(label="Upload CSV (roll,name)")
+    roster = forms.FileField(label="Upload student list CSV (roll, name)")

@@ -115,7 +115,7 @@ class BatchListView(TeacherRequiredMixin, View):
         if upload:
             saved, warnings, error = _ingest(batch, upload)
             if error:
-                messages.error(request, f"Roster not imported: {error}")
+                messages.error(request, f"Student list not imported: {error}")
             else:
                 messages.success(request, f"Imported {saved} students into “{name}”.")
             for warning in warnings:
@@ -239,7 +239,7 @@ class BatchRosterUploadView(TeacherRequiredMixin, View):
 
         saved, warnings, error = _ingest(batch, form.cleaned_data["roster"])
         if error:
-            messages.error(request, f"Roster not imported: {error}")
+            messages.error(request, f"Student list not imported: {error}")
         else:
             messages.success(request, f"Imported {saved} students.")
         for warning in warnings:

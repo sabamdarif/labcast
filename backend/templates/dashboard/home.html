@@ -12,7 +12,7 @@
   <div class="stat-card">
     <h3>Total Students</h3>
     <span class="stat-value">{{ student_count }}</span>
-    <span class="stat-label">ON YOUR ROSTERS</span>
+    <span class="stat-label">TOTAL ENROLLED</span>
   </div>
   <div class="stat-card">
     <h3>Classes</h3>
@@ -68,7 +68,7 @@
   <div class="section-heading flex flex-wrap gap-1" style="justify-content:space-between;align-items:center;">
     <h2>Your batches</h2>
     <button type="button" class="btn btn-primary" onclick="openAddBatchModal()"><i class="fa-solid fa-plus"></i> Add
-      batch</button>
+      Batch</button>
   </div>
   {% if batches %}
   <div class="card">
@@ -150,7 +150,7 @@
                   onsubmit="return confirm('Delete class {{ cls.name }}?')">
                   {% csrf_token %}
                   <input type="hidden" name="next" value="{% url 'dashboard' %}">
-                  <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete class"><i
+                  <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete Class"><i
                       class="fa-solid fa-trash"></i> Delete</button>
                 </form>
                 {% endif %}
@@ -204,7 +204,7 @@
         </div>
         <div class="flex gap-1" style="justify-content: flex-end; margin-top: 1.25rem;">
           <button type="button" class="btn btn-outline" onclick="closeAddBatchModal()">Cancel</button>
-          <button type="submit" class="btn btn-primary">Create batch</button>
+          <button type="submit" class="btn btn-primary">Create Batch</button>
         </div>
       </form>
     </div>

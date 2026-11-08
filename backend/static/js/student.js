@@ -87,11 +87,7 @@ function handleStudentUnbanned() {
 }
 window.handleStudentUnbanned = handleStudentUnbanned;
 
-(function trapBack() {
-  history.pushState(null, null, location.href);
-  window.addEventListener("popstate", () => {
-    history.pushState(null, null, location.href);
-  });
+(function setupNavigationPrompt() {
   window.addEventListener("beforeunload", (e) => {
     if (_isBlocked || window._isBlocked) return;
     e.preventDefault();

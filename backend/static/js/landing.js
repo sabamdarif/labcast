@@ -41,7 +41,9 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     roleOptions.forEach(function (btn) {
-      btn.classList.toggle("active", btn.dataset.role === currentRole);
+      var isActive = btn.dataset.role === currentRole;
+      btn.classList.toggle("active", isActive);
+      btn.setAttribute("aria-selected", isActive ? "true" : "false");
     });
 
     if (currentRole === "teacher") {
@@ -64,6 +66,23 @@ document.addEventListener("DOMContentLoaded", function () {
       setRole(this.dataset.role);
     });
   });
+
+  var roleSliderTrack = document.querySelector(".role-slider__track");
+  if (roleSliderTrack) {
+    roleSliderTrack.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setRole("student");
+        var studentBtn = roleSliderTrack.querySelector('[data-role="student"]');
+        if (studentBtn) studentBtn.focus();
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        setRole("teacher");
+        var teacherBtn = roleSliderTrack.querySelector('[data-role="teacher"]');
+        if (teacherBtn) teacherBtn.focus();
+      }
+    });
+  }
 
   if (navRoleToggle) {
     navRoleToggle.addEventListener("click", function () {

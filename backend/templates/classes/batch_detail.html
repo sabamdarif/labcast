@@ -7,24 +7,24 @@
   <div>
     <h1 style="margin-bottom: 0.25rem;">{{ batch.name }}</h1>
     <p class="text-sm text-muted">
-      <strong>{{ students|length }}</strong> student{{ students|length|pluralize }} on roster
+      <strong>{{ students|length }}</strong> enrolled student{{ students|length|pluralize }}
       &middot; {{ batch.academic_status_display }}
     </p>
   </div>
   <div class="flex gap-1 items-center">
     <button type="button" class="btn btn-outline" onclick="openCreateExamModal()"><i class="fa-solid fa-file-pen"></i>
-      Create exam</button>
+      Create Exam</button>
     {% if active_class %}
     <a href="{% url 'classes:detail' active_class.code %}" class="btn btn-primary"><i class="fa-solid fa-tv"></i>
-      Broadcast active class</a>
+      Broadcast Active Class</a>
     {% elif pending_class %}
     <form method="post" action="{% url 'classes:start' pending_class.code %}" class="inline-form">
-      {% csrf_token %}<button type="submit" class="btn btn-primary">Start class <i
+      {% csrf_token %}<button type="submit" class="btn btn-primary">Start Class <i
           class="fa-solid fa-arrow-right"></i></button>
     </form>
     {% else %}
     <button type="button" class="btn btn-primary" onclick="openStartClassModal()"><i class="fa-solid fa-plus"></i> Start
-      class</button>
+      Class</button>
     {% endif %}
   </div>
 </div>
@@ -37,10 +37,10 @@
     <i class="fa-solid fa-file-pen"></i> Exams (<span id="exams-total-count">{{ exams|length }}</span>)
   </button>
   <button type="button" class="tab-btn" id="tab-btn-roster" onclick="switchBatchTab('roster')">
-    <i class="fa-solid fa-users"></i> Student roster ({{ students|length }})
+    <i class="fa-solid fa-users"></i> Student List ({{ students|length }})
   </button>
   <button type="button" class="tab-btn" id="tab-btn-bans" onclick="switchBatchTab('bans')"{% if not bans %} style="display: none;"{% endif %}>
-    <i class="fa-solid fa-shield-halved"></i> Banned rolls (<span id="bans-total-count">{{ bans|length }}</span>)
+    <i class="fa-solid fa-shield-halved"></i> Banned Students (<span id="bans-total-count">{{ bans|length }}</span>)
   </button>
 </div>
 
@@ -49,8 +49,8 @@
   <div class="progression-card">
     <div class="flex flex-wrap items-center justify-between gap-1 mb-2">
       <span class="progression-label">Academic progression</span>
-      <button type="button" class="btn btn-xs btn-ghost text-muted" onclick="filterSemester('all', 'all')">Show all
-        classes</button>
+      <button type="button" class="btn btn-xs btn-ghost text-muted" onclick="filterSemester('all', 'all')">Show All
+        Classes</button>
     </div>
 
     
@@ -264,7 +264,7 @@
                 <form method="post" action="{% url 'exams:delete' exam.pk %}" class="inline-form"
                   onsubmit="return confirm('Delete draft exam {{ exam.title }}?')">
                   {% csrf_token %}
-                  <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete exam"><i
+                  <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete Exam"><i
                       class="fa-solid fa-trash"></i></button>
                 </form>
                 {% elif exam.status == "ACTIVE" %}
@@ -283,7 +283,7 @@
                 <form method="post" action="{% url 'exams:delete' exam.pk %}" class="inline-form"
                   onsubmit="return confirm('Delete ended exam {{ exam.title }}?')">
                   {% csrf_token %}
-                  <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete exam"><i
+                  <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete Exam"><i
                       class="fa-solid fa-trash"></i></button>
                 </form>
                 {% endif %}
@@ -314,11 +314,11 @@
       <form method="post" action="{% url 'batch-roster-upload' batch.pk %}" enctype="multipart/form-data">
         {% csrf_token %}
         <div class="form-group">
-          <label class="form-label" for="{{ upload_form.roster.id_for_label }}">Upload CSV (roll,name)</label>
+          <label class="form-label" for="{{ upload_form.roster.id_for_label }}">Upload Student List CSV (roll, name)</label>
           {{ upload_form.roster }}
           <p class="form-hint">Rows are added or updated by roll number; existing students are kept.</p>
         </div>
-        <button type="submit" class="btn btn-primary btn-sm">Upload</button>
+        <button type="submit" class="btn btn-primary btn-sm">Upload List</button>
       </form>
     </div>
   </div>
@@ -358,7 +358,7 @@
                       class="fa-solid fa-shield-halved"></i> Ban</button>
                 </form>
                 <form method="post" action="{% url 'batch-student-delete' batch.pk student.pk %}" class="inline-form"
-                  onsubmit="return confirm('Remove {{ student.roll_number }} from the roster?')">
+                  onsubmit="return confirm('Remove {{ student.roll_number }} from the student list?')">
                   {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i
                       class="fa-solid fa-trash"></i> Remove</button>
                 </form>
@@ -373,7 +373,7 @@
   {% else %}
   <div class="card">
     <div class="empty-state">
-      <p>The roster is empty. Upload a CSV above.</p>
+      <p>The student list is empty. Upload a CSV above.</p>
     </div>
   </div>
   {% endif %}

@@ -76,14 +76,14 @@
 
         <!-- Role Slider Tabs: Student Access / Teacher Sign In -->
         <div class="role-slider" id="role-slider">
-          <div class="role-slider__track">
-            <button class="role-slider__option {% if active_role != 'teacher' %}active{% endif %}" data-role="student" type="button">
+          <div class="role-slider__track" role="tablist" aria-label="Account Access Mode">
+            <button class="role-slider__option {% if active_role != 'teacher' %}active{% endif %}" data-role="student" type="button" role="tab" aria-selected="{% if active_role != 'teacher' %}true{% else %}false{% endif %}">
               <span class="role-slider__icon">
                 <i class="fa-solid fa-user-graduate" style="margin: 0;"></i>
               </span>
               <span>Student Access</span>
             </button>
-            <button class="role-slider__option {% if active_role == 'teacher' %}active{% endif %}" data-role="teacher" type="button">
+            <button class="role-slider__option {% if active_role == 'teacher' %}active{% endif %}" data-role="teacher" type="button" role="tab" aria-selected="{% if active_role == 'teacher' %}true{% else %}false{% endif %}">
               <span class="role-slider__icon">
                 <i class="fa-solid fa-lock" style="margin: 0;"></i>
               </span>
@@ -104,12 +104,12 @@
             </div>
             
             <div class="pin-inputs" id="pin-inputs">
-              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" data-index="0" id="pin-digit-0" autocomplete="off" autofocus aria-label="PIN digit 1">
-              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" data-index="1" autocomplete="off" aria-label="PIN digit 2">
-              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" data-index="2" autocomplete="off" aria-label="PIN digit 3">
-              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" data-index="3" autocomplete="off" aria-label="PIN digit 4">
-              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" data-index="4" autocomplete="off" aria-label="PIN digit 5">
-              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" data-index="5" autocomplete="off" aria-label="PIN digit 6">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-digit" data-index="0" id="pin-digit-0" autocomplete="off" autofocus aria-label="PIN digit 1">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-digit" data-index="1" autocomplete="off" aria-label="PIN digit 2">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-digit" data-index="2" autocomplete="off" aria-label="PIN digit 3">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-digit" data-index="3" autocomplete="off" aria-label="PIN digit 4">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-digit" data-index="4" autocomplete="off" aria-label="PIN digit 5">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-digit" data-index="5" autocomplete="off" aria-label="PIN digit 6">
             </div>
             
             <!-- Hidden mirrored code input for standard form submission and test compatibility -->
