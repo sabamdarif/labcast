@@ -39,8 +39,7 @@
   <button type="button" class="tab-btn" id="tab-btn-roster" onclick="switchBatchTab('roster')">
     <i class="fa-solid fa-users"></i> Student roster ({{ students|length }})
   </button>
-  <button type="button" class="tab-btn" id="tab-btn-bans" onclick="switchBatchTab('bans')" {% if not bans
-    %}style="display: none;" {% endif %}>
+  <button type="button" class="tab-btn" id="tab-btn-bans" onclick="switchBatchTab('bans')"{% if not bans %} style="display: none;"{% endif %}>
     <i class="fa-solid fa-shield-halved"></i> Banned rolls (<span id="bans-total-count">{{ bans|length }}</span>)
   </button>
 </div>
@@ -442,7 +441,7 @@
             {% for yr in academic_structure.years %}
             <optgroup label="{{ yr.label }} ({{ yr.session_label }})">
               {% for sem in yr.semesters %}
-              <option value="{{ sem.number }}" {% if sem.number==current_semester %}selected{% endif %}>
+              <option value="{{ sem.number }}" {% if sem.number == current_semester %}selected{% endif %}>
                 {{ sem.label }} {% if sem.number == current_semester %}(Current active){% endif %}
               </option>
               {% endfor %}
@@ -483,7 +482,7 @@
             {% for yr in academic_structure.years %}
             <optgroup label="{{ yr.label }} ({{ yr.session_label }})">
               {% for sem in yr.semesters %}
-              <option value="{{ sem.number }}" {% if sem.number==current_semester %}selected{% endif %}>
+              <option value="{{ sem.number }}" {% if sem.number == current_semester %}selected{% endif %}>
                 {{ sem.label }} {% if sem.number == current_semester %}(Current active){% endif %}
               </option>
               {% endfor %}

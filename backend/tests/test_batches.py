@@ -86,7 +86,7 @@ def test_empty_file_is_an_error():
 
 def test_file_with_no_usable_rows_is_an_error():
     result = parse_roster(b"not,a,valid,roster\n")
-    # Three columns parse as roll="not", name="a" — so this *is* usable.
+    # Three columns parse as roll="not", name="a", so this *is* usable.
     # Use a genuinely unusable body instead:
     assert result.ok or result.error
     bad = parse_roster(b",\n,,\n")

@@ -22,12 +22,12 @@ _DEFAULT_TTL_SECONDS = 3600
 # Hand out a cached entry only until just before Cloudflare expires it, so a
 # viewer that connects late never receives already-dead credentials.
 _CACHE_SAFETY_MARGIN_SECONDS = 300
-# A failed fetch is cached too — briefly. Without this, a wrong key or an API
+# A failed fetch is cached too (briefly). Without this, a wrong key or an API
 # outage means one blocking outbound call per join render, and a 250-student
 # class start turns into 250 of them.
 _FAILURE_BACKOFF_SECONDS = 60
 
-# Distinguishes "nothing cached" from "cached an empty result" — cache.get()
+# Distinguishes "nothing cached" from "cached an empty result": cache.get()
 # returns None for a miss, but [] is a legitimate cached value.
 _MISSING = object()
 
@@ -73,7 +73,7 @@ def get_cloudflare_turn_credentials(
         ]
 
     Fallback:
-        Returns [] if env vars not set or the API call fails. This is safe —
+        Returns [] if env vars not set or the API call fails. This is safe:
         browsers will use default STUN servers and LAN-only connections still work.
 
     Cost: the HTTP call happens once per TTL window per worker process, not once

@@ -5,10 +5,11 @@
 """
 Pre-commit checks runner.
 
-Runs Ruff, Pyright, Mypy, and Pytest against the backend directory,
+Runs em dash checks, Ruff, Pyright, Mypy, and Pytest against the project,
 stopping and exiting with a non-zero status if any check fails.
 """
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -19,7 +20,82 @@ RED = "\033[0;31m"
 BLUE = "\033[0;34m"
 NC = "\033[0m"  # No Color
 
-BACKEND_DIR = (Path(__file__).resolve().parent / "backend").resolve()
+ROOT_DIR = Path(__file__).resolve().parent
+BACKEND_DIR = (ROOT_DIR / "backend").resolve()
+
+EM_DASH_PATTERN = re.compile(r"[\u2014\u2013]|[a-zA-Z]--[a-zA-Z]")
+EXCLUDED_PATHS = {
+    "backend/static/vendor",
+    "backend/static/js/livekit-client.umd.min.js",
+    ".git",
+    ".labcast",
+}
+EXCLUDED_EXTS = {".png", ".ico", ".woff2", ".ttf", ".lock"}
+
+
+def check_no_em_dash() -> None:
+    """Check staged changes and repository files for em dashes."""
+    print(f"\n{BLUE}Running Em Dash Check...{NC}")
+    hits: list[str] = []
+
+    try:
+        diff_res = subprocess.run(
+            ["git", "diff", "--cached", "-U0"],
+            cwd=ROOT_DIR,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if diff_res.returncode == 0 and diff_res.stdout:
+            for line in diff_res.stdout.splitlines():
+                if line.startswith("+") and not line.startswith("+++"):
+                    added = line[1:]
+                    if EM_DASH_PATTERN.search(added):
+                        hits.append(f"staged: {added.strip()}")
+    except Exception:
+        pass
+
+    try:
+        ls_res = subprocess.run(
+            ["git", "ls-files"],
+            cwd=ROOT_DIR,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        files = ls_res.stdout.splitlines() if ls_res.returncode == 0 else []
+    except Exception:
+        files = []
+
+    for rel_path in files:
+        if any(rel_path == exc or rel_path.startswith(f"{exc}/") for exc in EXCLUDED_PATHS):
+            continue
+        if any(rel_path.endswith(ext) for ext in EXCLUDED_EXTS):
+            continue
+
+        file_path = ROOT_DIR / rel_path
+        if not file_path.is_file():
+            continue
+
+        is_css = rel_path.endswith(".css")
+        try:
+            with open(file_path, "r", encoding="utf-8", errors="replace") as fp:
+                for line_num, line in enumerate(fp, 1):
+                    # In CSS, avoid flagging BEM modifier class names.
+                    pattern = re.compile(r"[\u2014\u2013]") if is_css else EM_DASH_PATTERN
+                    if pattern.search(line):
+                        hits.append(f"{rel_path}:{line_num}: {line.strip()}")
+        except Exception:
+            pass
+
+    if hits:
+        print(f"{RED}\u2717 Em Dash Check failed!{NC}")
+        print("Em dash in added lines, a comma, a colon or two sentences says it:")
+        for hit in hits:
+            print(f"  {hit}")
+        sys.exit(1)
+
+    print(f"{GREEN}\u2713 Em Dash Check passed!{NC}")
 
 
 def run_check(name: str, *command: str) -> None:
@@ -40,6 +116,7 @@ def main() -> None:
         print(f"{RED}Backend directory not found: {BACKEND_DIR}{NC}")
         sys.exit(1)
 
+    check_no_em_dash()
     run_check("Ruff Check", "uv", "run", "ruff", "check", ".")
     run_check("Pyright Type Check", "uv", "run", "pyright", ".")
     run_check("Mypy Type Check", "uv", "run", "mypy", ".")

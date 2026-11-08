@@ -19,7 +19,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # ---------------------------------------------------------------------------
 # Under Docker, Caddy binds :80/:443 and reaches livekit/django by service name
 # on the compose network. On the host, binding :80/:443 needs root, and there is
-# no compose network — so the native ports move above 1024 and every upstream
+# no compose network, so the native ports move above 1024 and every upstream
 # becomes a loopback address. Override any of these to fit your machine.
 HOST_HTTP_PORT="${HOST_HTTP_PORT:-8080}"
 HOST_HTTPS_PORT="${HOST_HTTPS_PORT:-8443}"
@@ -60,7 +60,7 @@ _err() { printf '  ! %s\n' "$*" >&2; }
 # the step cleanly instead of aborting the whole start.
 _confirm() {
     [ -n "${ASSUME_YES:-}" ] && return 0
-    # No tty (CI, piped) — never block waiting for an answer we cannot get.
+    # No tty (CI, piped): never block waiting for an answer we cannot get.
     if [ ! -t 0 ]; then
         return 1
     fi
@@ -166,7 +166,7 @@ _env_livekit_node_ip() {
 _env_set_node_ip() {
     local ip="$1"
     if [ ! -f .env ]; then
-        echo "    ~ .env missing -- copy .env.example to .env; LIVEKIT_NODE_IP belongs there."
+        echo "    ~ .env missing: copy .env.example to .env; LIVEKIT_NODE_IP belongs there."
         return 0
     fi
     if grep -qE '^LIVEKIT_NODE_IP=' .env; then
@@ -247,7 +247,7 @@ _sync_node_ip() {
     echo "  ~ LiveKit node_ip updated (was yaml=${yaml_ip:-unset}, .env=${env_ip:-unset})"
 
     # The yaml literal only reaches the server through a restart, and compose
-    # does not notice a bind-mounted file's contents changing -- force it.
+    # does not notice a bind-mounted file's contents changing; force it.
     if [ -n "$NO_DOCKER" ]; then
         echo "    NO_DOCKER: restart your LiveKit server to load the new node_ip."
     elif [ -n "$($COMPOSE ps -q livekit 2>/dev/null)" ]; then
@@ -265,7 +265,7 @@ _sync_node_ip() {
 
 # Docker bind-mounts a single file by inode. Editors that write-then-rename
 # (and the awk+mv rewrites above) put a *new* inode on the host, but the
-# container keeps reading the old one — so the server silently runs stale
+# container keeps reading the old one, so the server silently runs stale
 # config no matter how many times you edit the file or `caddy reload`.
 # Compare the host file against what the container actually sees and recreate
 # the affected service when they disagree.
@@ -324,7 +324,7 @@ _env_set_allowed_hosts() {
 #
 # The banner advertises http://<LAN-IP> and http://<DOMAIN>, but Django only
 # answers hostnames listed here. On a DHCP network the IP changes and the old
-# one in .env turns every LAN request into "400 DisallowedHost" -- while the
+# one in .env turns every LAN request into "400 DisallowedHost", while the
 # advertised URL keeps looking correct.
 #
 # This only APPENDS. Pruning is unsafe: an operator may have added hostnames for
@@ -367,9 +367,9 @@ _sync_allowed_hosts() {
 # ===========================================================================
 #
 # Running on the host needs three things Docker otherwise provides:
-#   * uv        — resolves and installs the Python dependencies from uv.lock
-#   * caddy     — terminates TLS and proxies /livekit to LiveKit
-#   * livekit-server — the media/signaling server itself
+#   * uv             : resolves and installs the Python dependencies from uv.lock
+#   * caddy          : terminates TLS and proxies /livekit to LiveKit
+#   * livekit-server : the media/signaling server itself
 # plus a browser certificate tool (certutil) for trust injection.
 #
 # Nothing here writes outside the repo without asking first: package installs
@@ -539,7 +539,7 @@ _native_deps() {
     # --- caddy ------------------------------------------------------------
     # Resolution order is fixed, and every branch reports and returns: PATH, then
     # the vendored copy, then (only if neither exists) a package install, then a
-    # download. Checking the vendored copy before the package manager matters —
+    # download. Checking the vendored copy before the package manager matters:
     # otherwise `up` would try to install Caddy on every start even though a
     # perfectly good copy is already on disk.
     local caddy_bin=""
@@ -562,7 +562,7 @@ _native_deps() {
                 _err "Unsupported architecture ($(uname -m)); install caddy manually"
                 missing=$((missing + 1))
             elif ! _confirm "Download caddy into ${NATIVE_BIN_DIR}?"; then
-                _warn "caddy unavailable — the LAN and tunnel listeners cannot start"
+                _warn "caddy unavailable: the LAN and tunnel listeners cannot start"
                 missing=$((missing + 1))
             else
                 local caddy_version
@@ -600,7 +600,7 @@ _native_deps() {
             lk_bin="${NATIVE_BIN_DIR}/livekit-server"
             _ok "livekit-server ${have_lk} (vendored)"
         else
-            _warn "vendored livekit-server is ${have_lk:-unknown}, want ${LIVEKIT_VERSION} — refreshing"
+            _warn "vendored livekit-server is ${have_lk:-unknown}, want ${LIVEKIT_VERSION}, refreshing"
         fi
     fi
     if [ -z "$lk_bin" ]; then
@@ -618,7 +618,7 @@ _native_deps() {
                 _err "Unsupported architecture: $(uname -m)"
                 missing=$((missing + 1))
             elif ! _confirm "Download livekit-server ${LIVEKIT_VERSION} into ${NATIVE_BIN_DIR}?"; then
-                _warn "livekit-server unavailable — screen share will not work"
+                _warn "livekit-server unavailable: screen share will not work"
                 missing=$((missing + 1))
             elif _fetch_binary livekit-server \
                 "https://github.com/livekit/livekit/releases/download/v${LIVEKIT_VERSION}/livekit_${LIVEKIT_VERSION}_linux_${arch}.tar.gz" \
@@ -646,7 +646,7 @@ _native_deps() {
 
     # --- cloudflared (optional, tunnel command only) ----------------------
     if ! command -v cloudflared >/dev/null 2>&1; then
-        _warn "cloudflared not found — only '${SCRIPT_NAME} tunnel' needs it (optional)"
+        _warn "cloudflared not found: only '${SCRIPT_NAME} tunnel' needs it (optional)"
     fi
 
     echo ""
@@ -668,7 +668,7 @@ _native_deps() {
 #
 # Dependencies come from backend/uv.lock, but they are installed into a venv of
 # the native run's own (see NATIVE_VENV). `uv sync` creates it on first use, so
-# there is no separate venv step — and no way for the Docker build to take
+# there is no separate venv step, and no way for the Docker build to take
 # ownership of it.
 _native_python_env() {
     mkdir -p "$LABCAST_STATE_DIR" || return 1
@@ -679,7 +679,7 @@ _native_python_env() {
         local owner
         owner="$(stat -c '%U' "$NATIVE_VENV" 2>/dev/null || echo "another user")"
         _warn "${NATIVE_VENV} is owned by ${owner}"
-        if _confirm "Recreate the native venv (safe — it only holds packages)?"; then
+        if _confirm "Recreate the native venv (safe: it only holds packages)?"; then
             rm -rf "$NATIVE_VENV" 2>/dev/null ||
                 _run_root rm -rf "$NATIVE_VENV" ||
                 {
@@ -698,7 +698,7 @@ _native_python_env() {
         uv sync --frozen >/dev/null 2>&1); then
         # --frozen keeps uv from silently updating the lockfile; if it cannot be
         # honoured, fall back with a warning so a lockfile drift is visible.
-        _warn "uv.lock was out of date with pyproject.toml — resyncing"
+        _warn "uv.lock was out of date with pyproject.toml, resyncing"
         (cd "$SCRIPT_DIR/backend" && UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" uv sync) || return 1
     fi
     _ok "Python dependencies ready (${NATIVE_VENV})"
@@ -758,7 +758,7 @@ _write_native_livekit_config() {
 
 # Environment for the Django process when run natively.
 _native_django_env() {
-    # Django reads os.environ directly and never loads .env — under Docker the
+    # Django reads os.environ directly and never loads .env; under Docker the
     # compose `environment:` block does that job. Export the same keys here so a
     # single .env configures both modes.
     local var
@@ -806,7 +806,7 @@ _native_launch() {
     echo $! >"${NATIVE_RUN_DIR}/${svc}.pid"
 }
 
-# Wait for an HTTP endpoint to answer at all (any status counts — LiveKit
+# Wait for an HTTP endpoint to answer at all (any status counts: LiveKit
 # returns 404 on bare paths and that is still "it is up").
 _native_wait_http() {
     local name="$1" url="$2" tries="${3:-30}" i=0
@@ -818,7 +818,7 @@ _native_wait_http() {
         sleep 1
         i=$((i + 1))
     done
-    _err "${name} did not answer at ${url} — see ${NATIVE_LOG_DIR}/${name,,}.log"
+    _err "${name} did not answer at ${url}, see ${NATIVE_LOG_DIR}/${name,,}.log"
     return 1
 }
 
@@ -832,7 +832,7 @@ cmd_check() {
         if docker info >/dev/null 2>&1; then
             echo "  + Docker daemon running"
         else
-            echo "  ! Docker daemon NOT running -- start it with: systemctl start docker"
+            echo "  ! Docker daemon NOT running: start it with: systemctl start docker"
             errors=$((errors + 1))
         fi
     else
@@ -852,7 +852,7 @@ cmd_check() {
     if command -v openssl >/dev/null 2>&1; then
         echo "  + OpenSSL available"
     else
-        echo "  ~ OpenSSL missing -- cert generation skipped"
+        echo "  ~ OpenSSL missing: cert generation skipped"
     fi
 
     # Host tuning shared by both modes: LAN clients must be able to reach the
@@ -863,13 +863,13 @@ cmd_check() {
     if [ -f .env ]; then
         echo "  + .env file exists"
         if grep -q "CHANGEME" .env 2>/dev/null; then
-            echo "  ! SECRET_KEY still has default value -- generate one with: openssl rand -base64 48"
+            echo "  ! SECRET_KEY still has default value: generate one with: openssl rand -base64 48"
             errors=$((errors + 1))
         else
             echo "  + SECRET_KEY looks set"
         fi
     else
-        echo "  ! .env file missing -- copy .env.example to .env and configure it"
+        echo "  ! .env file missing: copy .env.example to .env and configure it"
         errors=$((errors + 1))
     fi
 
@@ -877,10 +877,10 @@ cmd_check() {
     if [ -f backend/static/js/livekit-client.umd.min.js ]; then
         echo "  + livekit-client JS bundle present"
     else
-        echo "  ~ livekit-client JS bundle missing -- run: cd backend && uv run python ../scripts/download_livekit_client.py"
+        echo "  ~ livekit-client JS bundle missing: run: cd backend && uv run python ../scripts/download_livekit_client.py"
     fi
 
-    # Ports — the set differs per mode, so only probe what this run will bind.
+    # Ports: the set differs per mode, so only probe what this run will bind.
     local ports
     if [ -n "$NO_DOCKER" ]; then
         ports=("$HOST_HTTP_PORT" "$HOST_HTTPS_PORT" "$HOST_TUNNEL_PORT"
@@ -1108,7 +1108,7 @@ cmd_trust_cert() {
     echo "========== Browser Certificate Trust Injection =========="
 
     if [ ! -f "$CERT_CRT" ]; then
-        echo "! Certificate not found at ${CERT_CRT} -- run '${SCRIPT_NAME} cert' first"
+        echo "! Certificate not found at ${CERT_CRT}: run '${SCRIPT_NAME} cert' first"
         return 1
     fi
 
@@ -1124,7 +1124,7 @@ cmd_trust_cert() {
     _injected=0
 
     if ! command -v certutil >/dev/null 2>&1; then
-        echo "~ certutil not found -- install libnss3-tools to enable automatic NSS injection:"
+        echo "~ certutil not found: install libnss3-tools to enable automatic NSS injection:"
         echo "    sudo apt install libnss3-tools    # Debian/Ubuntu"
         echo "    sudo dnf install nss-tools        # Fedora/RHEL"
         echo "    sudo pacman -S nss               # Arch"
@@ -1164,7 +1164,7 @@ cmd_trust_cert() {
 
     echo ""
     if [ "$_injected" -gt 0 ]; then
-        echo "+ Trust injection complete -- ${_injected} store(s) updated."
+        echo "+ Trust injection complete: ${_injected} store(s) updated."
         echo "  Restart any open browsers to apply the new certificate."
     else
         echo "~ No stores were updated automatically."
@@ -1191,7 +1191,7 @@ cmd_hosts() {
                 echo "  Or run: echo '127.0.0.1 ${DOMAIN}' | sudo tee -a /etc/hosts"
             fi
         else
-            echo "~ sudo not available -- add this line manually:"
+            echo "~ sudo not available: add this line manually:"
             echo "    127.0.0.1 ${DOMAIN}"
         fi
     fi
@@ -1296,10 +1296,10 @@ EOF
 cmd_logs() {
     if [ -n "$NO_DOCKER" ]; then
         if [ -d "$NATIVE_LOG_DIR" ] && [ -n "$(ls -A "$NATIVE_LOG_DIR" 2>/dev/null)" ]; then
-            echo "+ Native logs (${NATIVE_LOG_DIR}) -- Ctrl+C to stop viewing:"
+            echo "+ Native logs (${NATIVE_LOG_DIR}): Ctrl+C to stop viewing:"
             tail -n 50 -F "$NATIVE_LOG_DIR"/*.log
         else
-            echo "~ No native logs yet -- start LabCast with: NO_DOCKER=1 ${SCRIPT_NAME} up"
+            echo "~ No native logs yet: start LabCast with: NO_DOCKER=1 ${SCRIPT_NAME} up"
         fi
     else
         $COMPOSE logs -f
@@ -1307,7 +1307,7 @@ cmd_logs() {
 }
 
 # ---------------------------------------------------------------------------
-# Django management commands — run wherever the app runs
+# Django management commands: run wherever the app runs
 # ---------------------------------------------------------------------------
 
 # Runs a manage.py command against the same database the app uses: inside the
@@ -1372,7 +1372,7 @@ cmd_add_teacher() {
 }
 
 # ---------------------------------------------------------------------------
-# Cloudflare tunnel — expose the server for cross-device testing
+# Cloudflare tunnel: expose the server for cross-device testing
 # ---------------------------------------------------------------------------
 
 # Must match HOST_TUNNEL_PORT: in native mode this is the port Caddy's tunnel
@@ -1387,7 +1387,7 @@ TUNNEL_PID_FILE="${TUNNEL_PID_FILE:-/tmp/labcast-tunnel.pid}"
 _env_set_csrf_origin() {
     local origin="$1"
     if [ ! -f .env ]; then
-        echo "! .env not found -- copy .env.example to .env first"
+        echo "! .env not found: copy .env.example to .env first"
         return 1
     fi
 
@@ -1437,7 +1437,7 @@ cmd_tunnel_stop() {
 
 cmd_tunnel() {
     if ! command -v cloudflared >/dev/null 2>&1; then
-        echo "! cloudflared not found -- install it, then re-run '${SCRIPT_NAME} tunnel':"
+        echo "! cloudflared not found: install it, then re-run '${SCRIPT_NAME} tunnel':"
         echo "    Arch:    sudo pacman -S cloudflared"
         echo "    Debian:  https://pkg.cloudflare.com/  (apt install cloudflared)"
         echo "    Fedora:  sudo dnf install cloudflared"
@@ -1459,7 +1459,7 @@ cmd_tunnel() {
     if ! ss -tln 2>/dev/null | grep -q ":${TUNNEL_PORT} "; then
         echo "~ Nothing is listening on 127.0.0.1:${TUNNEL_PORT} yet."
         echo "  Start LabCast first ('${SCRIPT_NAME} up') so Caddy's tunnel listener is up."
-        echo "  Continuing anyway -- cloudflared retries until it appears."
+        echo "  Continuing anyway; cloudflared retries until it appears."
         echo ""
     fi
 
@@ -1501,7 +1501,7 @@ cmd_tunnel() {
 
     echo "+ Public URL: ${url}"
 
-    # Exit 2 means "already trusted" — .env is unchanged, so Django already has
+    # Exit 2 means "already trusted": .env is unchanged, so Django already has
     # it and must NOT be restarted. Anything else either changed .env or failed
     # loudly; only the changed case warrants the restart.
     local origin_changed=0
@@ -1548,13 +1548,13 @@ _turn_hint() {
     if [ -f .env ] &&
         grep -qE '^CLOUDFLARE_TURN_KEY_ID=.+' .env &&
         grep -qE '^CLOUDFLARE_TURN_API_TOKEN=.+' .env; then
-        echo "+ Cloudflare TURN is configured -- off-LAN media will relay."
+        echo "+ Cloudflare TURN is configured: off-LAN media will relay."
     else
         cat <<'HINT'
 ! Cloudflare TURN is NOT configured (CLOUDFLARE_TURN_KEY_ID /
   CLOUDFLARE_TURN_API_TOKEN are empty in .env).
   Signaling will work off-LAN, but VIDEO needs a direct UDP path to
-  LiveKit's node_ip -- a device on cellular or another wifi has none,
+  LiveKit's node_ip: a device on cellular or another wifi has none,
   so it will connect and show a black tile.
   Create a free TURN key at https://dash.cloudflare.com/?to=/:account/calls,
   put the ID and token in .env, and restart: ./labcast restart
@@ -1563,7 +1563,7 @@ HINT
 }
 
 # Django reads settings once at process start, so a newly trusted origin needs a
-# restart to take effect -- but that restart drops every live WebSocket. Only
+# restart to take effect, but that restart drops every live WebSocket. Only
 # spend it when something actually changed, so starting a second tunnel while a
 # class is running leaves that class alone.
 _restart_django_for_origin() {
@@ -1575,7 +1575,7 @@ _restart_django_for_origin() {
         echo "    Ctrl+C, then: NO_DOCKER=1 ${SCRIPT_NAME} up"
     elif [ -n "$($COMPOSE ps -q django 2>/dev/null)" ]; then
         echo "Restarting django to load the new origin..."
-        echo "  ~ this drops every active WebSocket -- LAN clients reconnect, remote ones reload."
+        echo "  ~ this drops every active WebSocket: LAN clients reconnect, remote ones reload."
         $COMPOSE up -d django >/dev/null 2>&1 || true
     else
         echo "~ django container not running; start LabCast with '${SCRIPT_NAME} up' to pick up the origin."
@@ -1587,13 +1587,13 @@ cmd_down() {
         echo "Stopping native LabCast..."
         _native_stop
         rm -f certs/labcast.crt certs/labcast.key
-        echo "+ Stopped -- processes and certs cleaned."
+        echo "+ Stopped: processes and certs cleaned."
         return 0
     fi
     echo "Stopping LabCast..."
     $COMPOSE down -v --rmi local --remove-orphans 2>/dev/null || true
     rm -f certs/labcast.crt certs/labcast.key
-    echo "+ Stopped -- containers, volumes, images, and certs cleaned."
+    echo "+ Stopped: containers, volumes, images, and certs cleaned."
 }
 
 cmd_clean() {
@@ -1719,7 +1719,7 @@ cmd_up() {
     _wait_healthy
     cmd_urls
     echo ""
-    echo "+ LabCast is running. Showing live logs (Ctrl+C to stop viewing -- services keep running)."
+    echo "+ LabCast is running. Showing live logs (Ctrl+C to stop viewing; services keep running)."
     cmd_logs
 }
 

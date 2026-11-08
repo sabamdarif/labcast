@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com> */
-/* LabCast — Unified Access Portal Logic */
+/* LabCast: Unified Access Portal Logic */
 
 document.addEventListener("DOMContentLoaded", function () {
   var authCard = document.getElementById("auth");

@@ -26,7 +26,7 @@
 #
 # No trusted_proxies here on purpose. Caddy only honours incoming X-Forwarded-*
 # when the immediate peer is in that list, and the LAN is full of clients we do
-# not control — a student must not be able to claim their scheme or host. Caddy
+# not control: a student must not be able to claim their scheme or host. Caddy
 # derives X-Forwarded-Proto from the real connection instead, so the HTTPS
 # listener forwards https and this one forwards http (which Django's
 # SECURE_SSL_REDIRECT answers with a redirect).
@@ -54,7 +54,7 @@
     }
 }
 
-# Tunnel listener — the one place proxy headers are believed. Under Docker it is
+# Tunnel listener: the one place proxy headers are believed. Under Docker it is
 # published to the host's loopback only (docker-compose.yml), so that port
 # binding is the access control and nothing on the LAN can reach it. cloudflared
 # terminates TLS at Cloudflare's edge and sends X-Forwarded-Proto: https; that
@@ -66,7 +66,7 @@
 # X-Forwarded-Proto and X-Forwarded-For.
 #
 # trusted_proxies is a reverse_proxy subdirective, not a site-level one, so it
-# has to be repeated per proxy block — and it takes a plain list, not the
+# has to be repeated per proxy block, and it takes a plain list, not the
 # `static` prefix (that spelling belongs to the global servers > trusted_proxies
 # option only; here it makes Caddy try to parse "static" as an IP and abort).
 #

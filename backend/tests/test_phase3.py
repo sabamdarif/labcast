@@ -27,7 +27,7 @@ def test_admin_user_flags():
 
 
 # ---------------------------------------------------------------------------
-# classes.Batch — a cohort owns its roster
+# classes.Batch: a cohort owns its roster
 # ---------------------------------------------------------------------------
 
 

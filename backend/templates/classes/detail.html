@@ -286,7 +286,7 @@
             {% endif %}
           </td>
           <td class="text-sm text-muted">{{ row.joined_at|date:"H:i" }}</td>
-          <td class="challenge-status-cell"><span class="text-muted text-xs">—</span></td>
+          <td class="challenge-status-cell"><span class="text-muted text-xs">-</span></td>
           <td style="text-align: right;">
             {% if row.is_banned %}
             <form method="post" action="{% url 'classes:unban' lab_class.code row.pk %}"
@@ -428,7 +428,7 @@
     if (typeof window.getStudentChallengeStatusHtml === "function") {
       return window.getStudentChallengeStatusHtml(roll);
     }
-    return '<span class="text-muted text-xs">—</span>';
+    return '<span class="text-muted text-xs">-</span>';
   }
 
   function fetchRoster() {

@@ -8,7 +8,7 @@ app_name = "classes"
 urlpatterns = [
     # Public by-code entry page
     path("join/", views.JoinByCodeView.as_view(), name="join-by-code"),
-    # Teacher control surface — one page per class (single surface).
+    # Teacher control surface: one page per class (single surface).
     path("classes/<code>/", views.ClassDetailView.as_view(), name="detail"),
     path("classes/<code>/start/", views.ClassStartView.as_view(), name="start"),
     path("classes/<code>/stop/", views.ClassStopView.as_view(), name="stop"),

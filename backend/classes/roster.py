@@ -4,7 +4,7 @@ CSV roster parsing.
 
 Kept as a pure function over a byte stream so it can be unit-tested without a
 request or a database, and so a bad upload never leaves a half-written roster
-behind — callers decide what to do with the warnings.
+behind; callers decide what to do with the warnings.
 """
 
 import csv

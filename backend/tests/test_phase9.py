@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """
-Phase 9 (refactored) — attendance. Model duration/leave, the student leave view,
+Phase 9 (refactored): attendance. Model duration/leave, the student leave view,
 and the teacher roster API (which doubles as the live attendance list).
 """
 

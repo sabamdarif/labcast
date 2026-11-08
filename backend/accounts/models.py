@@ -4,7 +4,7 @@ from django.db import models
 
 
 class User(AbstractUser):
-    """LabCast user. Teachers and admins only — students are NOT Django users."""
+    """LabCast user. Teachers and admins only; students are NOT Django users."""
 
     is_teacher = models.BooleanField(default=False)
 

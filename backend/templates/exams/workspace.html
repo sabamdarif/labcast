@@ -2,8 +2,7 @@
 {% load static %}
 {% block title %}{{ exam.title }} | LabCast Exam{% endblock %}
 
-{% block body_class %}student-workspace-active exam-workspace-active{% if has_infractions %} exam-infraction-active{%
-endif %}{% endblock %}
+{% block body_class %}student-workspace-active exam-workspace-active{% if has_infractions %} exam-infraction-active{% endif %}{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'vendor/monaco/vs/editor/editor.main.css' %}">
@@ -334,11 +333,11 @@ endif %}{% endblock %}
     infractionApiUrl: "{% url 'exams:infraction-api' exam.code %}",
     sessionStatusUrl: "{% url 'exams:session-status-api' exam.code %}",
     csrfToken: "{{ csrf_token }}",
-    questions: {{questions_json | safe}},
-  allowedLanguages: {{allowed_languages_json | safe} },
-  hasInfractions: {% if has_infractions %} true{% else %} false{% endif %},
-  infractionCount: {{infraction_count |default: 0} },
-  isLocked: {% if is_locked %} true{% else %} false{% endif %},
+    questions: {{ questions_json|safe }},
+    allowedLanguages: {{ allowed_languages_json|safe }},
+    hasInfractions: {% if has_infractions %}true{% else %}false{% endif %},
+    infractionCount: {{ infraction_count|default:0 }},
+    isLocked: {% if is_locked %}true{% else %}false{% endif %},
   lockReason: "{{ lock_reason|escapejs }}"
 };
 </script>

@@ -100,13 +100,13 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# LiveKit — media plane. LIVEKIT_URL is the server-side
+# LiveKit: media plane. LIVEKIT_URL is the server-side
 # SDK URL (container-to-container). LIVEKIT_PUBLIC_URL is the WebSocket address
 # browsers use; leave empty to derive from the HTTP Host header at request time.
 LIVEKIT_URL = os.environ.get("LIVEKIT_URL", "ws://livekit:7880")
 LIVEKIT_API_KEY = os.environ.get("LIVEKIT_API_KEY", "devkey")
 LIVEKIT_API_SECRET = os.environ.get("LIVEKIT_API_SECRET", "devsecret")
-# ws://<server-ip>:7880 — what browsers use to reach LiveKit.
+# ws://<server-ip>:7880 is what browsers use to reach LiveKit.
 # If unset, each view derives it from the request's Host header.
 LIVEKIT_PUBLIC_URL = os.environ.get("LIVEKIT_PUBLIC_URL", "")
 
@@ -115,7 +115,7 @@ LIVEKIT_PUBLIC_URL = os.environ.get("LIVEKIT_PUBLIC_URL", "")
 ROSTER_MAX_BYTES = 2 * 1024 * 1024
 ROSTER_MAX_ROWS = 5000
 
-# Cloudflare TURN — optional cross-network relay. When unset,
+# Cloudflare TURN: optional cross-network relay. When unset,
 # broadcast/turn.py returns [] and browsers fall back to default STUN, so plain
 # LAN usage is unaffected.
 CLOUDFLARE_TURN_KEY_ID = os.environ.get("CLOUDFLARE_TURN_KEY_ID", "")
@@ -127,7 +127,7 @@ CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").sp
 
 # A tunnel hostname has to clear two gates: CSRF_TRUSTED_ORIGINS for unsafe
 # requests and ALLOWED_HOSTS for every request. Deriving the hostnames from the
-# origins keeps it to one variable for the operator — add the tunnel URL to
+# origins keeps it to one variable for the operator: add the tunnel URL to
 # CSRF_TRUSTED_ORIGINS and it is accepted here too. Without this, opening the
 # tunnel link answers 400 DisallowedHost before any view runs.
 for _origin in CSRF_TRUSTED_ORIGINS:

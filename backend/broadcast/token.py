@@ -47,7 +47,7 @@ def student_identity(attendance) -> str:  # noqa: ANN001
 
     Single source of truth: the join view issues the token with this string and
     the kick paths disconnect by it. If the two ever drift apart, kicking
-    silently stops working — a student stays in the room with a dead session.
+    silently stops working; a student stays in the room with a dead session.
     """
     return f"student-{attendance.pk}"
 

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
-# LiveKit server configuration — LAN classroom deployment, single site URL.
+# LiveKit server configuration: LAN classroom deployment, single site URL.
 # Keys here must match LIVEKIT_API_KEY / LIVEKIT_API_SECRET in .env.
 # In production: replace devkey/devsecret with real values in BOTH this file
 # and .env, then restart the livekit container.
@@ -10,7 +10,7 @@ rtc:
   # Node IP advertised to clients for WebRTC media. This must be the server's
   # reachable address (LAN now, public IP on a public host later).
   # NOTE: LiveKit does NOT expand env vars in this file, so the literal here
-  # must stay in sync with LIVEKIT_NODE_IP in .env — ./labcast check (run by
+  # must stay in sync with LIVEKIT_NODE_IP in .env: ./labcast check (run by
   # ./labcast up on every start) rewrites both automatically and recreates
   # the livekit container. Pin an address with NODE_IP=<ip> ./labcast up.
   node_ip: 10.215.209.88
@@ -19,7 +19,7 @@ rtc:
   # Single UDP port for WebRTC media (mirrors docker-compose port 7882)
   udp_port: 7882
 
-# LAN deployment — no public STUN/TURN needed.
+# LAN deployment: no public STUN/TURN needed.
 # (If you later host publicly and clients can't reach the node directly, enable a TURN relay.)
 turn:
   enabled: false

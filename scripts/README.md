@@ -1,4 +1,4 @@
-# Phase 8 Setup — LiveKit Client JS
+# Phase 8 Setup: LiveKit Client JS
 
 The LiveKit browser client (`livekit-client.umd.min.js`) is required for teacher screen sharing and student viewing. Since this is a LAN deployment, the file must be downloaded once during setup.
 

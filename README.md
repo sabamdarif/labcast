@@ -1,7 +1,7 @@
 # LabCast
 
 A browser-only classroom screen-broadcasting system for a college LAN. A teacher
-shares a screen/window/tab, and 100–250 student browsers watch it live via
+shares a screen/window/tab, and 100 to 250 student browsers watch it live via
 LiveKit WebRTC with Django as the control plane.
 
 **Django = control, LiveKit = media.** Django never carries video.
@@ -32,7 +32,7 @@ Central Switch
 
 - Linux server with **wired 1 Gbps Ethernet**, static IP, sleep disabled
 - Either **Docker + Docker Compose** (default) or nothing but `uv` for the
-  native run mode — see [Running without Docker](#running-without-docker)
+  native run mode, see [Running without Docker](#running-without-docker)
 - A central switch with all classrooms and the server home-run to it
 - Students and server on the same LAN, no NAT between them
 - Chrome/Edge/Firefox on teacher and student machines
@@ -56,10 +56,10 @@ Edit `.env` with your secrets and server IP. At minimum:
 | `LIVEKIT_URL`                            | `ws://livekit:7880` (container-to-container, leave as-is)                                         |
 | `CADDY_EMAIL`                            | Your email for Let's Encrypt (only matters if you enable HTTPS later)                             |
 
-**LiveKit node IP — two places, kept in sync by the script.** LiveKit does
+**LiveKit node IP: two places, kept in sync by the script.** LiveKit does
 **not** expand environment variables inside `livekit/config/livekit.yaml`,
 so `node_ip: ${LIVEKIT_NODE_IP}` would be rejected as an invalid IP and the
-container crash-loops — the literal there must also be mirrored in `.env`'s
+container crash-loops, so the literal there must also be mirrored in `.env`'s
 `LIVEKIT_NODE_IP`. You don't maintain that by hand: `./labcast check` (which
 `up` runs on every start) detects this machine's address, rewrites both
 files, and recreates the livekit container if it was running. So instead of
@@ -71,7 +71,7 @@ the old "edit two files whenever DHCP moves the lease" ritual:
 
 Overrides:
 
-- `NODE_IP=<ip> ./labcast up` — force a specific address once.
+- `NODE_IP=<ip> ./labcast up`: force a specific address once.
 - On a **public host**, set `LIVEKIT_NODE_IP=<public-ip>` in `.env`: a
   public declaration is honoured and never replaced by the machine's
   private interface address.
@@ -110,7 +110,7 @@ See [Makefile commands](#makefile-commands) below.
 ./labcast add-teacher --username saba --password 1234
 ```
 
-That is the only way teacher accounts are created — there is no admin panel.
+That is the only way teacher accounts are created; there is no admin panel.
 
 The server is now running. Three services:
 
@@ -118,7 +118,7 @@ The server is now running. Three services:
 | ------- | --------------- | -------------------------------- |
 | Caddy   | 80 (LAN)        | Reverse proxy, HTTPS termination |
 | Django  | 8000 (internal) | Control plane                    |
-| LiveKit | 7880–7883       | WebRTC media                     |
+| LiveKit | 7880-7883       | WebRTC media                     |
 
 ## Makefile commands
 
@@ -128,9 +128,9 @@ hostname registration, and a URL cheat sheet. Run these from the repo root.
 ### Recommended sequence
 
 ```bash
-make up        # typical start — checks, cert, hosts, launch, URLs, logs
+make up        # typical start: checks, cert, hosts, launch, URLs, logs
 make down      # stop the server (containers removed, data volume kept)
-make restart   # down then up — for config/.env changes
+make restart   # down then up, for config/.env changes
 make logs      # follow live logs while the server runs
 make check     # re-run the pre-flight checks anytime
 make urls      # re-print the accessible URLs whenever you need them
@@ -140,13 +140,13 @@ make urls      # re-print the accessible URLs whenever you need them
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `make up`         | Runs everything needed for a first start: **check → cert → hosts → start → URLs → live logs**. Press `Ctrl+C` to stop viewing logs; services keep running.                                             |
 | `make check`      | Pre-flight: Docker installed & running, Compose available, ports free, `.env` present with a real `SECRET_KEY`, LiveKit JS bundle downloaded, config files exist. Exits non-zero if anything is wrong. |
-| `make cert`       | Generates a 10-year self-signed TLS certificate into `certs/` (git-ignored) if missing. **Idempotent** — does nothing if the cert already exists. Use `make cert-force` to regenerate.                 |
+| `make cert`       | Generates a 10-year self-signed TLS certificate into `certs/` (git-ignored) if missing. **Idempotent**: does nothing if the cert already exists. Use `make cert-force` to regenerate.                 |
 | `make cert-force` | Removes the existing cert and regenerates it. Needed after changing the `DOMAIN` variable.                                                                                                             |
 | `make hosts`      | Adds `127.0.0.1 <DOMAIN>` to `/etc/hosts` so the hostname resolves locally. Needs passwordless `sudo`; otherwise it prints the line to add manually.                                                   |
 | `make urls`       | Prints every URL you can reach: HTTP/HTTPS, IP-based and domain-based, LiveKit dashboard.                                                                                                              |
 | `make down`       | Stops and removes containers. The `data` volume (SQLite DB) is **kept**.                                                                                                                               |
-| `make restart`    | `down` then `up` — use after editing `.env` or `docker-compose.yml`. `caddy/Caddyfile` and `livekit/config/livekit.yaml` are handled by `up` itself (see below).                                       |
-| `make logs`       | `docker compose logs -f` — live output of all three services.                                                                                                                                          |
+| `make restart`    | `down` then `up`, use after editing `.env` or `docker-compose.yml`. `caddy/Caddyfile` and `livekit/config/livekit.yaml` are handled by `up` itself (see below).                                       |
+| `make logs`       | `docker compose logs -f`: live output of all three services.                                                                                                                                          |
 
 The hostname is configurable:
 
@@ -163,14 +163,14 @@ Crash recovery is handled by Docker itself: every service runs with
 `caddy/Caddyfile` and `livekit/config/livekit.yaml` are single-file bind mounts,
 and Docker pins a bind mount to the file's **inode**. Editors that save by
 writing a temp file and renaming it leave a new inode on the host while the
-container keeps reading the old one — the edit appears to do nothing, even
+container keeps reading the old one, so the edit appears to do nothing, even
 after `caddy reload`. `./labcast up` / `./labcast check` compare the host and
 container inodes and recreate the affected service when they differ, so just
 edit the file and re-run `./labcast up`.
 
 ### First start gotcha
 
-Services report healthy only after their health checks pass (~30–60 s). If
+Services report healthy only after their health checks pass (~30-60 s). If
 `make up` reports a service stuck unhealthy, check its logs:
 
 ```bash
@@ -201,7 +201,7 @@ What it looks for, and what it does when a tool is absent:
 | `livekit-server` | screen-share media + signaling            | downloads the pinned release into `.labcast/bin/`                            |
 | `certutil`       | trusting the self-signed cert in browsers | OS package manager; otherwise import `labcast.crt` by hand (optional)        |
 
-Every check is idempotent — a tool already on `PATH`, or already vendored in
+Every check is idempotent: a tool already on `PATH`, or already vendored in
 `.labcast/bin/`, is used as-is and nothing is re-downloaded. A vendored
 `livekit-server` is version-pinned, so an older copy is replaced.
 
@@ -228,7 +228,7 @@ NO_DOCKER=1 HOST_HTTP_PORT=9000 ./labcast up
 **Native layout.** Everything the run generates lives in `.labcast/`
 (gitignored): vendored binaries in `bin/`, its own Python venv in `venv/`, pid
 files in `run/`, and logs in `log/`. The venv is deliberately separate from
-`backend/.venv` — Docker populates that one as root, so sharing it would break
+`backend/.venv`: Docker populates that one as root, so sharing it would break
 whichever mode ran second. `./labcast logs` tails the native logs;
 `Ctrl+C` stops everything.
 
@@ -279,9 +279,9 @@ and re-uploading a corrected file updates names without creating duplicates.
 ### Student flow
 
 1. **Open** `http://<server-ip>/` and enter the class code plus your roll number.
-2. The roll must be on that batch's roster. The name is read from the roster —
-   students never type their own identity, so it cannot be faked.
-3. **Watch** — the browser connects to the LiveKit room and shows the teacher's
+2. The roll must be on that batch's roster. The name is read from the roster,
+   so students never type their own identity, so it cannot be faked.
+3. **Watch**: the browser connects to the LiveKit room and shows the teacher's
    screen.
 4. **Leave** with the "Leave class" button.
 
@@ -319,12 +319,12 @@ roster marked present or absent, the class date, and the present/total count.
 ## Multi-device testing (Cloudflare Tunnel + TURN)
 
 The normal deployment is LAN-only. To test from a device on a different
-network — server on home wifi, phone on cellular — put a Cloudflare quick
+network (server on home wifi, phone on cellular), put a Cloudflare quick
 tunnel in front of Caddy and give browsers a TURN relay for the media.
 
 Signaling and control need nothing special: Caddy already proxies `/livekit`
 and the browser derives the WebSocket URL from the request's `Host` header.
-Media is the hard part — LiveKit advertises the LAN `rtc.node_ip` for the UDP
+Media is the hard part: LiveKit advertises the LAN `rtc.node_ip` for the UDP
 stream, and a Cloudflare tunnel carries only HTTP/WS/TCP, not arbitrary UDP.
 Off-LAN clients therefore need a TURN relay.
 
@@ -343,7 +343,7 @@ Off-LAN clients therefore need a TURN relay.
 5. Restart the server so the new settings load.
 
 If those two variables are empty, the backend returns no extra ICE servers and
-everything behaves exactly as before — LAN-only is unaffected.
+everything behaves exactly as before; LAN-only is unaffected.
 
 ### 2. Start the tunnel
 
@@ -354,8 +354,8 @@ everything behaves exactly as before — LAN-only is unaffected.
 This starts `cloudflared`, prints a public URL like
 `https://abc123.trycloudflare.com`, writes that origin into
 `CSRF_TRUSTED_ORIGINS` in `.env`, and restarts Django so the setting loads.
-Open the printed teacher/student links on any device, on any network — phone on
-cellular, laptop on another wifi, all joining the one server you launched.
+Open the printed teacher/student links on any device, on any network (phone on
+cellular, laptop on another wifi, all joining the one server you launched).
 
 Stop it with `./labcast tunnel-stop` (or `Ctrl+C`). Run it again for a fresh
 URL; the command rewrites `.env` each time, so you never hand-edit it.
@@ -367,7 +367,7 @@ tunnel in the Cloudflare dashboard and pass its token:
 TUNNEL_TOKEN=<your-token> ./labcast tunnel
 ```
 
-`cloudflared` is pointed at `http://localhost:8080` — Caddy's tunnel listener,
+`cloudflared` is pointed at `http://localhost:8080`, Caddy's tunnel listener,
 published to the host's loopback only. That listener is the one place
 `X-Forwarded-*` headers are believed, so `cloudflared`'s
 `X-Forwarded-Proto: https` reaches Django intact and `SECURE_SSL_REDIRECT`
@@ -387,7 +387,7 @@ add the tunnel URL to `.env` and restart:
 CSRF_TRUSTED_ORIGINS=https://abc123.trycloudflare.com
 ```
 
-There is no wildcard for `*.trycloudflare.com` — add each URL you get.
+There is no wildcard for `*.trycloudflare.com`; add each URL you get.
 
 ### 4. Open it on your devices
 
@@ -399,14 +399,14 @@ There is no wildcard for `*.trycloudflare.com` — add each URL you get.
 - DevTools → Network → WS: a `wss://<tunnel-host>/livekit` connection opens.
 - ICE candidates include a `relay` candidate when TURN is in use.
 - With the TURN variables removed, signaling still works but video may fail if
-  NAT blocks the direct UDP path — that confirms TURN is doing its job.
+  NAT blocks the direct UDP path; that confirms TURN is doing its job.
 
 ## Development
 
 ### Run checks before every commit
 
 ```bash
-./check-before-commit
+./check-before-commit.py
 ```
 
 Runs ruff, pyright, mypy, and pytest in order. All four must pass.
@@ -445,21 +445,21 @@ docker compose exec django uv run manage.py makemigrations
 ```
 labcast/
 ├── backend/
-│   ├── config/         — Django settings, URLs, WSGI
-│   ├── accounts/       — User model, auth, dashboard
-│   ├── classes/        — Batches, rosters, class CRUD, join/leave
-│   ├── attendance/     — Join/leave events, duration records
-│   ├── security/       — Roll-number bans, security events
-│   ├── broadcast/      — LiveKit token generation, teacher view
-│   ├── templates/      — HTML templates
-│   ├── static/         — CSS, JS (vendored), fonts
+│   ├── config/         : Django settings, URLs, WSGI
+│   ├── accounts/       : User model, auth, dashboard
+│   ├── classes/        : Batches, rosters, class CRUD, join/leave
+│   ├── attendance/     : Join/leave events, duration records
+│   ├── security/       : Roll-number bans, security events
+│   ├── broadcast/      : LiveKit token generation, teacher view
+│   ├── templates/      : HTML templates
+│   ├── static/         : CSS, JS (vendored), fonts
 │   └── Dockerfile
 ├── caddy/Caddyfile
 ├── livekit/config/livekit.yaml
 ├── docker-compose.yml
-├── scripts/            — Download helpers (LiveKit client, icons)
-├── data/               — SQLite database (local SSD only)
-└── labcast             — Management script (check, start, tunnel, accounts)
+├── scripts/            : Download helpers (LiveKit client, icons)
+├── data/               : SQLite database (local SSD only)
+└── labcast             : Management script (check, start, tunnel, accounts)
 ```
 
 ## Security model

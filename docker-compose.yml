@@ -5,7 +5,7 @@ services:
     ports:
       - "80:80"
       - "443:443"
-      # Tunnel listener — host loopback only. cloudflared connects here and this
+      # Tunnel listener: host loopback only. cloudflared connects here and this
       # is the only listener whose trusted_proxies includes the bridge gateway,
       # so the loopback binding is what keeps that trust scope private.
       # Never widen it to 0.0.0.0.
@@ -84,7 +84,7 @@ services:
       - "7881:7881"
       - "7882:7882/udp"
       - "7883:7883/udp"
-    # LIVEKIT_KEYS overrides the keys: section in livekit.yaml — single source
+    # LIVEKIT_KEYS overrides the keys: section in livekit.yaml: single source
     # of truth via .env. Format: "key: secret" (with a space after the colon).
     environment:
       - "LIVEKIT_KEYS=${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"

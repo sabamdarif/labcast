@@ -1109,7 +1109,7 @@
   window.getStudentChallengeStatusHtml = function (roll) {
     const activeQ = getActiveQuestion();
     if (!activeQ) {
-      return '<span class="text-muted text-xs">—</span>';
+      return '<span class="text-muted text-xs">-</span>';
     }
     const sub = latestSubmissionsMap[roll];
     if (!sub) {
