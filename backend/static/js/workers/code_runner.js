@@ -245,14 +245,48 @@ async function getClangApi(emitStdout, emitStderr) {
         }
         const clang = new ClangAPI({
           readBuffer: async (filename) => {
+            if (typeof caches !== "undefined") {
+              try {
+                const cache = await caches.open("labcast-compilers-v1");
+                const matched = await cache.match(filename);
+                if (matched) {
+                  return await matched.arrayBuffer();
+                }
+              } catch (_) {}
+            }
             const resp = await fetch(filename);
             if (!resp.ok)
               throw new Error(`HTTP ${resp.status} fetching ${filename}`);
             const buf = await resp.arrayBuffer();
+            if (typeof caches !== "undefined") {
+              try {
+                const cache = await caches.open("labcast-compilers-v1");
+                await cache.put(filename, new Response(buf.slice(0)));
+              } catch (_) {}
+            }
             return buf;
           },
           compileStreaming: async (filename) => {
-            return await WebAssembly.compileStreaming(fetch(filename));
+            if (typeof caches !== "undefined") {
+              try {
+                const cache = await caches.open("labcast-compilers-v1");
+                const matched = await cache.match(filename);
+                if (matched) {
+                  return await WebAssembly.compile(await matched.arrayBuffer());
+                }
+              } catch (_) {}
+            }
+            const resp = await fetch(filename);
+            if (!resp.ok)
+              throw new Error(`HTTP ${resp.status} fetching ${filename}`);
+            const buf = await resp.arrayBuffer();
+            if (typeof caches !== "undefined") {
+              try {
+                const cache = await caches.open("labcast-compilers-v1");
+                await cache.put(filename, new Response(buf.slice(0)));
+              } catch (_) {}
+            }
+            return await WebAssembly.compile(buf);
           },
           hostWrite: (str, fd) => {
             if (!str) return;
@@ -772,12 +806,27 @@ function fallbackRunJava(code, emitStdout, emitStderr, harnessMeta) {
   );
 
   cleaned = cleaned.replace(
+    /new\s+[a-zA-Z_]\w*\s*\[\s*\]\s*\{([^}]*)\}/g,
+    "[$1]",
+  );
+  cleaned = cleaned.replace(/=\s*\{([^}]*)\}/g, "= [$1]");
+  cleaned = cleaned.replace(/<[A-Za-z0-9_,\s\?]+>/g, "");
+  cleaned = cleaned.replace(
+    /\b(?:ArrayList|HashMap|HashSet|List|Map|Set)\s+(\w+)\s*=/g,
+    "let $1 =",
+  );
+  cleaned = cleaned.replace(
+    /\b(?:int|long|short|byte)\s+(\w+)\s*=\s*([^;]+);/g,
+    (m, varName, expr) => "let " + varName + " = Math.trunc(" + expr + ");",
+  );
+  cleaned = cleaned.replace(
     /\b(?:int|float|double|char|long|short|byte|boolean|String)\s*(?:\[\s*\])?\s+([^;]+);/g,
     (m, vars) => {
       return "let " + vars + ";";
     },
   );
 
+  cleaned = cleaned.replace(/\(int\)\s*/g, "Math.trunc");
   cleaned = cleaned.replace(/System\.out\.println\s*\(/g, "__println(");
   cleaned = cleaned.replace(/System\.out\.print\s*\(/g, "__print(");
 
@@ -788,6 +837,31 @@ function fallbackRunJava(code, emitStdout, emitStderr, harnessMeta) {
   const __println = function (arg) {
     emitStdout((arg !== undefined ? String(arg) : "") + "\n");
   };
+
+  const helperClasses = `
+    class ArrayList extends Array {
+      add(val) { this.push(val); return true; }
+      get(i) { return this[i]; }
+      set(i, val) { const old = this[i]; this[i] = val; return old; }
+      size() { return this.length; }
+      remove(i) { return this.splice(i, 1)[0]; }
+      isEmpty() { return this.length === 0; }
+      clear() { this.length = 0; }
+    }
+    class HashMap extends Map {
+      put(k, v) { this.set(k, v); return v; }
+      containsKey(k) { return this.has(k); }
+      size() { return this.size; }
+      remove(k) { return this.delete(k); }
+      isEmpty() { return this.size === 0; }
+    }
+    class HashSet extends Set {
+      contains(v) { return this.has(v); }
+      size() { return this.size; }
+      remove(v) { return this.delete(v); }
+      isEmpty() { return this.size === 0; }
+    }
+  `;
 
   let callerCode = "";
   if (harnessMeta && harnessMeta.functionName) {
@@ -827,6 +901,7 @@ function fallbackRunJava(code, emitStdout, emitStderr, harnessMeta) {
 
   try {
     const wrapped = `
+      ${helperClasses}
       let __main__ = null;
       ${cleaned}
       ${callerCode}

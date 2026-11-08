@@ -675,7 +675,7 @@ class API {
 
     this.memfs = new MemFS({
       compileStreaming : this.compileStreaming,
-      hostWrite : this.hostWrite,
+      hostWrite : (str, fd) => this.hostWrite(str, fd),
       memfsFilename : options.memfs || 'memfs',
     });
     this.ready = this.memfs.ready.then(
@@ -775,8 +775,9 @@ class API {
     return await this.run(
         lld, 'wasm-ld', '--no-threads',
         '--export-dynamic',  // TODO required?
-        '-z', `stack-size=${stackSize}`, `-L${libdir}`, crt1, obj, '-lc',
-        '-lc++', '-lc++abi', '-lcanvas', '-o', wasm)
+        '-z', `stack-size=${stackSize}`, `-L${libdir}`, `-Llib/clang/8.0.1/lib/wasi`,
+        crt1, obj, '-lc', '-lc++', '-lc++abi', '-lclang_rt.builtins-wasm32',
+        'lib/clang/8.0.1/lib/wasi/libclang_rt.builtins-wasm32.a', '-lcanvas', '-o', wasm)
   }
 
   async run(module, ...args) {
@@ -804,7 +805,8 @@ class API {
     if (this.memfs && typeof this.memfs.setStdinStr === "function") {
       this.memfs.setStdinStr(stdinText || "");
     }
-    await this.compile({input, contents, obj, lang});
+    const clangLang = lang === "c" ? "c" : "c++";
+    await this.compile({input, contents, obj, lang: clangLang});
     await this.link(obj, wasm);
 
     const buffer = this.memfs.getFileContents(wasm);
