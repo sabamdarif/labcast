@@ -40,13 +40,7 @@ from classes.models import (
 from exams.models import Exam, ExamParticipant, ExamStatus
 from security.models import BannedRoll
 
-# Session key holding the student's current class + roster row.
 SESSION_KEY = "labcast_student"
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _teacher_class(request, code: str) -> LabClass:
@@ -125,11 +119,6 @@ def _join_state(cls: LabClass, attendance) -> str:
     return "joinable"
 
 
-# ---------------------------------------------------------------------------
-# Teacher: class lifecycle
-# ---------------------------------------------------------------------------
-
-
 class ClassDetailView(TeacherRequiredMixin, DetailView):
     """One class: live roster, attendance for a finished class, and actions."""
 
@@ -179,8 +168,6 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
         ctx["allowed_languages"] = ["python", "c", "cpp", "java"]
         ctx["allowed_languages_json"] = json.dumps(ctx["allowed_languages"])
 
-        # After the class ends, show the full picture: everyone on the roster and
-        # whether they turned up, so the teacher can take attendance away.
         if cls.status == ClassStatus.ENDED:
             attended = {a.roll_number for a in cls.attendance.all()}
             ctx["attendance_rows"] = [
@@ -331,11 +318,6 @@ class UnbanStudentView(TeacherRequiredMixin, View):
         return redirect("classes:detail", code=code)
 
 
-# ---------------------------------------------------------------------------
-# JSON API endpoints (polled by the teacher UI)
-# ---------------------------------------------------------------------------
-
-
 class ClassStatusAPI(View):
     """GET: JSON class status for student polling."""
 
@@ -386,11 +368,6 @@ class ClassRosterAPI(TeacherRequiredMixin, View):
             .count()
         )
         return JsonResponse({"students": students, "count": present_count})
-
-
-# ---------------------------------------------------------------------------
-# Student: join by class code + roll number
-# ---------------------------------------------------------------------------
 
 
 class JoinByCodeView(View):
@@ -593,11 +570,6 @@ class ClassLeaveView(View):
         if session.get("class") == cls.code:
             del request.session[SESSION_KEY]
         return redirect("classes:join", code=code)
-
-
-# ---------------------------------------------------------------------------
-# In-Class Questions API
-# ---------------------------------------------------------------------------
 
 
 class ClassQuestionAPI(TeacherRequiredMixin, View):

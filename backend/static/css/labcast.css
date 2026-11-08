@@ -4,7 +4,7 @@
 @import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap");
 
 :root {
-  /* ── Canvas & Surfaces (Academic Precision & Lab Workspace) ── */
+  
   --surface: #faf8ff;
   --surface-dim: #d2d9f4;
   --surface-bright: #faf8ff;
@@ -26,7 +26,7 @@
   --card: #ffffff;
   --card-foreground: #131b2e;
 
-  /* ── Primary ── */
+  
   --primary: #004ac6;
   --primary-container: #2563eb;
   --on-primary: #ffffff;
@@ -39,7 +39,7 @@
   --inverse-primary: #b4c5ff;
   --surface-tint: #0053db;
 
-  /* ── Secondary / Success (Emerald Green) ── */
+  
   --secondary: #006c49;
   --on-secondary: #ffffff;
   --secondary-container: #6cf8bb;
@@ -51,13 +51,13 @@
   --success-border: #a7f3d0;
   --success-foreground: #065f46;
 
-  /* ── Tertiary (Slate Blue) ── */
+  
   --tertiary: #46566c;
   --on-tertiary: #ffffff;
   --tertiary-container: #5e6e85;
   --on-tertiary-container: #e9f0ff;
 
-  /* ── Destructive / Error ── */
+  
   --error: #ba1a1a;
   --on-error: #ffffff;
   --error-container: #ffdad6;
@@ -65,7 +65,7 @@
   --destructive: #ba1a1a;
   --destructive-foreground: #ffffff;
 
-  /* ── Borders & Dividing Lines ── */
+  
   --outline: #737686;
   --outline-variant: #c3c6d7;
   --border: #e2e8f0;
@@ -75,7 +75,7 @@
   --input-border: #e2e8f0;
   --ring: rgba(37, 99, 235, 0.16);
 
-  /* ── Neutrals & UI ── */
+  
   --muted: #f2f3ff;
   --muted-foreground: #434655;
   --text-muted: #64748b;
@@ -84,7 +84,7 @@
   --header-bg: #ffffff;
   --header-fg: #131b2e;
 
-  /* ── Typography ── */
+  
   --font-family:
     "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
@@ -98,15 +98,15 @@
     "JetBrains Mono", "SF Mono", Monaco, "Cascadia Code", "Roboto Mono",
     Consolas, monospace;
 
-  /* ── Radii ── */
-  --radius-sm: 0.25rem; /* 4px */
-  --radius: 0.5rem; /* 8px base standard */
-  --radius-md: 0.625rem; /* 10px */
-  --radius-lg: 1rem; /* 16px medium standard (cards/modals) */
-  --radius-xl: 1.5rem; /* 24px */
+  
+  --radius-sm: 0.25rem; 
+  --radius: 0.5rem; 
+  --radius-md: 0.625rem; 
+  --radius-lg: 1rem; 
+  --radius-xl: 1.5rem; 
   --radius-full: 9999px;
 
-  /* ── Elevation Shadows ── */
+  
   --shadow-sm:
     0 1px 3px 0 rgba(19, 27, 46, 0.04), 0 1px 2px -1px rgba(19, 27, 46, 0.04);
   --shadow-md:
@@ -118,7 +118,7 @@
     0 20px 25px -5px rgba(19, 27, 46, 0.08),
     0 8px 10px -6px rgba(19, 27, 46, 0.04);
 
-  /* ── Component Aliases ── */
+  
   --bg-surface: var(--surface);
   --bg-card: var(--card);
   --bg-base: var(--background);
@@ -126,7 +126,7 @@
 }
 
 [data-theme="dark"] {
-  /* ── Canvas & Surfaces (Dark Theme from Specification) ── */
+  
   --surface: #101012;
   --surface-dim: #0a0a0c;
   --surface-bright: #18181a;
@@ -192,7 +192,7 @@
   --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.7);
   --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.8);
 
-  /* ── Component Aliases ── */
+  
   --bg-surface: var(--surface);
   --bg-card: var(--card);
   --bg-base: var(--background);
@@ -217,7 +217,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* ── Page Transition Animation ── */
+
 @keyframes fade-up {
   from {
     opacity: 0;
@@ -233,14 +233,14 @@ main.container {
   animation: fade-up 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* ── Container ── */
+
 main.container {
   max-width: 1120px;
   margin: 0 auto;
   padding: 2rem 1.5rem 3rem;
 }
 
-/* ── Alerts & Messages ── */
+
 .messages {
   display: flex;
   flex-direction: column;
@@ -274,7 +274,7 @@ main.container {
   border-color: var(--border);
 }
 
-/* ── Site Header / Navigation ── */
+
 .site-header {
   display: flex;
   justify-content: space-between;
@@ -426,7 +426,7 @@ main.container {
   text-decoration: none;
 }
 
-/* ── Typography Hierarchy ── */
+
 h1 {
   font-family: var(--font-display);
   font-size: 1.875rem;
@@ -491,7 +491,7 @@ code,
   text-decoration: none;
 }
 
-/* ── Class Metadata Bar ── */
+
 .class-meta {
   display: flex;
   align-items: center;
@@ -529,7 +529,7 @@ code,
   user-select: none;
 }
 
-/* ── Section Heading Rule ── */
+
 .section-heading {
   display: flex;
   align-items: center;
@@ -544,7 +544,7 @@ code,
   color: var(--muted-foreground);
 }
 
-/* ── Buttons ── */
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -561,7 +561,7 @@ code,
   transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
   text-decoration: none;
   white-space: nowrap;
-  height: 2.5rem; /* 40px */
+  height: 2.5rem; 
   background: var(--surface-container-lowest);
   color: var(--foreground);
 }
@@ -576,7 +576,7 @@ code,
   pointer-events: none;
 }
 
-/* Primary Button (Sapphire Blue) */
+
 .btn-primary {
   background: var(--primary-container);
   color: #ffffff;
@@ -594,7 +594,7 @@ code,
   border-color: var(--primary-active);
 }
 
-/* Outline / Secondary Button */
+
 .btn-outline {
   background: var(--card);
   border-color: var(--border);
@@ -608,7 +608,7 @@ code,
   color: var(--foreground);
 }
 
-/* Secondary Button */
+
 .btn-secondary {
   background: var(--surface-container);
   color: var(--foreground);
@@ -619,7 +619,7 @@ code,
   background: var(--surface-container-high);
 }
 
-/* Danger / Destructive Button */
+
 .btn-danger {
   background: var(--error);
   color: #ffffff;
@@ -668,7 +668,7 @@ code,
   color: var(--success);
 }
 
-/* Ghost Button */
+
 .btn-ghost {
   background: transparent;
   border-color: transparent;
@@ -700,7 +700,7 @@ code,
   color: var(--primary-hover);
 }
 
-/* Button Sizes */
+
 .btn-sm {
   height: 2rem;
   padding: 0 0.75rem;
@@ -716,7 +716,7 @@ code,
 }
 
 .btn-lg {
-  height: 3rem; /* 48px */
+  height: 3rem; 
   padding: 0 1.5rem;
   font-size: 1rem;
   border-radius: var(--radius);
@@ -731,7 +731,7 @@ code,
   justify-content: center;
 }
 
-/* ── Cards & Panels ── */
+
 .card {
   background: var(--card);
   color: var(--card-foreground);
@@ -768,7 +768,7 @@ code,
   border-bottom: 1px solid var(--border);
 }
 
-/* ── Stats Grid ── */
+
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -823,7 +823,7 @@ code,
   border-radius: var(--radius-sm);
 }
 
-/* ── Live Banner ── */
+
 .live-banner {
   background: linear-gradient(
     135deg,
@@ -834,7 +834,7 @@ code,
   box-shadow: 0 4px 12px rgba(16, 185, 129, 0.08);
 }
 
-/* ── Class Access Banner / Card ── */
+
 .class-access-card {
   background: var(--card);
   border: 1px solid var(--surface-container-highest);
@@ -844,7 +844,7 @@ code,
   margin-bottom: 1.5rem;
 }
 
-/* ── Unified Hero PIN Banner (Classes & Exams) ── */
+
 .pin-banner {
   background: var(--surface-container-high);
   border: 2px dashed var(--primary);
@@ -1079,7 +1079,7 @@ code,
   color: var(--on-primary-container);
 }
 
-/* ── Tables ── */
+
 .table-wrap {
   overflow-x: auto;
 }
@@ -1134,7 +1134,7 @@ table a:hover {
   text-decoration: underline;
 }
 
-/* ── Form Inputs ── */
+
 .form-group {
   margin-bottom: 1.125rem;
 }
@@ -1375,7 +1375,7 @@ form p input:focus {
   box-shadow: 0 0 0 3px var(--ring);
 }
 
-/* ── Badges ── */
+
 .badge {
   display: inline-flex;
   align-items: center;
@@ -1420,7 +1420,7 @@ form p input:focus {
   border-color: #fca5a5;
 }
 
-/* ── Modals ── */
+
 .modal-overlay {
   display: none;
   position: fixed;
@@ -1489,7 +1489,7 @@ form p input:focus {
   flex: 1;
 }
 
-/* ── Manage Tabs ── */
+
 .manage-tabs {
   display: flex;
   gap: 0.25rem;
@@ -1529,7 +1529,7 @@ form p input:focus {
   display: block;
 }
 
-/* ── Broadcast Page ── */
+
 .broadcast-bar {
   display: flex;
   align-items: center;
@@ -1563,7 +1563,7 @@ form p input:focus {
   margin-left: auto;
 }
 
-/* ── Video Player Container ── */
+
 .video-container {
   background: #090d16;
   border-radius: var(--radius-lg);
@@ -1582,7 +1582,7 @@ form p input:focus {
   margin: 0;
 }
 
-/* ── Video Player Controls ── */
+
 .video-controls {
   position: absolute;
   bottom: 0.75rem;
@@ -1666,7 +1666,7 @@ form p input:focus {
   object-fit: contain;
 }
 
-/* ── Join URL Input Field ── */
+
 .join-url {
   width: 100%;
   max-width: 40em;
@@ -1679,7 +1679,7 @@ form p input:focus {
   color: var(--foreground);
 }
 
-/* ── Utilities ── */
+
 .empty-state {
   text-align: center;
   padding: 3rem 1.5rem;
@@ -1814,7 +1814,7 @@ form p input:focus {
   gap: 0.375rem;
 }
 
-/* ── Split Workspace & Monaco Code Editor ── */
+
 body.student-workspace-active main.container {
   max-width: 100% !important;
   padding: 0.5rem 1.25rem 1rem !important;
@@ -2176,7 +2176,7 @@ body.is-resizing .console-output {
   word-break: break-all;
 }
 
-/* Compiler download overlay: covers console output during download, hides immediately on completion */
+
 .compiler-download-overlay {
   position: absolute;
   top: 31px;
@@ -2269,7 +2269,7 @@ body.is-resizing .console-output {
   color: var(--text-muted);
 }
 
-/* Hidden while preserving DOM context so Picture-in-Picture keeps streaming */
+
 .pane-collapsed {
   flex: 0 0 0 !important;
   max-width: 0 !important;
@@ -2312,7 +2312,7 @@ body.is-resizing .console-output {
   }
 }
 
-/* ── Academic Progression Filter ── */
+
 .progression-card {
   background: var(--surface-container-low, var(--card));
   border: 1px solid var(--border);
@@ -2398,7 +2398,7 @@ body.is-resizing .console-output {
   }
 }
 
-/* Markdown body rendering styles */
+
 .markdown-body {
   line-height: 1.6;
   color: var(--foreground);
@@ -2533,7 +2533,7 @@ body.is-resizing .console-output {
   text-decoration: underline;
 }
 
-/* ── Live Question Builder & Form Styles ── */
+
 .mode-toggle-card {
   background: var(--surface-container-low);
   border: 1px solid var(--border);

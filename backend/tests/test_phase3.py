@@ -5,10 +5,6 @@ from django.urls import reverse
 from accounts.models import User
 from classes.models import Batch, ClassStatus, LabClass
 
-# ---------------------------------------------------------------------------
-# accounts.User
-# ---------------------------------------------------------------------------
-
 
 @pytest.mark.django_db
 def test_teacher_user_flags():
@@ -26,11 +22,6 @@ def test_admin_user_flags():
     assert str(a) == "admin1 (admin)"
 
 
-# ---------------------------------------------------------------------------
-# classes.Batch: a cohort owns its roster
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.django_db
 def test_batch_str_is_its_name():
     teacher = User.objects.create_user("t_batch", password="x", is_teacher=True)
@@ -46,15 +37,10 @@ def test_batch_names_are_unique_per_teacher_but_not_globally():
     t1 = User.objects.create_user("t_a", password="x", is_teacher=True)
     t2 = User.objects.create_user("t_b", password="x", is_teacher=True)
     Batch.objects.create(teacher=t1, name="2025-29")
-    Batch.objects.create(teacher=t2, name="2025-29")  # different teacher: fine
+    Batch.objects.create(teacher=t2, name="2025-29")
 
     with pytest.raises(IntegrityError), transaction.atomic():
         Batch.objects.create(teacher=t1, name="2025-29")
-
-
-# ---------------------------------------------------------------------------
-# classes.LabClass lifecycle
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
@@ -86,7 +72,7 @@ def test_class_start_and_end_are_idempotent():
     assert cls.status == ClassStatus.ACTIVE
     assert cls.started_at is not None
 
-    cls.start()  # second call must not move the timestamp
+    cls.start()
     assert cls.status == ClassStatus.ACTIVE
 
     cls.end()

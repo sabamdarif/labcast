@@ -15,16 +15,13 @@ def test_unified_landing_renders_both_student_and_teacher_forms(client):
     assert response.status_code == 200
     content = response.content.decode()
 
-    # Check Role Slider
     assert "role-slider" in content
     assert 'data-role="student"' in content
     assert 'data-role="teacher"' in content
 
-    # Student form: the class PIN plus a roll number that must be on the roster.
     assert 'name="code"' in content
     assert 'name="roll_number"' in content
 
-    # Check Teacher fields
     assert 'name="username"' in content
     assert 'name="password"' in content
 
@@ -74,7 +71,6 @@ def test_student_join_invalid_code_redirects_with_error(client):
     assert response.status_code == 302
     assert "role=student" in response["Location"]
 
-    # Following the redirect should show the flash message and preserve role=student
     follow_resp = client.get(response["Location"])
     assert follow_resp.status_code == 200
     assert follow_resp.context["active_role"] == "student"
@@ -101,7 +97,7 @@ def test_student_join_with_roll_on_roster_enters_class(client):
     attendance = Attendance.objects.filter(lab_class=cls).first()
     assert attendance is not None
     assert attendance.roll_number == "CS999"
-    assert attendance.name == "Charlie"  # taken from the roster, not typed
+    assert attendance.name == "Charlie"
 
 
 @pytest.mark.django_db

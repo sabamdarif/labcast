@@ -13,8 +13,6 @@ from dataclasses import dataclass, field
 
 from django.conf import settings
 
-# A teacher exporting from Excel may or may not include these; matching is
-# case-insensitive and tolerant of a few spellings.
 _HEADER_ROLLS = {"roll", "roll_number", "roll no", "roll no.", "rollno", "roll number"}
 _HEADER_NAMES = {"name", "student name", "student_name", "full name"}
 
@@ -76,7 +74,7 @@ def parse_roster(raw: bytes) -> RosterParseResult:
 
     for line_no, cells in enumerate(reader, start=1):
         if not any(cell.strip() for cell in cells):
-            continue  # blank line
+            continue
         if line_no == 1 and _is_header(cells):
             continue
 

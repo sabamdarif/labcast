@@ -24,7 +24,6 @@
   const editorHeadingEl = document.getElementById("editor-heading");
   const titleInput = document.getElementById("question-title-input");
 
-  // Mode elements
   const modeRadioConsole = document.getElementById("mode-radio-console");
   const modeRadioFunction = document.getElementById("mode-radio-function");
   const modeOptConsole = document.getElementById("mode-opt-console");
@@ -34,34 +33,27 @@
     "function-signature-section",
   );
 
-  // Signature and parameter elements
   const fnNameInput = document.getElementById("fn-name-input");
   const fnRetTypeSelect = document.getElementById("fn-ret-type-select");
   const paramsContainer = document.getElementById("parameters-container");
   const addParamBtn = document.getElementById("btn-add-param");
   const signaturePreviewBox = document.getElementById("signature-preview-box");
 
-  // Starter code elements
   const starterLangTabs = document.getElementById("starter-lang-tabs");
   const starterCodeInput = document.getElementById("starter-code-input");
 
-  // Problem description elements
   const markdownContainer = document.getElementById("markdown-container");
   const markdownInput = document.getElementById("question-markdown-input");
   const previewPane = document.getElementById("markdown-preview-pane");
   const tabBtnWrite = document.getElementById("tab-btn-write");
   const tabBtnPreview = document.getElementById("tab-btn-preview");
 
-  // Test cases elements
   const testcasesContainer = document.getElementById("testcases-container");
   const addTestcaseBtn = document.getElementById("btn-add-testcase");
   const deleteQuestionBtn = document.getElementById("btn-delete-question");
   const saveStatusEl = document.getElementById("save-status");
   const publishForm = document.getElementById("publish-exam-form");
 
-  // ---------------------------------------------------------------------------
-  // Canonical Multi-Language Type Mapping
-  // ---------------------------------------------------------------------------
   const CANONICAL_TYPES = {
     void: { c: "void", cpp: "void", java: "void", python: "void" },
     int: { c: "int", cpp: "int", java: "int", python: "int" },
@@ -289,9 +281,6 @@
     return s;
   }
 
-  // ---------------------------------------------------------------------------
-  // Boilerplate Generators & Signatures
-  // ---------------------------------------------------------------------------
   function generateConsoleBoilerplate(lang) {
     if (lang === "python") {
       return "# Read input from standard input (stdin)\n# Example:\n# n = int(input().strip())\n# print(n)\n";
@@ -465,9 +454,6 @@
     signaturePreviewBox.textContent = sigText;
   }
 
-  // ---------------------------------------------------------------------------
-  // Markdown Rendering (marked.js)
-  // ---------------------------------------------------------------------------
   function renderMarkdown(rawText) {
     const raw = (rawText || "").trim();
     if (!raw) {
@@ -527,9 +513,6 @@
       window.switchMarkdownTab("preview"),
     );
 
-  // ---------------------------------------------------------------------------
-  // Starter Code Tabs & Real-Time Sync
-  // ---------------------------------------------------------------------------
   function renderStarterLangTabs() {
     if (!starterLangTabs) return;
     starterLangTabs.innerHTML = "";
@@ -616,9 +599,6 @@
     scheduleAutoSave();
   });
 
-  // ---------------------------------------------------------------------------
-  // Mode Selection (Console vs Function)
-  // ---------------------------------------------------------------------------
   function setQuestionMode(mode) {
     if (activeIndex < 0 || !questions[activeIndex]) return;
     const q = questions[activeIndex];
@@ -683,9 +663,6 @@
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Starter Presets
-  // ---------------------------------------------------------------------------
   function applyPreset(presetKey) {
     if (activeIndex < 0 || !questions[activeIndex]) return;
     const preset = STARTER_PRESETS[presetKey];
@@ -742,9 +719,6 @@
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // Parameters Section
-  // ---------------------------------------------------------------------------
   function renderParameters(params) {
     if (!paramsContainer) return;
     paramsContainer.innerHTML = "";
@@ -865,7 +839,6 @@
       }
     });
 
-    // Migrate renamed parameters in existing test cases
     if (Object.keys(renameMap).length > 0 && Array.isArray(q.test_cases)) {
       q.test_cases.forEach((tc) => {
         if (tc.input_params) {
@@ -904,9 +877,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Auto-Save Management
-  // ---------------------------------------------------------------------------
   function scheduleAutoSave() {
     if (activeIndex < 0) return;
     if (saveStatusEl) {
@@ -1016,9 +986,6 @@
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Question List Rendering
-  // ---------------------------------------------------------------------------
   function renderQuestionList() {
     questionCountEl.textContent = questions.length;
     questionsListEl.innerHTML = "";
@@ -1113,9 +1080,6 @@
     if (saveStatusEl) saveStatusEl.textContent = "";
   }
 
-  // ---------------------------------------------------------------------------
-  // Test Cases Rendering
-  // ---------------------------------------------------------------------------
   function renderTestCases(testCases) {
     if (!testcasesContainer) return;
     testcasesContainer.innerHTML = "";
@@ -1299,18 +1263,12 @@
     questions[activeIndex].test_cases = updated;
   }
 
-  // ---------------------------------------------------------------------------
-  // Input Auto-Save Event Listeners
-  // ---------------------------------------------------------------------------
   titleInput.addEventListener("input", scheduleAutoSave);
   markdownInput.addEventListener("input", () => {
     updateMarkdownPreview();
     scheduleAutoSave();
   });
 
-  // ---------------------------------------------------------------------------
-  // Question Actions (Add, Delete)
-  // ---------------------------------------------------------------------------
   addQuestionBtn.addEventListener("click", () => {
     if (activeIndex >= 0 && titleInput.value.trim()) {
       saveActiveQuestion(true);
@@ -1387,14 +1345,10 @@
       });
   });
 
-  // ---------------------------------------------------------------------------
-  // Publish & Start Form Interception with Pre-Flight Checks
-  // ---------------------------------------------------------------------------
   if (publishForm) {
     publishForm.addEventListener("submit", async (e) => {
       e.preventDefault();
 
-      // Pre-flight validation gate
       const errors = [];
       questions.forEach((q, i) => {
         const qTitle = (q.title || "").trim();
@@ -1450,7 +1404,6 @@
       .replace(/'/g, "&#039;");
   }
 
-  // Initial render
   if (questions.length === 0) {
     addQuestionBtn.click();
   } else {

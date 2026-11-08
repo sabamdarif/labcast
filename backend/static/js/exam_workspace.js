@@ -24,13 +24,11 @@
   const resetCodeBtn = document.getElementById("btn-reset-code");
   const runStatus = document.getElementById("run-status");
 
-  // Drawer tabs
   const tabTestcaseBtn = document.getElementById("tab-btn-testcase");
   const tabResultsBtn = document.getElementById("tab-btn-test-results");
   const drawerTestcase = document.getElementById("drawer-tab-testcase");
   const drawerResults = document.getElementById("drawer-tab-results");
 
-  // Testcase tab elements
   const testcaseTabsContainer = document.getElementById(
     "testcase-tabs-container",
   );
@@ -38,7 +36,6 @@
     "testcase-params-display",
   );
 
-  // Result tab elements
   const resultStatusBanner = document.getElementById("result-status-banner");
   const resultCaseTabsContainer = document.getElementById(
     "result-case-tabs-container",
@@ -49,9 +46,6 @@
   let codeWorker = null;
   let activeExecutionId = 0;
 
-  // ---------------------------------------------------------------------------
-  // LeetCode Boilerplate Generators
-  // ---------------------------------------------------------------------------
   function mapCppType(pyType) {
     const t = (pyType || "").trim();
     if (t === "int") return "int";
@@ -151,9 +145,6 @@
     return getGeneratedBoilerplate(q, lang);
   }
 
-  // ---------------------------------------------------------------------------
-  // Local storage helpers
-  // ---------------------------------------------------------------------------
   function getStorageKey(qId, lang) {
     return `exam_${data.examCode}_q${qId}_${lang}`;
   }
@@ -172,9 +163,6 @@
     } catch (_) {}
   }
 
-  // ---------------------------------------------------------------------------
-  // Monaco Initialization
-  // ---------------------------------------------------------------------------
   function getMonacoTheme() {
     const theme =
       document.documentElement.getAttribute("data-theme") || "light";
@@ -252,7 +240,6 @@
         saveCode(questions[activeQIndex].id, currentLang, currentCode);
       });
 
-      // Ctrl+Enter or Cmd+Enter to run test cases
       monacoInstance.addCommand(
         monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter,
         function () {
@@ -312,9 +299,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Worker runner lifecycle
-  // ---------------------------------------------------------------------------
   function getCodeWorker() {
     if (!codeWorker) {
       codeWorker = new Worker("/static/js/workers/code_runner.js");
@@ -354,9 +338,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Drawer Tab Switching
-  // ---------------------------------------------------------------------------
   window.switchDrawerTab = function (tab) {
     if (tab === "testcase") {
       tabTestcaseBtn.classList.add("active");
@@ -371,9 +352,6 @@
     }
   };
 
-  // ---------------------------------------------------------------------------
-  // Testcase Tab UI Rendering
-  // ---------------------------------------------------------------------------
   function renderTestcaseDrawer() {
     testcaseTabsContainer.innerHTML = "";
     testcaseParamsDisplay.innerHTML = "";
@@ -446,9 +424,6 @@
     testcaseParamsDisplay.innerHTML = contentHtml;
   }
 
-  // ---------------------------------------------------------------------------
-  // Navigation & Question State
-  // ---------------------------------------------------------------------------
   function renderNavigationPills() {
     pillsContainer.innerHTML = "";
     let solvedCount = 0;
@@ -499,9 +474,6 @@
     resultCaseDetail.innerHTML = "";
   }
 
-  // ---------------------------------------------------------------------------
-  // Markdown Rendering (marked.js)
-  // ---------------------------------------------------------------------------
   function renderMarkdown(rawText) {
     const raw = (rawText || "").trim();
     if (!raw) {
@@ -541,11 +513,9 @@
         '<span class="badge badge-pending">Not solved</span>';
     }
 
-    // Markdown problem statement
     const rawMarkdown = q.description_markdown || "";
     markdownViewEl.innerHTML = renderMarkdown(rawMarkdown);
 
-    // Sample test cases on left pane
     sampleCasesEl.innerHTML = "";
     const visibleCases = (q.test_cases || []).filter((tc) => !tc.is_hidden);
     if (visibleCases.length === 0) {
@@ -587,7 +557,6 @@
       });
     }
 
-    // Load code into Monaco
     if (monacoInstance) {
       const preferredLang = q.submitted_language || langSelect.value;
       langSelect.value = preferredLang;
@@ -599,9 +568,6 @@
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Run Button & Test Evaluation (LeetCode Style)
-  // ---------------------------------------------------------------------------
   if (runBtn) {
     runBtn.addEventListener("click", function () {
       if (!monacoInstance || !questions[activeQIndex]) return;
@@ -634,7 +600,6 @@
 
       function runNextTestCase() {
         if (currentIdx >= testCases.length) {
-          // All test cases finished
           renderFinalTestResults(
             q,
             testResults,
@@ -650,7 +615,6 @@
         let stdoutBuffer = "";
         let stderrBuffer = "";
 
-        // Build args list for LeetCode harness
         const isConsoleMode =
           (q.takes_input === false &&
             (!q.parameters || q.parameters.length === 0)) ||
@@ -705,7 +669,6 @@
             const caseDuration = Date.now() - caseStart;
             totalDuration += caseDuration;
 
-            // Check if returned value was emitted via __LABCAST_RETURN__:
             let actualValue = "";
             let cleanedStdout = "";
             const lines = stdoutBuffer.split("\n");
@@ -726,7 +689,6 @@
               actualValue = cleanedStdout;
             }
 
-            // Normalization comparison (JSON or string)
             const expectedClean = (tc.expected_output || "")
               .replace(/\r\n/g, "\n")
               .trim();
@@ -778,7 +740,6 @@
     const allPassed = passedCount === testResults.length;
     runStatus.textContent = allPassed ? "Accepted" : "Wrong Answer";
 
-    // Overall banner
     if (allPassed) {
       resultStatusBanner.innerHTML = `
         <div class="leetcode-status-line">
@@ -803,7 +764,6 @@
       `;
     }
 
-    // Render case selector tabs
     resultCaseTabsContainer.className = "leetcode-case-row";
     resultCaseTabsContainer.style.display = "flex";
     resultCaseTabsContainer.innerHTML = "";
@@ -827,7 +787,6 @@
 
     renderActiveResultCaseDetail(q);
 
-    // Save to backend
     fetch(data.submitApiUrl, {
       method: "POST",
       headers: {
@@ -902,9 +861,6 @@
     `;
   }
 
-  // ---------------------------------------------------------------------------
-  // Finish & Submit Exam Modal
-  // ---------------------------------------------------------------------------
   window.openFinishExamModal = function () {
     const modal = document.getElementById("finish-exam-modal");
     const msgEl = document.getElementById("finish-exam-modal-msg");
@@ -949,9 +905,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Resizable Split-View (Horizontal gutter dragging)
-  // ---------------------------------------------------------------------------
   const leftPane = document.getElementById("workspace-video-pane");
   const rightPane = document.getElementById("workspace-editor-pane");
   const gutter = document.getElementById("workspace-gutter");
@@ -1041,9 +994,6 @@
   window.addEventListener("mouseup", endColDrag);
   window.addEventListener("touchend", endColDrag);
 
-  // ---------------------------------------------------------------------------
-  // Resizable Console Drawer (Vertical gutter dragging)
-  // ---------------------------------------------------------------------------
   const consoleGutter = document.getElementById("console-gutter");
   const consoleDrawer = document.getElementById("console-drawer");
   const consoleHeader = document.getElementById("console-header");
@@ -1216,9 +1166,6 @@
       .replace(/'/g, "&#039;");
   }
 
-  // ---------------------------------------------------------------------------
-  // Exam Integrity & Anti-Cheat System
-  // ---------------------------------------------------------------------------
   const fsModal = document.getElementById("fullscreen-barrier-modal");
   const fsBtn = document.getElementById("btn-enter-fullscreen");
   const fsWarning = document.getElementById("fs-barrier-warning");
@@ -1697,7 +1644,6 @@
     }
   }
 
-  // Initial startup
   renderNavigationPills();
   loadActiveQuestionDetails();
   renderTestcaseDrawer();

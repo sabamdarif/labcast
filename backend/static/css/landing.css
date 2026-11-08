@@ -11,7 +11,7 @@ body.unified-portal-body {
   font-family: var(--font-body);
 }
 
-/* ── Top Portal Navigation ── */
+
 .portal-nav {
   height: 64px;
   background: var(--header-bg);
@@ -99,7 +99,7 @@ body.unified-portal-body {
   color: var(--primary-container);
 }
 
-/* ── Centered Portal Container ── */
+
 .portal-wrapper {
   flex: 1;
   display: flex;
@@ -127,7 +127,7 @@ body.unified-portal-body {
     border-color 0.2s ease;
 }
 
-/* ── Top Video Camera Icon Badge ── */
+
 .auth-card__icon-badge {
   width: 52px;
   height: 52px;
@@ -142,7 +142,7 @@ body.unified-portal-body {
   font-size: 1.5rem;
 }
 
-/* ── Header ── */
+
 .auth-card__header {
   text-align: center;
   margin-bottom: 1.5rem;
@@ -164,7 +164,7 @@ body.unified-portal-body {
   margin: 0;
 }
 
-/* ── Role Slider Tabs ── */
+
 .role-slider {
   margin-bottom: 1.75rem;
 }
@@ -214,7 +214,7 @@ body.unified-portal-body {
   color: var(--muted-foreground);
 }
 
-/* ── Forms ── */
+
 .auth-form {
   display: none;
 }
@@ -242,7 +242,7 @@ body.unified-portal-body {
   color: var(--text-muted);
 }
 
-/* ── 6 Digit PIN Inputs ── */
+
 .pin-inputs {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -271,7 +271,7 @@ body.unified-portal-body {
   box-shadow: 0 0 0 3px var(--ring);
 }
 
-/* ── Two Column Layout ── */
+
 .form-row-2col {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -339,7 +339,7 @@ body.unified-portal-body {
   line-height: 1.45;
 }
 
-/* ── Bottom Minimal Footer ── */
+
 .portal-footer {
   height: 52px;
   border-top: 1px solid var(--border);
@@ -376,7 +376,7 @@ body.unified-portal-body {
   color: var(--primary-container);
 }
 
-/* ── Toast Notifications ── */
+
 .toast-container {
   position: fixed;
   top: 1.5rem;
@@ -431,7 +431,7 @@ body.unified-portal-body {
   line-height: 1;
 }
 
-/* ── Responsive Mobile ── */
+
 @media (max-width: 520px) {
   .auth-card {
     padding: 1.75rem 1.25rem 1.5rem;
@@ -459,7 +459,7 @@ body.unified-portal-body {
   }
 }
 
-/* ── Dark Theme (Academic Precision & Lab Workspace: Dark Canvas) ── */
+
 [data-theme="dark"] body.unified-portal-body {
   background: #101012;
   color: #ffffff;

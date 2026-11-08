@@ -36,11 +36,6 @@ def _attendance(cls: LabClass, name: str = "A", roll: str = "1", machine: str = 
     )
 
 
-# ---------------------------------------------------------------------------
-# Duration
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.django_db
 def test_duration_is_none_while_present():
     teacher = _teacher()
@@ -66,11 +61,6 @@ def test_duration_is_time_delta_after_leave():
     assert attendance.duration.total_seconds() == pytest.approx(600, abs=60)
     cls.delete()
     teacher.delete()
-
-
-# ---------------------------------------------------------------------------
-# leave()
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
@@ -100,11 +90,6 @@ def test_leave_is_idempotent():
     assert attendance.left_at == first_left_at
     cls.delete()
     teacher.delete()
-
-
-# ---------------------------------------------------------------------------
-# Student leave view (by code)
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
@@ -153,11 +138,6 @@ def test_student_leave_is_harmless_when_not_joined(client):
     assert Attendance.objects.count() == 0
 
 
-# ---------------------------------------------------------------------------
-# Teacher roster API (live attendance)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.django_db
 def test_roster_api_shows_present_only(client):
     teacher = _teacher()
@@ -180,7 +160,7 @@ def test_roster_api_shows_present_only(client):
 
 @pytest.mark.django_db
 def test_roster_api_404_for_other_teachers_class(client):
-    _teacher()  # p9_teacher exists
+    _teacher()
     other = _teacher("p9_other")
     cls = _class(other)
     client.login(username="p9_teacher", password="pass")

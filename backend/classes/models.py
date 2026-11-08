@@ -193,7 +193,6 @@ def unique_class_code() -> str:
             code = generate_class_code()
             if not LabClass.objects.filter(code=code).exists():
                 return code
-    # Extremely unlikely fallback: keep generating until the DB accepts it.
     while True:
         code = generate_class_code()
         if not LabClass.objects.filter(code=code).exists():

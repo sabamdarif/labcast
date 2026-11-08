@@ -17,40 +17,39 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-# Font Awesome codepoints as assigned in Symbols Nerd Font (see css/icons.css)
 UNICODES = (
-    "U+F26C,"  # fa-tv
-    "U+ED7B,"  # fa-clipboard-list
-    "U+F186,"  # fa-moon
-    "U+F185,"  # fa-sun
-    "U+F00C,"  # fa-check
-    "U+F058,"  # fa-circle-check
-    "U+F00D,"  # fa-xmark
-    "U+F057,"  # fa-circle-xmark
-    "U+F071,"  # fa-triangle-exclamation
-    "U+F05A,"  # fa-circle-info
-    "U+F129,"  # fa-info
-    "U+F06A,"  # fa-circle-exclamation
-    "U+F060,"  # fa-arrow-left
-    "U+F061,"  # fa-arrow-right
-    "U+F067,"  # fa-plus
-    "U+F021,"  # fa-rotate-right
-    "U+F03D,"  # fa-video
-    "U+F233,"  # fa-server
-    "U+F023,"  # fa-lock
-    "U+F19D,"  # fa-user-graduate
-    "U+F007,"  # fa-user
-    "U+F0C5,"  # fa-copy
-    "U+F108,"  # fa-desktop
-    "U+F06E,"  # fa-eye
-    "U+F1F8,"  # fa-trash
-    "U+F08B,"  # fa-right-from-bracket
-    "U+F132,"  # fa-shield-halved
-    "U+F1EB,"  # fa-wifi
-    "U+F111,"  # fa-circle
-    "U+F013,"  # fa-gear
-    "U+F0F3,"  # fa-bell
-    "U+F044"  # fa-pen-to-square, fa-edit
+    "U+F26C,"
+    "U+ED7B,"
+    "U+F186,"
+    "U+F185,"
+    "U+F00C,"
+    "U+F058,"
+    "U+F00D,"
+    "U+F057,"
+    "U+F071,"
+    "U+F05A,"
+    "U+F129,"
+    "U+F06A,"
+    "U+F060,"
+    "U+F061,"
+    "U+F067,"
+    "U+F021,"
+    "U+F03D,"
+    "U+F233,"
+    "U+F023,"
+    "U+F19D,"
+    "U+F007,"
+    "U+F0C5,"
+    "U+F108,"
+    "U+F06E,"
+    "U+F1F8,"
+    "U+F08B,"
+    "U+F132,"
+    "U+F1EB,"
+    "U+F111,"
+    "U+F013,"
+    "U+F0F3,"
+    "U+F044"
 )
 
 FONT_URL = (

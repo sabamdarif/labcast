@@ -48,7 +48,6 @@ class UnifiedLoginView(LoginView):
         ctx = super().get_context_data(**kwargs)
         ctx["initial_code"] = self.request.GET.get("code", "")
 
-        # Preserve role tab state on validation error or query param
         if ctx.get("form") and ctx["form"].errors:
             ctx["active_role"] = "teacher"
         elif "role" in self.request.GET:

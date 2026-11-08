@@ -16,7 +16,6 @@ function loadRuntime(lang, customUrl) {
       try {
         importScripts("/static/vendor/runners/brython_stdlib.min.js");
       } catch (_) {
-        // Continue if stdlib already registered
       }
       if (typeof self.brython === "function") {
         self.brython({ debug: 1, indexedDB: false });
@@ -33,13 +32,9 @@ function loadRuntime(lang, customUrl) {
       javaLoaded = true;
     }
   } catch (err) {
-    // Continue: engine will use built-in execution parser as fallback
   }
 }
 
-// ---------------------------------------------------------------------------
-// Python Runner (via Brython WebAssembly / JS engine)
-// ---------------------------------------------------------------------------
 function runPython(
   code,
   emitStdout,
@@ -140,9 +135,6 @@ except Exception as __ex:
   }
 }
 
-// ---------------------------------------------------------------------------
-// C Runner (PicoC WebAssembly compiler with fallback interpreter)
-// ---------------------------------------------------------------------------
 function runC(
   code,
   emitStdout,
@@ -167,7 +159,6 @@ function runC(
     }
   }
 
-  // Fallback lightweight C runner
   fallbackRunC(code, emitStdout, emitStderr, harnessMeta);
 }
 
@@ -294,9 +285,6 @@ function fallbackRunC(code, emitStdout, emitStderr, harnessMeta) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// C++ Runner (Dedicated runtime with stream emulation)
-// ---------------------------------------------------------------------------
 function runCpp(
   code,
   emitStdout,
@@ -358,7 +346,6 @@ function fallbackRunCpp(code, emitStdout, emitStderr, harnessMeta) {
     return "__cout_print(" + mapped.join(", ") + ");";
   });
 
-  // Handle class Solution { public: ... }
   cleaned = cleaned.replace(
     /\bclass\s+Solution\s*\{([\s\S]*?)\};?/g,
     (m, body) => {
@@ -519,9 +506,6 @@ function fallbackRunCpp(code, emitStdout, emitStderr, harnessMeta) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Java Runner (Dedicated runtime with class isolation)
-// ---------------------------------------------------------------------------
 function runJava(
   code,
   emitStdout,
@@ -654,9 +638,6 @@ function fallbackRunJava(code, emitStdout, emitStderr, harnessMeta) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Worker Message Dispatcher
-// ---------------------------------------------------------------------------
 self.onmessage = function (e) {
   const { id, language, code, runtimeUrl, stdin, harnessMeta } = e.data;
   const start = Date.now();

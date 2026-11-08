@@ -5,10 +5,6 @@ services:
     ports:
       - "80:80"
       - "443:443"
-      # Tunnel listener: host loopback only. cloudflared connects here and this
-      # is the only listener whose trusted_proxies includes the bridge gateway,
-      # so the loopback binding is what keeps that trust scope private.
-      # Never widen it to 0.0.0.0.
       - "127.0.0.1:8080:8080"
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -38,16 +34,10 @@ services:
       - SECRET_KEY=${SECRET_KEY}
       - ALLOWED_HOSTS=${ALLOWED_HOSTS:-localhost,127.0.0.1}
       - DB_PATH=/data/labcast.db
-      # Tunnel + TURN testing (see README "Multi-device testing"). Without these
-      # passthroughs the container never sees the values from .env, so
-      # broadcast/turn.py returns [] and CSRF rejects the tunnel origin.
       - CSRF_TRUSTED_ORIGINS=${CSRF_TRUSTED_ORIGINS:-}
       - CLOUDFLARE_TURN_KEY_ID=${CLOUDFLARE_TURN_KEY_ID:-}
       - CLOUDFLARE_TURN_API_TOKEN=${CLOUDFLARE_TURN_API_TOKEN:-}
       - LIVEKIT_PUBLIC_URL=${LIVEKIT_PUBLIC_URL:-}
-      # Security toggles, so .env configures both run modes identically. The
-      # settings default is hardened (True); these passthroughs let an operator
-      # turn the http->https redirect off where that is intended.
       - SECURE_SSL_REDIRECT=${SECURE_SSL_REDIRECT:-True}
       - SECURE_COOKIES=${SECURE_COOKIES:-True}
     volumes:
@@ -84,13 +74,10 @@ services:
       - "7881:7881"
       - "7882:7882/udp"
       - "7883:7883/udp"
-    # LIVEKIT_KEYS overrides the keys: section in livekit.yaml: single source
-    # of truth via .env. Format: "key: secret" (with a space after the colon).
     environment:
       - "LIVEKIT_KEYS=${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
       - "LIVEKIT_NODE_IP=${LIVEKIT_NODE_IP:-}"
     restart: unless-stopped
-    # LiveKit's image has no curl or python; use wget instead.
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:7880/"]
       interval: 15s
@@ -109,8 +96,6 @@ volumes:
 networks:
   labcast:
     driver: bridge
-    # Fixed subnet so Caddy's :8080 trusted_proxies can name the bridge gateway
-    # exactly, instead of trusting a whole private range.
     ipam:
       config:
         - subnet: 172.28.0.0/24

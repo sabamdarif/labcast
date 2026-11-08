@@ -8,7 +8,6 @@ from . import views
 app_name = "exams"
 
 urlpatterns = [
-    # Teacher endpoints
     path(
         "dashboard/batches/<int:batch_pk>/exams/create/",
         views.ExamCreateView.as_view(),
@@ -74,7 +73,6 @@ urlpatterns = [
         views.ExamForceSubmitStudentAPI.as_view(),
         name="api-force-submit",
     ),
-    # Student endpoints
     path("exam/<str:code>/", views.ExamWorkspaceView.as_view(), name="workspace"),
     path("exam/<str:code>/submit/", views.ExamSubmitQuestionAPI.as_view(), name="submit-api"),
     path(

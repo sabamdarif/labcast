@@ -14,11 +14,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Color codes for pretty printing
 GREEN = "\033[0;32m"
 RED = "\033[0;31m"
 BLUE = "\033[0;34m"
-NC = "\033[0m"  # No Color
+NC = "\033[0m"
 
 ROOT_DIR = Path(__file__).resolve().parent
 BACKEND_DIR = (ROOT_DIR / "backend").resolve()
@@ -81,7 +80,6 @@ def check_no_em_dash() -> None:
         try:
             with open(file_path, "r", encoding="utf-8", errors="replace") as fp:
                 for line_num, line in enumerate(fp, 1):
-                    # In CSS, avoid flagging BEM modifier class names.
                     pattern = re.compile(r"[\u2014\u2013]") if is_css else EM_DASH_PATTERN
                     if pattern.search(line):
                         hits.append(f"{rel_path}:{line_num}: {line.strip()}")

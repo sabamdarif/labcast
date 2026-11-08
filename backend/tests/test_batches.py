@@ -31,11 +31,6 @@ def _batch(teacher: User, name: str = "2025-29") -> Batch:
     return Batch.objects.create(teacher=teacher, name=name)
 
 
-# ---------------------------------------------------------------------------
-# Parser
-# ---------------------------------------------------------------------------
-
-
 def test_parses_roll_and_name():
     result = parse_roster(b"21CS014,Saba Khan\n21CS015,Ali Raza\n")
     assert result.ok
@@ -86,8 +81,6 @@ def test_empty_file_is_an_error():
 
 def test_file_with_no_usable_rows_is_an_error():
     result = parse_roster(b"not,a,valid,roster\n")
-    # Three columns parse as roll="not", name="a", so this *is* usable.
-    # Use a genuinely unusable body instead:
     assert result.ok or result.error
     bad = parse_roster(b",\n,,\n")
     assert not bad.ok
@@ -98,11 +91,6 @@ def test_oversized_file_is_rejected(settings):
     result = parse_roster(b"21CS014,Saba Khan\n")
     assert not result.ok
     assert "larger" in result.error
-
-
-# ---------------------------------------------------------------------------
-# Batch views
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
@@ -138,7 +126,7 @@ def test_duplicate_batch_name_is_rejected(client):
 
     response = client.post(reverse("batch-list"), {"name": "2025-29"})
 
-    assert response.status_code == 200  # re-rendered with an error
+    assert response.status_code == 200
     assert "You already have a batch with that name." in response.content.decode()
     assert Batch.objects.filter(teacher=teacher).count() == 1
 
@@ -218,7 +206,6 @@ def test_roster_upload_is_idempotent(client):
         reverse("batch-roster-upload", kwargs={"pk": batch.pk}),
         {"roster": _csv("21CS014,Saba Khan\n")},
     )
-    # Same roll, corrected name: should update, not duplicate.
     client.post(
         reverse("batch-roster-upload", kwargs={"pk": batch.pk}),
         {"roster": _csv("21CS014,Saba Khan Updated\n")},
@@ -269,7 +256,6 @@ def test_cannot_create_multiple_pending_or_active_classes(client):
     assert cls.status == ClassStatus.ACTIVE
     assert response.status_code == 302
 
-    # Blocked while first is ACTIVE
     response = client.post(reverse("batch-detail", kwargs={"pk": batch.pk}), follow=True)
     assert LabClass.objects.filter(batch=batch).count() == 1
     assert "already running" in response.content.decode()
@@ -310,11 +296,6 @@ def test_cannot_create_class_when_pending_in_other_batch(client):
     response = client.post(reverse("batch-detail", kwargs={"pk": batch2.pk}), follow=True)
     assert LabClass.objects.filter(batch=batch2).count() == 0
     assert "not started yet" in response.content.decode()
-
-
-# ---------------------------------------------------------------------------
-# Bans
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
@@ -384,11 +365,6 @@ def test_ban_is_scoped_to_its_batch():
     BannedRoll.ban(mine, "21CS014", reason="test")
     assert BannedRoll.is_banned(mine, "21CS014")
     assert not BannedRoll.is_banned(other, "21CS014")
-
-
-# ---------------------------------------------------------------------------
-# Attendance after the class ends
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db

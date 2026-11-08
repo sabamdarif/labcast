@@ -42,11 +42,6 @@ def _batch(teacher: User) -> Batch:
     return Batch.objects.create(teacher=teacher, name="2025-29")
 
 
-# ---------------------------------------------------------------------------
-# Token generation
-# ---------------------------------------------------------------------------
-
-
 def test_teacher_token_is_jwt():
     token = teacher_token("room-abc", "teacher-1")
     assert isinstance(token, str)
@@ -114,11 +109,6 @@ def test_browser_livekit_url_uses_wss_for_https(settings):
         META = {"HTTP_HOST": "192.168.1.50", "wsgi.url_scheme": "https"}
 
     assert browser_livekit_url(FakeRequest()) == "wss://192.168.1.50/livekit"
-
-
-# ---------------------------------------------------------------------------
-# TeacherBroadcastView: access control (by class code)
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
@@ -229,11 +219,6 @@ def test_dashboard_active_class_has_single_broadcast_button(client):
     html = response.content.decode()
     assert f"/classes/{cls.code}/" in html
     assert f"/broadcast/{cls.code}/teach/" not in html
-
-
-# ---------------------------------------------------------------------------
-# ClassJoinView: joined state
-# ---------------------------------------------------------------------------
 
 
 def _joined_client(client, roll: str = "5", name: str = "Dave"):

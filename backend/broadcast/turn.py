@@ -19,16 +19,8 @@ logger = logging.getLogger(__name__)
 
 _CACHE_KEY = "cloudflare_turn_ice_servers"
 _DEFAULT_TTL_SECONDS = 3600
-# Hand out a cached entry only until just before Cloudflare expires it, so a
-# viewer that connects late never receives already-dead credentials.
 _CACHE_SAFETY_MARGIN_SECONDS = 300
-# A failed fetch is cached too (briefly). Without this, a wrong key or an API
-# outage means one blocking outbound call per join render, and a 250-student
-# class start turns into 250 of them.
 _FAILURE_BACKOFF_SECONDS = 60
-
-# Distinguishes "nothing cached" from "cached an empty result": cache.get()
-# returns None for a miss, but [] is a legitimate cached value.
 _MISSING = object()
 
 

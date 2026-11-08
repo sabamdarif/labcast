@@ -7,7 +7,6 @@ from . import views
 
 urlpatterns = [
     path("", views.DashboardView.as_view(), name="dashboard"),
-    # Batches: a cohort owns a roster and the classes taught to it.
     path("batches/", batch_views.BatchListView.as_view(), name="batch-list"),
     path(
         "batches/<int:pk>/",

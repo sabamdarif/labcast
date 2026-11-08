@@ -9,7 +9,6 @@ document.addEventListener("DOMContentLoaded", function () {
   var portalSubtitle = document.getElementById("portal-subtitle");
   var navRoleToggle = document.getElementById("nav-role-toggle");
 
-  // ── 1. Determine Initial Active Role ──
   var urlParams = new URLSearchParams(window.location.search);
   var roleParam = urlParams.get("role");
   var currentRole = "student";
@@ -23,7 +22,6 @@ document.addEventListener("DOMContentLoaded", function () {
   function setRole(newRole) {
     currentRole = newRole;
 
-    // Toggle forms
     allAuthForms.forEach(function (form) {
       if (form.dataset.role === currentRole) {
         form.classList.add("active");
@@ -42,12 +40,10 @@ document.addEventListener("DOMContentLoaded", function () {
       }
     });
 
-    // Toggle role tab buttons
     roleOptions.forEach(function (btn) {
       btn.classList.toggle("active", btn.dataset.role === currentRole);
     });
 
-    // Update Titles and Nav Button
     if (currentRole === "teacher") {
       if (portalTitle) portalTitle.textContent = "Teacher Sign In";
       if (portalSubtitle)
@@ -63,24 +59,20 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   }
 
-  // Bind role switcher buttons
   roleOptions.forEach(function (btn) {
     btn.addEventListener("click", function () {
       setRole(this.dataset.role);
     });
   });
 
-  // Bind top navbar toggle
   if (navRoleToggle) {
     navRoleToggle.addEventListener("click", function () {
       setRole(currentRole === "student" ? "teacher" : "student");
     });
   }
 
-  // Apply initial role
   setRole(currentRole);
 
-  // ── 2. PIN 6-Digit Box Handling ──
   var pinContainer = document.getElementById("pin-inputs");
   var hiddenCodeInput = document.getElementById("student-code");
 
@@ -96,7 +88,6 @@ document.addEventListener("DOMContentLoaded", function () {
       hiddenCodeInput.value = code;
     }
 
-    // Pre-populate if code was passed in URL or initial value
     if (hiddenCodeInput.value) {
       var initialCode = hiddenCodeInput.value
         .replace(/[^0-9a-zA-Z]/g, "")
@@ -107,7 +98,6 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     pinDigits.forEach(function (digit, index) {
-      // Single character input & auto-advance
       digit.addEventListener("input", function () {
         var clean = digit.value.replace(/[^0-9a-zA-Z]/g, "");
         digit.value = clean ? clean[clean.length - 1] : "";
@@ -119,7 +109,6 @@ document.addEventListener("DOMContentLoaded", function () {
         }
       });
 
-      // Backspace and arrow navigation
       digit.addEventListener("keydown", function (e) {
         if (e.key === "Backspace") {
           if (!digit.value && index > 0) {
@@ -134,7 +123,6 @@ document.addEventListener("DOMContentLoaded", function () {
         }
       });
 
-      // Paste handling
       digit.addEventListener("paste", function (e) {
         e.preventDefault();
         var paste = (e.clipboardData || window.clipboardData).getData("text");
@@ -150,13 +138,11 @@ document.addEventListener("DOMContentLoaded", function () {
         pinDigits[focusTarget].focus();
       });
 
-      // Select text on focus
       digit.addEventListener("focus", function () {
         digit.select();
       });
     });
 
-    // Make sure code is synced before form submit
     var studentForm = document.getElementById("student-form");
     if (studentForm) {
       studentForm.addEventListener("submit", function () {
@@ -165,7 +151,6 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   }
 
-  // ── 3. OS Detection for Student Attendance ──
   function detectOS() {
     var p =
       (navigator.userAgentData && navigator.userAgentData.platform) ||
@@ -186,7 +171,6 @@ document.addEventListener("DOMContentLoaded", function () {
     field.value = detectedOS;
   });
 
-  // ── 4. Toast Dismissal ──
   document.querySelectorAll(".toast").forEach(function (toast) {
     var dismissBtn = toast.querySelector(".toast__dismiss");
     if (dismissBtn) {
@@ -201,7 +185,6 @@ document.addEventListener("DOMContentLoaded", function () {
     }, 5000);
   });
 
-  // ── 5. Help & Report Issue Modals ──
   var helpLink = document.getElementById("help-link");
   var reportLink = document.getElementById("report-link");
   var helpModal = document.getElementById("help-modal");

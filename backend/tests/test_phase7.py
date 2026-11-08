@@ -36,11 +36,6 @@ def _login_as_teacher(client, teacher: User) -> None:
     client.login(username=teacher.username, password="pass")
 
 
-# ---------------------------------------------------------------------------
-# Detail
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.django_db
 def test_detail_requires_teacher(client):
     teacher = _teacher()
@@ -76,11 +71,6 @@ def test_detail_404_for_other_teachers_class(client):
 
     response = client.get(f"/classes/{cls.code}/")
     assert response.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# Lifecycle
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
@@ -188,11 +178,6 @@ def test_dashboard_shows_delete_button_for_non_active_classes(client):
     assert f"/classes/{active_cls.code}/delete/" not in content
 
 
-# ---------------------------------------------------------------------------
-# Student join states
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.django_db
 def test_join_pending_class_shows_not_started(client):
     teacher = _teacher()
@@ -234,7 +219,7 @@ def test_join_with_valid_roll_creates_attendance_and_session(client):
 
     assert response.status_code == 200
     attendance = Attendance.objects.get(lab_class=cls, student=student)
-    assert attendance.name == "Saba Khan"  # read from the roster, never typed
+    assert attendance.name == "Saba Khan"
     assert attendance.left_at is None
     assert client.session["labcast_student"]["attendance_id"] == attendance.pk
 
@@ -261,7 +246,7 @@ def test_join_with_roll_from_another_batch_is_refused(client):
     other = _batch(teacher, "2024-27")
     cls = _class(teacher, mine)
     cls.start()
-    _student(other, roll="21CS014")  # exists, but on a different cohort
+    _student(other, roll="21CS014")
 
     client.post(f"/{cls.code}/", {"roll_number": "21CS014"}, follow=True)
 
@@ -335,11 +320,6 @@ def test_join_by_code_rejects_wrong_code(client):
     response = client.post("/join/", {"code": "000000", "roll_number": "21CS014"}, follow=True)
     messages = [str(m) for m in response.context["messages"]]
     assert any("No class found" in m for m in messages)
-
-
-# ---------------------------------------------------------------------------
-# Teacher actions
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
@@ -441,12 +421,10 @@ def test_status_api_reports_student_status(client):
         student=student, lab_class=cls, name=student.name, roll_number=student.roll_number
     )
 
-    # Anonymous call does not report student_status
     resp = client.get(f"/classes/{cls.code}/status/")
     assert resp.status_code == 200
     assert "student_status" not in resp.json()
 
-    # Active student session
     session = client.session
     session["labcast_student"] = {"class": cls.code, "attendance_id": attendance.pk}
     session.save()
@@ -454,12 +432,10 @@ def test_status_api_reports_student_status(client):
     resp = client.get(f"/classes/{cls.code}/status/")
     assert resp.json().get("student_status") == "active"
 
-    # Marked left / kicked
     attendance.leave()
     resp = client.get(f"/classes/{cls.code}/status/")
     assert resp.json().get("student_status") == "kicked"
 
-    # Banned
     BannedRoll.ban(batch, student.roll_number, reason="test", created_by=teacher)
     resp = client.get(f"/classes/{cls.code}/status/")
     assert resp.json().get("student_status") == "banned"
@@ -477,13 +453,11 @@ def test_unban_student_during_class(client):
     )
     _login_as_teacher(client, teacher)
 
-    # Ban
     client.post(f"/classes/{cls.code}/joined/{attendance.pk}/ban/")
     assert BannedRoll.is_banned(batch, student.roll_number)
     attendance.refresh_from_db()
     assert attendance.left_at is not None
 
-    # Unban via AJAX
     resp = client.post(
         f"/classes/{cls.code}/joined/{attendance.pk}/unban/",
         HTTP_X_REQUESTED_WITH="XMLHttpRequest",
@@ -493,11 +467,9 @@ def test_unban_student_during_class(client):
     assert resp.json()["action"] == "unban"
     assert not BannedRoll.is_banned(batch, student.roll_number)
 
-    # Attendance left_at is restored so student is active again
     attendance.refresh_from_db()
     assert attendance.left_at is None
 
-    # Roster API reports is_banned = False and present count = 1
     roster_resp = client.get(f"/classes/{cls.code}/roster/")
     assert roster_resp.status_code == 200
     roster_data = roster_resp.json()
@@ -505,7 +477,6 @@ def test_unban_student_during_class(client):
     assert roster_data["students"][0]["is_banned"] is False
     assert roster_data["count"] == 1
 
-    # Student session can access the class directly without re-entering roll
     student_client = Client()
     s = student_client.session
     s["labcast_student"] = {"class": cls.code, "attendance_id": attendance.pk}
@@ -530,10 +501,8 @@ def test_banned_student_shows_in_roster_with_is_banned(client):
     )
     _login_as_teacher(client, teacher)
 
-    # Ban student
     client.post(f"/classes/{cls.code}/joined/{attendance.pk}/ban/")
 
-    # Roster API should return the student with is_banned = True
     resp = client.get(f"/classes/{cls.code}/roster/")
     assert resp.status_code == 200
     data = resp.json()
@@ -541,10 +510,8 @@ def test_banned_student_shows_in_roster_with_is_banned(client):
     assert data["students"][0]["roll_number"] == student.roll_number
     assert data["students"][0]["is_banned"] is True
 
-    # Active present count excludes banned
     assert data["count"] == 0
 
-    # Class detail view context also has is_banned on the roster row
     detail_resp = client.get(f"/classes/{cls.code}/")
     assert detail_resp.status_code == 200
     roster = detail_resp.context["roster"]

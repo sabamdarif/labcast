@@ -34,7 +34,7 @@
 
 {% elif state == "joined" %}
 <div id="student-workspace" class="workspace-split">
-  <!-- Left Pane: Video Stream or Challenge Specs -->
+  
   <section id="workspace-video-pane" class="workspace-pane" style="position: relative;">
     <div class="workspace-pane-header">
       <div class="left-pane-tabs" id="left-pane-tabs">
@@ -56,12 +56,12 @@
       </div>
     </div>
 
-    <!-- Video Container -->
+    
     <div id="video-container" class="video-container">
       <p>Broadcast paused or ended.</p>
     </div>
 
-    <!-- Challenge Specs Container (shown when Challenge tab is active) -->
+    
     <div id="challenge-specs-container" class="challenge-specs-container p-2"
       style="display: none; height: calc(100% - 40px); overflow-y: auto;">
       <div id="challenge-markdown-view" class="markdown-body"></div>
@@ -71,7 +71,7 @@
       </div>
     </div>
 
-    <!-- Floating PiP Video (docked overlay when watching stream while on challenge tab) -->
+    
     <div id="floating-pip-container" class="floating-pip-video" style="display: none;"
       title="Double click to return to full stream">
       <button type="button" class="floating-pip-close" id="btn-close-floating-pip"
@@ -80,7 +80,7 @@
     </div>
   </section>
 
-  <!-- Draggable Divider Gutter -->
+  
   <div id="workspace-gutter" class="workspace-gutter" title="Drag to resize, double-click to reset">
     <div class="gutter-handle"></div>
     <button type="button" id="gutter-restore-btn" class="gutter-restore-btn" hidden title="Restore view">
@@ -88,7 +88,7 @@
     </button>
   </div>
 
-  <!-- Right Pane: Code Editor -->
+  
   <section id="workspace-editor-pane" class="workspace-pane">
     <div class="workspace-pane-header editor-toolbar">
       <div class="toolbar-left">
@@ -126,14 +126,14 @@
 
     <div id="monaco-host"></div>
 
-    <!-- Resizable Console Divider Gutter -->
+    
     <div id="console-gutter" class="console-gutter" title="Drag to resize console, double-click to reset">
       <div class="console-gutter-handle"></div>
     </div>
 
-    <!-- Bottom Drawer: Console Output or LeetCode Test Drawer -->
+    
     <div id="console-drawer" class="console-drawer">
-      <!-- Scratchpad Console View -->
+      
       <div id="scratchpad-console-view" style="display: flex; flex-direction: column; height: 100%;">
         <div class="console-header" id="console-header" title="Drag to resize, double-click to toggle">
           <span class="console-title"><i class="fa-solid fa-desktop"></i> Console Output</span>
@@ -150,12 +150,12 @@
         <pre id="console-output" class="console-output" tabindex="0">Click 'Run' to execute code locally.</pre>
       </div>
 
-      <!-- LeetCode Test Drawer View (when Challenge active) -->
+      
       <div id="leetcode-drawer-host" style="display: none; height: 100%;">
         {% include "exams/_leetcode_drawer.html" %}
       </div>
 
-      <!-- Compiler Download Overlay -->
+      
       <div id="compiler-download-overlay" class="compiler-download-overlay" hidden>
         <div class="compiler-download-card">
           <div class="compiler-download-header">
@@ -177,7 +177,7 @@
     </div>
   </section>
 
-  <!-- Blocked / Removed Modal -->
+  
   <div id="student-blocked-modal" class="modal-overlay"
     style="display: none; z-index: 1000002; background: rgba(0, 0, 0, 0.92); backdrop-filter: blur(8px);" role="dialog"
     aria-modal="true" aria-labelledby="blocked-modal-title">

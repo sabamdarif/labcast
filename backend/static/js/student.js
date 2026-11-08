@@ -87,9 +87,6 @@ function handleStudentUnbanned() {
 }
 window.handleStudentUnbanned = handleStudentUnbanned;
 
-// ---------------------------------------------------------------------------
-// No-back trap: student cannot navigate back until class ends
-// ---------------------------------------------------------------------------
 (function trapBack() {
   history.pushState(null, null, location.href);
   window.addEventListener("popstate", () => {
@@ -102,9 +99,6 @@ window.handleStudentUnbanned = handleStudentUnbanned;
   });
 })();
 
-// ---------------------------------------------------------------------------
-// Status polling: reload when class state changes
-// ---------------------------------------------------------------------------
 if (STATUS_URL) {
   const pollTimer = setInterval(async () => {
     try {
@@ -216,19 +210,12 @@ function attachVideoControls(container, videoEl) {
   container.appendChild(controls);
 }
 
-// ---------------------------------------------------------------------------
-// LiveKit viewer
-// ---------------------------------------------------------------------------
 async function connectViewer() {
   const statusEl = document.getElementById("status");
   const container = document.getElementById("video-container");
 
   if (statusEl) statusEl.textContent = "Connecting…";
 
-  // Cloudflare TURN servers (if configured) let off-LAN viewers relay media.
-  // Only pass rtcConfig when there is actually something to add: handing the SDK
-  // an explicit iceServers list replaces its built-in defaults rather than
-  // extending them, which would strip STUN from a LAN-only deployment.
   const turnServers = TURN_ICE_SERVERS || [];
   const room = new Room(
     turnServers.length ? { rtcConfig: { iceServers: turnServers } } : {},

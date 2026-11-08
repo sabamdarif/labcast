@@ -14,53 +14,30 @@ NO_DOCKER="${NO_DOCKER:-}"
 SCRIPT_NAME="$(basename "$0")"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# ---------------------------------------------------------------------------
-# Native (NO_DOCKER) run layout
-# ---------------------------------------------------------------------------
-# Under Docker, Caddy binds :80/:443 and reaches livekit/django by service name
-# on the compose network. On the host, binding :80/:443 needs root, and there is
-# no compose network, so the native ports move above 1024 and every upstream
-# becomes a loopback address. Override any of these to fit your machine.
 HOST_HTTP_PORT="${HOST_HTTP_PORT:-8080}"
 HOST_HTTPS_PORT="${HOST_HTTPS_PORT:-8443}"
-# Must match TUNNEL_PORT below: cloudflared points at Caddy's tunnel listener.
 HOST_TUNNEL_PORT="${HOST_TUNNEL_PORT:-8081}"
 HOST_DJANGO_PORT="${HOST_DJANGO_PORT:-8000}"
 HOST_LIVEKIT_PORT="${HOST_LIVEKIT_PORT:-7880}"
 HOST_RTC_TCP_PORT="${HOST_RTC_TCP_PORT:-7881}"
 HOST_RTC_UDP_PORT="${HOST_RTC_UDP_PORT:-7882}"
 
-# Vendored binaries and native runtime state all live under .labcast/ (gitignored)
-# so nothing lands in the repo tree or in a package manager's prefix.
 LABCAST_STATE_DIR="${LABCAST_STATE_DIR:-${SCRIPT_DIR}/.labcast}"
 NATIVE_BIN_DIR="${LABCAST_STATE_DIR}/bin"
 NATIVE_RUN_DIR="${LABCAST_STATE_DIR}/run"
 NATIVE_LOG_DIR="${LABCAST_STATE_DIR}/log"
-# Native runs use their OWN venv, not backend/.venv. That one is populated by
-# the Docker build as root, so sharing it means every Docker run re-roots the
-# native environment and `NO_DOCKER=1 up` fails on a permission error. Keeping
-# them separate lets both modes be used on the same checkout.
 NATIVE_VENV="${LABCAST_STATE_DIR}/venv"
 
-# The livekit-server release the Docker image is pinned to. Keep in sync.
 LIVEKIT_VERSION="${LIVEKIT_VERSION:-1.13.11}"
 
-# ---------------------------------------------------------------------------
-# Output helpers
-# ---------------------------------------------------------------------------
 
 _info() { printf '  %s\n' "$*"; }
 _ok() { printf '  + %s\n' "$*"; }
 _warn() { printf '  ~ %s\n' "$*"; }
 _err() { printf '  ! %s\n' "$*" >&2; }
 
-# Ask before changing the machine outside the repo. Anything that needs root, or
-# installs packages, runs only when the operator says yes (or passes ASSUME_YES=1
-# for unattended setups). Returns 1 when the answer is no, so callers can skip
-# the step cleanly instead of aborting the whole start.
 _confirm() {
     [ -n "${ASSUME_YES:-}" ] && return 0
-    # No tty (CI, piped): never block waiting for an answer we cannot get.
     if [ ! -t 0 ]; then
         return 1
     fi
@@ -73,9 +50,6 @@ _confirm() {
     esac
 }
 
-# ---------------------------------------------------------------------------
-# Help
-# ---------------------------------------------------------------------------
 
 cmd_help() {
     cat <<EOF
@@ -138,9 +112,6 @@ Examples:
 EOF
 }
 
-# ---------------------------------------------------------------------------
-# LiveKit node_ip sync
-# ---------------------------------------------------------------------------
 
 _is_private_ip() {
     case "$1" in
@@ -162,7 +133,6 @@ _env_livekit_node_ip() {
     fi
 }
 
-# Rewrite (or append) LIVEKIT_NODE_IP in .env, in place and idempotently.
 _env_set_node_ip() {
     local ip="$1"
     if [ ! -f .env ]; then
@@ -180,8 +150,6 @@ _env_set_node_ip() {
     echo "    + LIVEKIT_NODE_IP in .env -> ${ip}"
 }
 
-# LiveKit does not expand env vars in its config file, so the literal node_ip
-# line there must be maintained. Replace only the first match, keeping indent.
 _yaml_set_node_ip() {
     local ip="$1"
     awk -v val="$ip" '
@@ -192,15 +160,10 @@ _yaml_set_node_ip() {
     echo "    + rtc.node_ip in livekit/config/livekit.yaml -> ${ip}"
 }
 
-# Keep LiveKit's advertised media address pointed at this machine without
-# hand-editing config on every DHCP change. Precedence: an explicit NODE_IP,
-# then a public address already declared in .env (a public-host deployment
-# must never be clobbered by this box's private interface IP), then this
-# host's detected address, then whatever .env/yaml already say.
 _sync_node_ip() {
     local yaml_ip env_ip detected want
     if [ ! -f livekit/config/livekit.yaml ]; then
-        return 0 # cmd_check already reports the missing file
+        return 0
     fi
 
     yaml_ip="$(grep -E '^[[:space:]]*node_ip:' livekit/config/livekit.yaml | head -n1 | awk '{print $2}')" || true
@@ -246,8 +209,6 @@ _sync_node_ip() {
     fi
     echo "  ~ LiveKit node_ip updated (was yaml=${yaml_ip:-unset}, .env=${env_ip:-unset})"
 
-    # The yaml literal only reaches the server through a restart, and compose
-    # does not notice a bind-mounted file's contents changing; force it.
     if [ -n "$NO_DOCKER" ]; then
         echo "    NO_DOCKER: restart your LiveKit server to load the new node_ip."
     elif [ -n "$($COMPOSE ps -q livekit 2>/dev/null)" ]; then
@@ -259,20 +220,7 @@ _sync_node_ip() {
     fi
 }
 
-# ---------------------------------------------------------------------------
-# Bind-mounted config freshness
-# ---------------------------------------------------------------------------
 
-# Docker bind-mounts a single file by inode. Editors that write-then-rename
-# (and the awk+mv rewrites above) put a *new* inode on the host, but the
-# container keeps reading the old one, so the server silently runs stale
-# config no matter how many times you edit the file or `caddy reload`.
-# Compare the host file against what the container actually sees and recreate
-# the affected service when they disagree.
-#
-# Both mounted configs are read once at startup, so a recreate is the correct
-# remedy for each: caddy would otherwise serve the old routing rules, and
-# livekit would keep the old node_ip.
 _sync_bind_mounts() {
     [ -n "$NO_DOCKER" ] && return 0
     command -v docker >/dev/null 2>&1 || return 0
@@ -300,13 +248,6 @@ _sync_bind_mounts() {
     done
 }
 
-# ---------------------------------------------------------------------------
-# ALLOWED_HOSTS sync
-# ---------------------------------------------------------------------------
-#
-# Write one ALLOWED_HOSTS value, de-duplicated and order-preserving. Repeating
-# an entry is harmless to Django but makes the file unreadable, and this runs on
-# every start.
 _env_set_allowed_hosts() {
     local deduped
     deduped="$(printf '%s' "$1" | tr ',' '\n' | awk 'NF && !seen[$0]++' | paste -sd, -)"
@@ -320,17 +261,6 @@ _env_set_allowed_hosts() {
     fi
 }
 
-# Add this host's addresses and the domain to ALLOWED_HOSTS.
-#
-# The banner advertises http://<LAN-IP> and http://<DOMAIN>, but Django only
-# answers hostnames listed here. On a DHCP network the IP changes and the old
-# one in .env turns every LAN request into "400 DisallowedHost", while the
-# advertised URL keeps looking correct.
-#
-# This only APPENDS. Pruning is unsafe: an operator may have added hostnames for
-# a tunnel or a second interface, and nothing here can tell those from a stale
-# DHCP address. So the file may keep an old IP; what matters is that the current
-# one is present.
 _sync_allowed_hosts() {
     [ -f .env ] || return 0
 
@@ -341,8 +271,6 @@ _sync_allowed_hosts() {
     local want=()
     [ -n "$ip" ] && want+=("$ip")
     want+=("localhost" "127.0.0.1" "$DOMAIN")
-    # Native mode exposes the site on HOST_HTTP_PORT, and a browser there sends
-    # "Host: <ip>:8080", which a bare IP entry does not match.
     if [ -n "$NO_DOCKER" ]; then
         [ -n "$ip" ] && want+=("${ip}:${HOST_HTTP_PORT}")
         want+=("localhost:${HOST_HTTP_PORT}" "127.0.0.1:${HOST_HTTP_PORT}")
@@ -362,21 +290,7 @@ _sync_allowed_hosts() {
     echo "    (a stale entry was why the advertised LAN address answered 400)"
 }
 
-# ===========================================================================
-# Native (NO_DOCKER) dependencies
-# ===========================================================================
-#
-# Running on the host needs three things Docker otherwise provides:
-#   * uv             : resolves and installs the Python dependencies from uv.lock
-#   * caddy          : terminates TLS and proxies /livekit to LiveKit
-#   * livekit-server : the media/signaling server itself
-# plus a browser certificate tool (certutil) for trust injection.
-#
-# Nothing here writes outside the repo without asking first: package installs
-# go through the OS package manager, and the two servers are vendored into
-# .labcast/bin when the package manager does not have them.
 
-# Package manager for this distro, or empty when none is recognised.
 _pkg_manager() {
     for pm in pacman apt-get dnf zypper apk brew; do
         command -v "$pm" >/dev/null 2>&1 && {
@@ -387,10 +301,6 @@ _pkg_manager() {
     echo ""
 }
 
-# Whether we can become root without stopping to ask for a password. Checked
-# once so a non-interactive run (or one where sudo is not configured) reports a
-# clear reason instead of letting sudo print "a terminal is required" on every
-# single start.
 _sudo_cached=""
 _can_root() {
     [ "$(id -u)" -eq 0 ] && return 0
@@ -404,7 +314,6 @@ _can_root() {
     [ "$_sudo_cached" = "yes" ]
 }
 
-# Run a command as root, with sudo when we are not already root.
 _run_root() {
     if [ "$(id -u)" -eq 0 ]; then
         "$@"
@@ -417,13 +326,11 @@ _run_root() {
     fi
 }
 
-# Install a package with the detected manager, with the right flags.
 _pkg_install() {
     local pm="$1"
     shift
     case "$pm" in
     pacman) _run_root pacman -S --needed --noconfirm "$@" ;;
-    # DEBIAN_FRONTEND must reach apt itself, so pass it through env(1).
     apt-get) _run_root apt-get update -qq &&
         _run_root env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@" ;;
     dnf) _run_root dnf install -y "$@" ;;
@@ -434,7 +341,6 @@ _pkg_install() {
     esac
 }
 
-# Arch/pacman name for a tool, everything else uses the generic name.
 _pkg_name() {
     local pm="$1" generic="$2" arch="$3"
     case "$pm" in
@@ -443,7 +349,6 @@ _pkg_name() {
     esac
 }
 
-# Map `uname -m` onto the Release archive naming used by both projects.
 _release_arch() {
     case "$(uname -m)" in
     x86_64 | amd64) echo "amd64" ;;
@@ -453,9 +358,6 @@ _release_arch() {
     esac
 }
 
-# Download a release tarball and copy the one binary we need out of it.
-# Compares the binary's reported version when the tool can print one, so a stale
-# vendored copy is refreshed instead of silently kept.
 _fetch_binary() {
     local name="$1" url="$2" want_version="$3" version_flag="$4"
     local dest="${NATIVE_BIN_DIR}/${name}"
@@ -480,15 +382,12 @@ _fetch_binary() {
     _info "Downloading ${name} ${want_version}..."
     local tmp
     tmp="$(mktemp -d)" || return 1
-    # shellcheck disable=SC2064
     trap "rm -rf '$tmp'" RETURN
 
     if ! curl -fL --progress-bar -o "${tmp}/${name}.tar.gz" "$url"; then
         _err "Download failed: ${url}"
         return 1
     fi
-    # Extract into a scratch dir, then move only the binary we asked for. Never
-    # run anything out of the archive itself.
     tar -xzf "${tmp}/${name}.tar.gz" -C "$tmp" || {
         _err "Could not unpack ${name}"
         return 1
@@ -508,16 +407,12 @@ _fetch_binary() {
     _ok "Installed ${dest}"
 }
 
-# Idempotent: each tool is looked up on PATH first, then installed or vendored.
-# Reports what is missing and returns non-zero if anything could not be found,
-# so `up` can refuse to start a native stack that would fail halfway.
 _native_deps() {
     echo "========== Native Run Dependencies =========="
     local missing=0 pm arch
     pm="$(_pkg_manager)"
     arch="$(_release_arch)"
 
-    # --- uv ---------------------------------------------------------------
     if command -v uv >/dev/null 2>&1; then
         _ok "uv $(uv --version 2>/dev/null | awk '{print $2}')"
     else
@@ -525,8 +420,6 @@ _native_deps() {
         if _confirm "Install uv now?"; then
             if command -v curl >/dev/null 2>&1 &&
                 curl -fsSL https://astral.sh/uv/install.sh | sh; then
-                # The installer drops it in ~/.local/bin, which this shell may
-                # not have on PATH yet.
                 export PATH="${HOME}/.local/bin:${PATH}"
                 _ok "uv installed"
             elif [ -n "$pm" ]; then
@@ -536,12 +429,6 @@ _native_deps() {
         command -v uv >/dev/null 2>&1 || missing=$((missing + 1))
     fi
 
-    # --- caddy ------------------------------------------------------------
-    # Resolution order is fixed, and every branch reports and returns: PATH, then
-    # the vendored copy, then (only if neither exists) a package install, then a
-    # download. Checking the vendored copy before the package manager matters:
-    # otherwise `up` would try to install Caddy on every start even though a
-    # perfectly good copy is already on disk.
     local caddy_bin=""
     if command -v caddy >/dev/null 2>&1; then
         caddy_bin="$(command -v caddy)"
@@ -582,18 +469,11 @@ _native_deps() {
         fi
     fi
 
-    # --- livekit-server ---------------------------------------------------
-    # Same order. A package-manager attempt is only worth making when it can
-    # actually run and the distro is known to ship the server; a silent failed
-    # attempt on every start was the old behaviour.
     local lk_bin=""
     if command -v livekit-server >/dev/null 2>&1; then
         lk_bin="$(command -v livekit-server)"
         _ok "livekit-server $("$lk_bin" --version 2>/dev/null | awk '{print $3}')"
     elif [ -x "${NATIVE_BIN_DIR}/livekit-server" ]; then
-        # The vendored copy is version-pinned, so only accept it when it is the
-        # version this script targets. Otherwise a leftover from an older run
-        # would be reported as fine forever.
         local have_lk
         have_lk="$("${NATIVE_BIN_DIR}/livekit-server" --version 2>/dev/null | awk '{print $3}')"
         if [ "$have_lk" = "$LIVEKIT_VERSION" ]; then
@@ -605,8 +485,6 @@ _native_deps() {
     fi
     if [ -z "$lk_bin" ]; then
         _warn "livekit-server not found (it serves screen share)"
-        # Only pacman reliably ships it; a failed attempt under apt/dnf just adds
-        # noise, so those go straight to the pinned download below.
         if [ "$pm" = "pacman" ] && _can_root &&
             _confirm "Install livekit-server with pacman?" &&
             _pkg_install pacman livekit; then
@@ -630,9 +508,6 @@ _native_deps() {
         fi
     fi
 
-    # --- certutil (browser trust injection) -------------------------------
-    # Optional: without it the cert can still be imported by hand, so this never
-    # counts as a missing dependency.
     if ! command -v certutil >/dev/null 2>&1; then
         _warn "certutil not found (needed to trust the self-signed cert in browsers)"
         if [ -n "$pm" ] && _can_root &&
@@ -644,7 +519,6 @@ _native_deps() {
         fi
     fi
 
-    # --- cloudflared (optional, tunnel command only) ----------------------
     if ! command -v cloudflared >/dev/null 2>&1; then
         _warn "cloudflared not found: only '${SCRIPT_NAME} tunnel' needs it (optional)"
     fi
@@ -664,17 +538,9 @@ _native_deps() {
     _ok "All native dependencies present."
 }
 
-# --- Python environment ----------------------------------------------------
-#
-# Dependencies come from backend/uv.lock, but they are installed into a venv of
-# the native run's own (see NATIVE_VENV). `uv sync` creates it on first use, so
-# there is no separate venv step, and no way for the Docker build to take
-# ownership of it.
 _native_python_env() {
     mkdir -p "$LABCAST_STATE_DIR" || return 1
 
-    # A venv left behind by an older layout (or by a previous run as another
-    # user) can be unwritable. It is disposable, so replacing it is safe.
     if [ -d "$NATIVE_VENV" ] && [ ! -w "$NATIVE_VENV" ]; then
         local owner
         owner="$(stat -c '%U' "$NATIVE_VENV" 2>/dev/null || echo "another user")"
@@ -693,11 +559,8 @@ _native_python_env() {
     fi
 
     _info "Syncing Python dependencies (backend/uv.lock)..."
-    # UV_PROJECT_ENVIRONMENT points uv at the native venv instead of backend/.venv.
     if ! (cd "$SCRIPT_DIR/backend" && UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" \
         uv sync --frozen >/dev/null 2>&1); then
-        # --frozen keeps uv from silently updating the lockfile; if it cannot be
-        # honoured, fall back with a warning so a lockfile drift is visible.
         _warn "uv.lock was out of date with pyproject.toml, resyncing"
         (cd "$SCRIPT_DIR/backend" && UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" uv sync) || return 1
     fi
@@ -705,9 +568,6 @@ _native_python_env() {
     return 0
 }
 
-# Native caddy needs a Caddyfile with host paths and ports. Generated, not
-# hand-maintained, so it cannot drift from the checked-in one: the source of
-# truth stays caddy/Caddyfile and only env values change per run.
 NATIVE_CADDYFILE="${LABCAST_STATE_DIR}/Caddyfile"
 
 _write_native_caddyfile() {
@@ -718,8 +578,6 @@ _write_native_caddyfile() {
     _info "  Tunnel     -> 127.0.0.1:${HOST_TUNNEL_PORT}"
 }
 
-# Environment for every native caddy invocation: the LABCAST_* names the
-# Caddyfile substitutes.
 _caddy_env() {
     export LABCAST_HTTP_PORT="$HOST_HTTP_PORT"
     export LABCAST_HTTPS_PORT="$HOST_HTTPS_PORT"
@@ -730,16 +588,11 @@ _caddy_env() {
         "$(dirname "$CERT_CRT")")/$(basename "$CERT_CRT")"
     export LABCAST_CERT_KEY="$(cd "${SCRIPT_DIR}" && realpath --relative-to="${SCRIPT_DIR}" \
         "$(dirname "$CERT_KEY")")/$(basename "$CERT_KEY")"
-    # Absolute paths are what caddy actually needs; the relative names above keep
-    # the generated file readable when it is printed in a log.
     LABCAST_CERT_CRT="${SCRIPT_DIR}/${LABCAST_CERT_CRT}"
     LABCAST_CERT_KEY="${SCRIPT_DIR}/${LABCAST_CERT_KEY}"
     export LABCAST_CERT_CRT LABCAST_CERT_KEY
 }
 
-# A native livekit config: the checked-in file with the RTC ports and node_ip
-# rewritten to match this run. LiveKit expands neither env vars nor CLI flags
-# for these, so a generated copy is the only way to keep one config file.
 _write_native_livekit_config() {
     mkdir -p "$LABCAST_STATE_DIR"
     local node_ip="${LIVEKIT_NODE_IP:-}"
@@ -756,11 +609,7 @@ _write_native_livekit_config() {
     _ok "LiveKit config: ${LABCAST_STATE_DIR}/livekit.yaml (node_ip ${node_ip})"
 }
 
-# Environment for the Django process when run natively.
 _native_django_env() {
-    # Django reads os.environ directly and never loads .env; under Docker the
-    # compose `environment:` block does that job. Export the same keys here so a
-    # single .env configures both modes.
     local var
     for var in SECRET_KEY DEBUG ALLOWED_HOSTS CSRF_TRUSTED_ORIGINS \
         LIVEKIT_URL LIVEKIT_PUBLIC_URL LIVEKIT_API_KEY LIVEKIT_API_SECRET \
@@ -774,15 +623,11 @@ _native_django_env() {
             fi
         fi
     done
-    # The container talks to livekit over the compose network; natively it is
-    # loopback. Set after the .env loop so a Docker-oriented value cannot win.
     export LIVEKIT_URL="ws://127.0.0.1:${HOST_LIVEKIT_PORT}"
     export DB_PATH="${SCRIPT_DIR}/backend/data/labcast.db"
     export DJANGO_SETTINGS_MODULE="config.settings"
 }
 
-# Nothing but LiveKit holds these; a leftover process from a crashed run makes
-# the next start fail with "address already in use".
 _native_stop() {
     local svc pid_file pid
     for svc in livekit caddy; do
@@ -797,7 +642,6 @@ _native_stop() {
     done
 }
 
-# Launch one service in the background, logging to .labcast/log/<svc>.log.
 _native_launch() {
     local svc="$1"
     shift
@@ -806,8 +650,6 @@ _native_launch() {
     echo $! >"${NATIVE_RUN_DIR}/${svc}.pid"
 }
 
-# Wait for an HTTP endpoint to answer at all (any status counts: LiveKit
-# returns 404 on bare paths and that is still "it is up").
 _native_wait_http() {
     local name="$1" url="$2" tries="${3:-30}" i=0
     while [ "$i" -lt "$tries" ]; do
@@ -826,7 +668,6 @@ cmd_check() {
     echo "========== LabCast Pre-flight Checks =========="
     errors=0
 
-    # Docker
     if command -v docker >/dev/null 2>&1; then
         echo "  + Docker found"
         if docker info >/dev/null 2>&1; then
@@ -840,7 +681,6 @@ cmd_check() {
         errors=$((errors + 1))
     fi
 
-    # Docker Compose
     if $COMPOSE version >/dev/null 2>&1; then
         echo "  + Docker Compose available"
     else
@@ -848,18 +688,14 @@ cmd_check() {
         errors=$((errors + 1))
     fi
 
-    # OpenSSL (both modes need it for the self-signed cert)
     if command -v openssl >/dev/null 2>&1; then
         echo "  + OpenSSL available"
     else
         echo "  ~ OpenSSL missing: cert generation skipped"
     fi
 
-    # Host tuning shared by both modes: LAN clients must be able to reach the
-    # app on the LAN address, which the banner advertises.
     _sync_allowed_hosts
 
-    # .env
     if [ -f .env ]; then
         echo "  + .env file exists"
         if grep -q "CHANGEME" .env 2>/dev/null; then
@@ -873,14 +709,12 @@ cmd_check() {
         errors=$((errors + 1))
     fi
 
-    # LiveKit JS bundle
     if [ -f backend/static/js/livekit-client.umd.min.js ]; then
         echo "  + livekit-client JS bundle present"
     else
         echo "  ~ livekit-client JS bundle missing: run: cd backend && uv run python ../scripts/download_livekit_client.py"
     fi
 
-    # Ports: the set differs per mode, so only probe what this run will bind.
     local ports
     if [ -n "$NO_DOCKER" ]; then
         ports=("$HOST_HTTP_PORT" "$HOST_HTTPS_PORT" "$HOST_TUNNEL_PORT"
@@ -894,7 +728,6 @@ cmd_check() {
         fi
     done
 
-    # Config files
     local config_files=(caddy/Caddyfile livekit/config/livekit.yaml)
     [ -z "$NO_DOCKER" ] && config_files+=(docker-compose.yml)
     for f in "${config_files[@]}"; do
@@ -906,9 +739,6 @@ cmd_check() {
         fi
     done
 
-    # LiveKit advertises rtc.node_ip to clients as the address to send media
-    # to. A stale literal there is the classic multi-device trap: devices on
-    # the LAN signal fine but never get video. Fix it instead of warning.
     if ! _sync_node_ip; then
         errors=$((errors + 1))
     fi
@@ -916,8 +746,6 @@ cmd_check() {
     if [ -z "$NO_DOCKER" ]; then
         _sync_bind_mounts
     else
-        # Native mode has no bind mounts to go stale, but it does need the
-        # host-side toolchain.
         _native_deps || errors=$((errors + 1))
     fi
 
@@ -930,9 +758,6 @@ cmd_check() {
     fi
 }
 
-# ---------------------------------------------------------------------------
-# Certificate
-# ---------------------------------------------------------------------------
 
 cmd_cert() {
     if [ -f "$CERT_CRT" ]; then
@@ -950,8 +775,6 @@ cmd_cert_force() {
 _generate_cert() {
     echo "Generating self-signed TLS certificate for ${DOMAIN}..."
     mkdir -p "$CERT_DIR"
-    # Include this host's LAN address so off-machine browsers validate the cert
-    # when they reach the site by IP rather than by domain.
     local lan_ip san
     lan_ip="$(ip route get 1 2>/dev/null | awk '{print $7; exit}')" || true
     san="DNS:${DOMAIN},DNS:localhost,IP:127.0.0.1"
@@ -967,15 +790,11 @@ _generate_cert() {
     echo "    Key:  ${CERT_KEY}"
 }
 
-# ---------------------------------------------------------------------------
-# Browser Detection
-# ---------------------------------------------------------------------------
 
 _scan_browsers() {
     echo "Scanning for installed browsers..."
     _found_count=0
 
-    # ---- System packages ----
     local sys_map=(
         "google-chrome:Google Chrome"
         "google-chrome-stable:Google Chrome"
@@ -1003,7 +822,6 @@ _scan_browsers() {
         fi
     done
 
-    # ---- Snaps ----
     if command -v snap >/dev/null 2>&1; then
         local snap_list
         snap_list=$(snap list 2>/dev/null || true)
@@ -1023,7 +841,6 @@ _scan_browsers() {
         done
     fi
 
-    # ---- Flatpak ----
     if command -v flatpak >/dev/null 2>&1; then
         local fp_list
         fp_list=$(flatpak list --app 2>/dev/null || true)
@@ -1053,12 +870,7 @@ _scan_browsers() {
     fi
 }
 
-# ---------------------------------------------------------------------------
-# Certificate Trust Injection
-# ---------------------------------------------------------------------------
 
-# Inject cert into every Firefox-family NSS profile dir under profiles_root.
-# Increments the caller's _injected counter (bash global scope).
 _inject_firefox_profiles() {
     local profiles_root="$1"
     local label="$2"
@@ -1078,10 +890,7 @@ _inject_firefox_profiles() {
         \( -name "*.default" -o -name "*.default-release" -o -name "*.default-esr" \) \
         2>/dev/null)
 }
-# Try to add the cert to the system-wide CA bundle (requires sudo).
-# Increments the caller's _injected counter on success.
 _inject_system_ca() {
-    # Debian / Ubuntu / Mint
     if command -v update-ca-certificates >/dev/null 2>&1 &&
         [ -d /usr/local/share/ca-certificates ]; then
         if sudo cp "$CERT_CRT" /usr/local/share/ca-certificates/labcast.crt 2>/dev/null &&
@@ -1091,7 +900,6 @@ _inject_system_ca() {
             return 0
         fi
     fi
-    # Fedora / RHEL / CentOS / Arch (trust-utils)
     if command -v update-ca-trust >/dev/null 2>&1 &&
         [ -d /etc/pki/ca-trust/source/anchors ]; then
         if sudo cp "$CERT_CRT" /etc/pki/ca-trust/source/anchors/labcast.crt 2>/dev/null &&
@@ -1112,7 +920,6 @@ cmd_trust_cert() {
         return 1
     fi
 
-    # Drop a copy of the cert in the working directory for easy manual import
     cp "$CERT_CRT" "./labcast.crt"
     echo "+ Certificate copied to: $(pwd)/labcast.crt"
     echo "  (Import this file manually if automatic injection doesn't cover your browser)"
@@ -1134,7 +941,6 @@ cmd_trust_cert() {
         return 0
     fi
 
-    # ---- Chromium-family: shared NSS database ----
     echo "  Injecting into Chromium/Chrome/Brave/Edge NSS database..."
     local _nssdb="${HOME}/.pki/nssdb"
     if [ ! -d "$_nssdb" ]; then
@@ -1149,7 +955,6 @@ cmd_trust_cert() {
         echo "  ~ Could not inject into ${_nssdb}"
     fi
 
-    # ---- Firefox-family profiles (system, snap, flatpak) ----
     _inject_firefox_profiles "${HOME}/.mozilla/firefox" "Firefox"
     _inject_firefox_profiles "${HOME}/.librewolf" "LibreWolf"
     _inject_firefox_profiles "${HOME}/.waterfox" "Waterfox"
@@ -1157,7 +962,6 @@ cmd_trust_cert() {
     _inject_firefox_profiles "${HOME}/.var/app/org.mozilla.firefox/.mozilla/firefox" "Firefox (flatpak)"
     _inject_firefox_profiles "${HOME}/.var/app/io.gitlab.librewolf-community.LibreWolf/.librewolf" "LibreWolf (flatpak)"
 
-    # ---- System CA store ----
     echo ""
     echo "  Attempting system CA trust store..."
     _inject_system_ca
@@ -1172,9 +976,6 @@ cmd_trust_cert() {
     fi
 }
 
-# ---------------------------------------------------------------------------
-# /etc/hosts
-# ---------------------------------------------------------------------------
 
 cmd_hosts() {
     echo "Checking /etc/hosts for ${DOMAIN}..."
@@ -1197,9 +998,6 @@ cmd_hosts() {
     fi
 }
 
-# ---------------------------------------------------------------------------
-# Docker Compose helpers
-# ---------------------------------------------------------------------------
 
 _compose_up() {
     $COMPOSE up -d --build
@@ -1234,16 +1032,11 @@ _wait_healthy() {
     done
 }
 
-# ---------------------------------------------------------------------------
-# URLs
-# ---------------------------------------------------------------------------
 
 cmd_urls() {
     IP=$(ip route get 1 2>/dev/null | awk '{print $7; exit}') || true
     [ -z "$IP" ] && IP="<your-ip>"
 
-    # Native mode binds above 1024, so the port goes in the URL. Docker binds
-    # the standard ports and omits it.
     local hp="" sp=""
     if [ -n "$NO_DOCKER" ]; then
         hp=":${HOST_HTTP_PORT}"
@@ -1289,9 +1082,6 @@ Infrastructure
 EOF
 }
 
-# ---------------------------------------------------------------------------
-# Logs
-# ---------------------------------------------------------------------------
 
 cmd_logs() {
     if [ -n "$NO_DOCKER" ]; then
@@ -1306,16 +1096,9 @@ cmd_logs() {
     fi
 }
 
-# ---------------------------------------------------------------------------
-# Django management commands: run wherever the app runs
-# ---------------------------------------------------------------------------
 
-# Runs a manage.py command against the same database the app uses: inside the
-# django container under Docker, directly on the host under NO_DOCKER.
 _manage() {
     if [ -n "$NO_DOCKER" ]; then
-        # Load .env the same way `up` does, so management commands hit the same
-        # database and settings as the running server.
         _native_django_env
         (cd backend && UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" uv run manage.py "$@")
     elif [ -n "$($COMPOSE ps -q django 2>/dev/null)" ]; then
@@ -1327,12 +1110,8 @@ _manage() {
     fi
 }
 
-# ---------------------------------------------------------------------------
-# Add teacher
-# ---------------------------------------------------------------------------
 
 cmd_add_teacher() {
-    # Forward --help to the management command so it shows its own usage.
     for arg in "$@"; do
         if [ "$arg" = "--help" ] || [ "$arg" = "-h" ]; then
             _manage add_teacher --help
@@ -1371,19 +1150,11 @@ cmd_add_teacher() {
     _manage add_teacher "${_at_args[@]}"
 }
 
-# ---------------------------------------------------------------------------
-# Cloudflare tunnel: expose the server for cross-device testing
-# ---------------------------------------------------------------------------
 
-# Must match HOST_TUNNEL_PORT: in native mode this is the port Caddy's tunnel
-# listener binds; under Docker it is the published 127.0.0.1:8080 mapping.
 TUNNEL_PORT="${TUNNEL_PORT:-${HOST_TUNNEL_PORT}}"
 TUNNEL_LOG="${TUNNEL_LOG:-/tmp/labcast-tunnel.log}"
 TUNNEL_PID_FILE="${TUNNEL_PID_FILE:-/tmp/labcast-tunnel.pid}"
 
-# Append an origin to CSRF_TRUSTED_ORIGINS in .env, in place and idempotently.
-# Returns 0 if it wrote a change (caller must then restart Django), 2 if the
-# origin was already there (nothing changed, no restart owed), 1 on error.
 _env_set_csrf_origin() {
     local origin="$1"
     if [ ! -f .env ]; then
@@ -1501,9 +1272,6 @@ cmd_tunnel() {
 
     echo "+ Public URL: ${url}"
 
-    # Exit 2 means "already trusted": .env is unchanged, so Django already has
-    # it and must NOT be restarted. Anything else either changed .env or failed
-    # loudly; only the changed case warrants the restart.
     local origin_changed=0
     if _env_set_csrf_origin "$url"; then
         origin_changed=1
@@ -1539,11 +1307,6 @@ EOF
     rm -f "$TUNNEL_PID_FILE"
 }
 
-# Say plainly whether off-LAN *media* will work, rather than implying it.
-# The tunnel carries HTTP/WS only, so video needs either a direct UDP path to
-# LiveKit's node_ip or a TURN relay. Reporting TURN as optional in a banner that
-# is otherwise all about remote devices reads as "this is complete", and a
-# tester on cellular then debugs a black video tile with no clue why.
 _turn_hint() {
     if [ -f .env ] &&
         grep -qE '^CLOUDFLARE_TURN_KEY_ID=.+' .env &&
@@ -1562,15 +1325,8 @@ HINT
     fi
 }
 
-# Django reads settings once at process start, so a newly trusted origin needs a
-# restart to take effect, but that restart drops every live WebSocket. Only
-# spend it when something actually changed, so starting a second tunnel while a
-# class is running leaves that class alone.
 _restart_django_for_origin() {
     if [ -n "$NO_DOCKER" ]; then
-        # The native stack is a foreground run under `tunnel`'s parent shell, so
-        # there is no service manager to bounce. .env is already updated; the
-        # next `up` picks it up.
         echo "~ .env updated. Restart the native run to load the new origin:"
         echo "    Ctrl+C, then: NO_DOCKER=1 ${SCRIPT_NAME} up"
     elif [ -n "$($COMPOSE ps -q django 2>/dev/null)" ]; then
@@ -1612,12 +1368,7 @@ cmd_clean() {
     echo "+ All cleaned. Next '${SCRIPT_NAME} up' will be a fresh build."
 }
 
-# ---------------------------------------------------------------------------
-# Native (NO_DOCKER) runtime
-# ---------------------------------------------------------------------------
 
-# Start the native stack: livekit-server, caddy, and Django in the foreground.
-# Ctrl+C (INT) or a killed terminal (TERM) tears down the background services.
 cmd_up_native() {
     echo "Starting LabCast directly (NO_DOCKER)..."
 
@@ -1632,20 +1383,15 @@ cmd_up_native() {
 
     _sync_allowed_hosts
 
-    # Port-qualified hostnames are added by _sync_allowed_hosts (run inside
-    # cmd_check) because it knows the mode. The site is served on plain http and
-    # https in native mode, so no forced redirect is wanted here.
     _write_native_caddyfile
     _write_native_livekit_config
     _caddy_env
     _native_django_env
 
-    # A crashed earlier run can leave both servers holding their ports.
     _native_stop
 
     echo ""
     echo "  Starting livekit-server..."
-    # PATH wins over the vendored copy, matching what `_native_deps` reported.
     local lk_cmd="livekit-server"
     command -v livekit-server >/dev/null 2>&1 || lk_cmd="${NATIVE_BIN_DIR}/livekit-server"
     _native_launch livekit "$lk_cmd" --config "${LABCAST_STATE_DIR}/livekit.yaml"
@@ -1656,7 +1402,6 @@ cmd_up_native() {
         return 1
     }
 
-    # Migrations and static files must land before Django serves anything.
     echo "  Preparing database and static files..."
     (cd "$SCRIPT_DIR/backend" && UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" \
         uv run manage.py migrate --noinput >/dev/null) || {
@@ -1684,8 +1429,6 @@ cmd_up_native() {
 
     cmd_urls
 
-    # Django is the foreground process: it prints request logs like runserver
-    # and its exit stops the stack.
     echo "  Starting django..."
     echo "  ! Note: Access LabCast via Caddy at http://127.0.0.1:${HOST_HTTP_PORT}/ (do not open Django port ${HOST_DJANGO_PORT} directly)."
     echo ""
@@ -1702,9 +1445,6 @@ cmd_up_native() {
     return "$rc"
 }
 
-# ---------------------------------------------------------------------------
-# Up
-# ---------------------------------------------------------------------------
 
 cmd_up() {
     if [ -n "$NO_DOCKER" ]; then
@@ -1723,9 +1463,6 @@ cmd_up() {
     cmd_logs
 }
 
-# ---------------------------------------------------------------------------
-# Dispatch
-# ---------------------------------------------------------------------------
 
 COMMAND="${1:-}"
 

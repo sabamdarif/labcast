@@ -50,11 +50,6 @@ def _current_participant(request: HttpRequest, exam: Exam) -> ExamParticipant | 
     return exam.participants.filter(pk=participant_id).first()
 
 
-# ---------------------------------------------------------------------------
-# Teacher: Exam Lifecycle and Authoring
-# ---------------------------------------------------------------------------
-
-
 class ExamCreateView(TeacherRequiredMixin, View):
     """POST: create a draft exam inside a batch and open builder."""
 
@@ -180,7 +175,6 @@ class ExamQuestionSaveAPI(TeacherRequiredMixin, View):
                     starter_code=starter_code,
                 )
 
-            # Recreate or sync test cases
             question.test_cases.all().delete()
             for idx, tc_data in enumerate(test_cases_data, start=1):
                 expected = (tc_data.get("expected_output") or "").strip()
@@ -234,7 +228,6 @@ class ExamQuestionSaveAPI(TeacherRequiredMixin, View):
         question = get_object_or_404(ExamQuestion, pk=q_id, exam=exam)
         question.delete()
 
-        # Re-order remaining questions sequentially
         for idx, q in enumerate(exam.questions.order_by("order", "id"), start=1):
             if q.order != idx:
                 q.order = idx
@@ -516,11 +509,6 @@ class ExamExportCSVView(TeacherRequiredMixin, View):
         return response
 
 
-# ---------------------------------------------------------------------------
-# Student: Exam Workspace & Submissions
-# ---------------------------------------------------------------------------
-
-
 class ExamWorkspaceView(View):
     """Student exam taking workspace."""
 
@@ -647,7 +635,6 @@ class ExamInfractionLogAPI(View):
         if event_type not in InfractionType.values:
             return JsonResponse({"error": "Invalid event type."}, status=400)
 
-        # Lock student session on fullscreen exit, tab switch, or focus lost
         if event_type in [
             InfractionType.FULLSCREEN_EXIT,
             InfractionType.TAB_SWITCH,
@@ -655,7 +642,6 @@ class ExamInfractionLogAPI(View):
         ]:
             participant.lock_session(detail or event_type)
 
-        # Sync latest written drafts if provided in payload
         drafts = data.get("drafts")
         if isinstance(drafts, dict):
             for q in exam.questions.all():
@@ -673,7 +659,6 @@ class ExamInfractionLogAPI(View):
                             },
                         )
 
-        # Global rate limit: at most 1 infraction created per second across all types
         global_threshold = timezone.now() - timedelta(seconds=1)
         if participant.infractions.filter(created_at__gte=global_threshold).exists():
             return JsonResponse(
@@ -685,7 +670,6 @@ class ExamInfractionLogAPI(View):
                 }
             )
 
-        # Event-type debounce: at most 1 infraction of same type per 3 seconds
         recent_threshold = timezone.now() - timedelta(seconds=3)
         if not participant.infractions.filter(
             event_type=event_type, created_at__gte=recent_threshold

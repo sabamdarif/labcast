@@ -15,12 +15,10 @@ def test_numeric_class_url_direct_access(client):
         teacher=teacher, batch=batch, name="Algorithms Lab", status=ClassStatus.ACTIVE
     )
 
-    # Pure numeric URL with trailing slash redirects to student login with code
     response = client.get(f"/{cls.code}/")
     assert response.status_code == 302
     assert response["Location"] == f"/accounts/login/?role=student&code={cls.code}"
 
-    # Pure numeric URL without trailing slash
     response_no_slash = client.get(f"/{cls.code}")
     assert response_no_slash.status_code in (301, 302)
 
@@ -60,12 +58,10 @@ def test_unified_portal_pin_boxes_and_elements(client):
     assert response.status_code == 200
     content = response.content.decode()
 
-    # 6 PIN boxes
     assert 'class="pin-digit"' in content
     assert 'data-index="0"' in content
     assert 'data-index="5"' in content
 
-    # Form labels & placeholders from design
     assert "Class PIN" in content
     assert "Roll / Student ID" in content
     assert "Join Class Broadcast" in content

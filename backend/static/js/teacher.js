@@ -28,10 +28,6 @@ async function startBroadcast() {
   if (sb) sb.disabled = true;
   setStatus("Connecting…", false);
 
-  // Cloudflare TURN servers (if configured) let off-LAN viewers relay media.
-  // Only pass rtcConfig when there is actually something to add: handing the SDK
-  // an explicit iceServers list replaces its built-in defaults rather than
-  // extending them, which would strip STUN from a LAN-only deployment.
   const turnServers = TURN_ICE_SERVERS || [];
   _room = new Room(
     turnServers.length ? { rtcConfig: { iceServers: turnServers } } : {},
@@ -151,14 +147,9 @@ window.broadcastLiveKitData = async function (dataObj) {
   }
 };
 
-// ---------------------------------------------------------------------------
-// Init
-// ---------------------------------------------------------------------------
 document.addEventListener("DOMContentLoaded", () => {
   const sb = stopBtn();
   if (sb) sb.onclick = stopBroadcast;
-  // Auto-start the share when landing on the broadcast page (has start-btn).
   if (startBtn()) startBroadcast();
 });
 
-// Roster refresh is defined inline on the class page; nothing else is global.

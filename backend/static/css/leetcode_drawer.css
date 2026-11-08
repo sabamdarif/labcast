@@ -165,7 +165,7 @@
   line-height: 1;
 }
 
-/* ── LeetCode Drawer Header & Tabs ── */
+
 .leetcode-console-header {
   display: flex;
   align-items: center;
@@ -251,7 +251,7 @@
   color: var(--success);
 }
 
-/* ── Testcase and Specs Drawer Tab Content ── */
+
 .leetcode-drawer-tab {
   height: calc(100% - 38px);
   overflow-y: auto;
@@ -266,7 +266,7 @@
   overflow-y: auto;
 }
 
-/* ── Student Left-Pane Dual Tabs & PiP ── */
+
 .left-pane-tabs {
   display: flex;
   gap: 0.25rem;
@@ -330,7 +330,7 @@
   font-size: 11px;
 }
 
-/* ── Teacher Submissions Code Modal ── */
+
 .submission-modal-code {
   background: var(--surface-dim);
   border: 1px solid var(--border);

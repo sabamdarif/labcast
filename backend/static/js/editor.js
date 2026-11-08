@@ -81,7 +81,6 @@
   let activeResultCaseIndex = 0;
   let lastChallengeResults = [];
 
-  // Left pane tabs and PiP elements
   const tabBtnStream = document.getElementById("tab-btn-stream");
   const tabBtnChallenge = document.getElementById("tab-btn-challenge");
   const challengeTabTitle = document.getElementById("challenge-tab-title");
@@ -101,14 +100,12 @@
   );
   const btnCloseFloatingPip = document.getElementById("btn-close-floating-pip");
 
-  // Right pane mode elements
   const editorModeToggle = document.getElementById("editor-mode-toggle");
   const btnModeScratchpad = document.getElementById("btn-mode-scratchpad");
   const btnModeChallenge = document.getElementById("btn-mode-challenge");
   const btnSubmitSolution = document.getElementById("btn-submit-solution");
   const btnResetCode = document.getElementById("btn-reset-code");
 
-  // Console drawer view elements
   const scratchpadConsoleView = document.getElementById(
     "scratchpad-console-view",
   );
@@ -129,9 +126,6 @@
   );
   const resultCaseDetail = document.getElementById("result-case-detail");
 
-  // ---------------------------------------------------------------------------
-  // Local storage helpers
-  // ---------------------------------------------------------------------------
   function getSavedCode(lang) {
     return (
       localStorage.getItem(`labcast_code_${lang}`) || STARTER_CODE[lang] || ""
@@ -171,9 +165,6 @@
     } catch (_) {}
   }
 
-  // ---------------------------------------------------------------------------
-  // Monaco Initialization
-  // ---------------------------------------------------------------------------
   function getMonacoTheme() {
     const theme =
       document.documentElement.getAttribute("data-theme") || "light";
@@ -209,7 +200,6 @@
       });
       window.monacoInstance = monacoInstance;
 
-      // Save code changes to local storage on edit
       monacoInstance.onDidChangeModelContent(() => {
         if (currentMode === "challenge" && activeQuestion) {
           saveChallengeCode(
@@ -222,7 +212,6 @@
         }
       });
 
-      // Keyboard shortcut: Ctrl+Enter or Cmd+Enter to run
       monacoInstance.addCommand(
         monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter,
         () => {
@@ -234,7 +223,6 @@
         },
       );
 
-      // Keyboard shortcut: Ctrl+Shift+Enter to submit challenge
       monacoInstance.addCommand(
         monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter,
         () => {
@@ -244,7 +232,6 @@
         },
       );
 
-      // Observe theme changes on html tag
       const observer = new MutationObserver(() => {
         if (monacoInstance) {
           monaco.editor.setTheme(getMonacoTheme());
@@ -255,14 +242,12 @@
         attributeFilter: ["data-theme"],
       });
 
-      // Initial check for pre-loaded active question
       if (activeQuestion) {
         handleQuestionPublished(activeQuestion, true);
       }
     });
   }
 
-  // Language dropdown change
   if (langSelect) {
     langSelect.addEventListener("change", () => {
       const lang = langSelect.value;
@@ -282,9 +267,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Worker Execution & On-Demand Compiler Downloader
-  // ---------------------------------------------------------------------------
   function formatBytes(bytes) {
     if (!bytes || bytes <= 0) return "0 KB";
     if (bytes >= 1048576) {
@@ -366,7 +348,6 @@
       if (downloadBytes)
         downloadBytes.textContent = `${formatBytes(loadedBytes)} / ${formatBytes(loadedBytes)} (100%)`;
 
-      // Save into Cache API for offline persistent storage
       const finalBlob = new Blob(chunks, { type: "application/javascript" });
       if ("caches" in window) {
         try {
@@ -387,7 +368,6 @@
         localStorage.setItem("labcast_cached_" + spec.file, "true");
       } catch (_) {}
 
-      // Hide overlay immediately once download is complete
       if (downloadOverlay) downloadOverlay.hidden = true;
       return true;
     } catch (err) {
@@ -483,7 +463,6 @@
       runStatus.textContent = "Running…";
     }
 
-    // 10 second timeout guard against infinite loops
     clearTimeout(executionTimeoutTimer);
     executionTimeoutTimer = setTimeout(() => {
       if (activeExecutionId === currentId) {
@@ -491,7 +470,7 @@
           "\n[Execution timed out: 10 second limit exceeded.]\n",
           true,
         );
-        initWorker(); // Kill frozen worker and spawn clean one
+        initWorker();
         runBtn.disabled = false;
         runBtn.innerHTML =
           '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
@@ -517,9 +496,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // In-Class Challenge Workspace Integration
-  // ---------------------------------------------------------------------------
   function escapeHtml(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")
@@ -620,7 +596,6 @@
         await videoEl.requestPictureInPicture();
         return;
       } catch (_) {
-        // Fallback to floating in-page PiP if native PiP request fails
       }
     }
 
@@ -955,7 +930,6 @@
     btnResetCode.addEventListener("click", resetChallengeCode);
   }
 
-  // Hotkey handlers
   window.addEventListener("keydown", (e) => {
     if (e.altKey && (e.key === "q" || e.key === "Q")) {
       e.preventDefault();
@@ -971,7 +945,6 @@
     }
   });
 
-  // Global event receivers
   window.onLiveQuestionPublished = (q) => handleQuestionPublished(q, false);
   window.onLiveQuestionWithdrawn = (qId) => handleQuestionWithdrawn(qId);
 
@@ -1018,9 +991,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Resizable Split-View (Horizontal gutter dragging)
-  // ---------------------------------------------------------------------------
   let isDraggingCol = false;
 
   function setSplitRatio(ratio) {
@@ -1040,7 +1010,6 @@
     if (monacoInstance) monacoInstance.layout();
   }
 
-  // Load saved split ratio or default to 0.5
   const savedSplit = parseFloat(
     localStorage.getItem("labcast_editor_split") || "0.5",
   );
@@ -1118,9 +1087,6 @@
   window.addEventListener("mouseup", endColDrag);
   window.addEventListener("touchend", endColDrag);
 
-  // ---------------------------------------------------------------------------
-  // Resizable Console Drawer (Vertical gutter dragging)
-  // ---------------------------------------------------------------------------
   const consoleGutter = document.getElementById("console-gutter");
   const consoleDrawer = document.getElementById("console-drawer");
   const consoleHeader = document.getElementById("console-header");
@@ -1306,9 +1272,6 @@
   window.addEventListener("mouseup", endRowDrag);
   window.addEventListener("touchend", endRowDrag);
 
-  // ---------------------------------------------------------------------------
-  // Collapse and Restore Controls
-  // ---------------------------------------------------------------------------
   let collapsedPane = null;
 
   const CHEVRON_RIGHT_SVG =
@@ -1430,7 +1393,6 @@
     });
   }
 
-  // Handle window resizing
   window.addEventListener("resize", () => {
     if (window.innerWidth < 900) {
       videoPane.style.flex = "";
@@ -1446,7 +1408,6 @@
     if (monacoInstance) monacoInstance.layout();
   });
 
-  // Start editor
   setupMonaco();
   initWorker();
   if (activeQuestion) {

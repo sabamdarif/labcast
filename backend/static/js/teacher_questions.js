@@ -34,7 +34,6 @@
 
   const T = window.LabCastTypes || {};
 
-  // DOM Elements
   const sectionEl = document.getElementById("live-question-section");
   const toggleBtn = document.getElementById("btn-toggle-challenge-workbench");
   const workbenchCard = document.getElementById("question-workbench-card");
@@ -47,7 +46,6 @@
   const publishActiveBtn = document.getElementById("btn-publish-active");
   const withdrawToolbarBtn = document.getElementById("btn-withdraw-toolbar");
 
-  // Form Elements from _question_builder_form.html
   const editorHeadingEl = document.getElementById("editor-heading");
   const titleInput = document.getElementById("question-title-input");
   const modeRadioConsole = document.getElementById("mode-radio-console");
@@ -89,9 +87,6 @@
     return questions.find((q) => q.is_published) || null;
   }
 
-  // ---------------------------------------------------------------------------
-  // Toggle Workbench & Form State
-  // ---------------------------------------------------------------------------
   function openWorkbench() {
     if (!workbenchCard) return;
     workbenchCard.style.display = "block";
@@ -133,9 +128,6 @@
     toggleBtn.addEventListener("click", toggleWorkbench);
   }
 
-  // ---------------------------------------------------------------------------
-  // Starter Presets
-  // ---------------------------------------------------------------------------
   if (presetChips) {
     presetChips.forEach((chip) => {
       chip.addEventListener("click", () => {
@@ -159,9 +151,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Assessment Mode Toggle (Console vs Function)
-  // ---------------------------------------------------------------------------
   function switchMode(mode) {
     if (activeIndex < 0 || !questions[activeIndex]) return;
     const q = questions[activeIndex];
@@ -209,9 +198,6 @@
     modeRadioFunction.addEventListener("change", () => switchMode("function"));
   }
 
-  // ---------------------------------------------------------------------------
-  // Function Signature & Parameters
-  // ---------------------------------------------------------------------------
   function renderParameters(params) {
     if (!paramsContainer) return;
     paramsContainer.innerHTML = "";
@@ -403,9 +389,6 @@
     signaturePreviewBox.textContent = sigText;
   }
 
-  // ---------------------------------------------------------------------------
-  // Starter Boilerplate Code
-  // ---------------------------------------------------------------------------
   function renderStarterLangTabs() {
     if (!starterLangTabs) return;
     starterLangTabs.innerHTML = "";
@@ -461,9 +444,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Problem Description Markdown
-  // ---------------------------------------------------------------------------
   function updateMarkdownPreview() {
     if (!markdownInput || !previewPane) return;
     const raw = (markdownInput.value || "").trim();
@@ -515,9 +495,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Test Cases
-  // ---------------------------------------------------------------------------
   function renderTestCases(testCases) {
     if (!testcasesContainer) return;
     testcasesContainer.innerHTML = "";
@@ -668,9 +645,6 @@
 
   if (addTestcaseBtn) addTestcaseBtn.addEventListener("click", addTestCase);
 
-  // ---------------------------------------------------------------------------
-  // Load Question Into Editor
-  // ---------------------------------------------------------------------------
   function loadQuestionIntoEditor(q) {
     if (!q) return;
     editorHeadingEl.textContent = `Question ${activeIndex + 1}`;
@@ -735,9 +709,6 @@
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Question Pills & Navigation
-  // ---------------------------------------------------------------------------
   function renderQuestionPills() {
     if (!qPillsContainer) return;
     qPillsContainer.innerHTML = "";
@@ -874,9 +845,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Auto-Save
-  // ---------------------------------------------------------------------------
   function scheduleAutoSave() {
     if (saveStatusEl) {
       saveStatusEl.innerHTML =
@@ -930,15 +898,11 @@
     titleInput.addEventListener("input", scheduleAutoSave);
   }
 
-  // ---------------------------------------------------------------------------
-  // Publish & Withdraw
-  // ---------------------------------------------------------------------------
   if (publishActiveBtn) {
     publishActiveBtn.addEventListener("click", async () => {
       if (activeIndex < 0 || !questions[activeIndex]) return;
       const q = questions[activeIndex];
 
-      // Validate
       if (!q.test_cases || q.test_cases.length === 0) {
         openWorkbench();
         alert("Please add at least one test case before publishing.");
@@ -985,7 +949,6 @@
           updateToolbarButtons();
           checkActiveQuestionBanner();
 
-          // Push LiveKit WebRTC DataChannel packet (<10ms instant delivery to 250 students)
           if (typeof window.broadcastLiveKitData === "function") {
             window.broadcastLiveKitData({
               type: "QUESTION_PUBLISHED",
@@ -1023,7 +986,6 @@
         updateToolbarButtons();
         checkActiveQuestionBanner();
 
-        // Push LiveKit DataChannel withdrawal
         if (typeof window.broadcastLiveKitData === "function") {
           window.broadcastLiveKitData({
             type: "QUESTION_WITHDRAWN",
@@ -1055,9 +1017,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Active Challenge Live Monitoring Banner
-  // ---------------------------------------------------------------------------
   function checkActiveQuestionBanner() {
     const activeQ = getActiveQuestion();
     if (!activeBanner) return;
@@ -1094,7 +1053,6 @@
           &middot; <span class="text-success"><strong>${data.passed_count}</strong> Passed</span>
         `;
 
-        // Update map for roster table
         latestSubmissionsMap = {};
         if (Array.isArray(data.submissions)) {
           data.submissions.forEach((s) => {
@@ -1236,7 +1194,6 @@
     }
   });
 
-  // Initial load
   if (questions.length === 0) {
     activeIndex = -1;
     renderQuestionPills();

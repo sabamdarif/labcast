@@ -44,7 +44,7 @@
   </button>
 </div>
 
-<!-- Tab 1: Classes & Progression -->
+
 <div id="batch-tab-classes" class="tab-panel active">
   <div class="progression-card">
     <div class="flex flex-wrap items-center justify-between gap-1 mb-2">
@@ -53,7 +53,7 @@
         classes</button>
     </div>
 
-    <!-- Year Pills -->
+    
     <div class="progression-group mb-2" id="year-pills-row">
       <span class="progression-tag">Year:</span>
       {% for yr in academic_structure.years %}
@@ -65,7 +65,7 @@
       {% endfor %}
     </div>
 
-    <!-- Continuous Semester Pills for each year -->
+    
     {% for yr in academic_structure.years %}
     <div class="progression-group year-sem-row" id="sem-row-{{ yr.year_number }}"
       style="{% if not yr.is_current %}display: none;{% endif %} margin-top: 0.5rem;">
@@ -190,7 +190,7 @@
   {% endif %}
 </div>
 
-<!-- Tab 2: Exams -->
+
 <div id="batch-tab-exams" class="tab-panel">
   <div class="section-heading flex items-center justify-between mb-2">
     <h2>Coding Exams</h2>
@@ -307,7 +307,7 @@
   {% endif %}
 </div>
 
-<!-- Tab 3: Student Roster -->
+
 <div id="batch-tab-roster" class="tab-panel">
   <div class="card mb-3" style="max-width:560px">
     <div class="card-body">
@@ -379,7 +379,7 @@
   {% endif %}
 </div>
 
-<!-- Tab 4: Banned Rolls -->
+
 <div id="batch-tab-bans" class="tab-panel">
   <div class="card" id="bans-table-card" {% if not bans %}style="display: none;" {% endif %}>
     <div class="table-wrap">
@@ -417,7 +417,7 @@
   </div>
 </div>
 
-<!-- Start Class Modal -->
+
 <div id="start-class-modal" class="modal-overlay">
   <div class="modal modal-sm">
     <div class="modal-header">
@@ -458,7 +458,7 @@
   </div>
 </div>
 
-<!-- Create Exam Modal -->
+
 <div id="create-exam-modal" class="modal-overlay">
   <div class="modal modal-sm">
     <div class="modal-header">
@@ -522,7 +522,7 @@
   </div>
 </div>
 
-<!-- Edit Student Modal -->
+
 <div id="edit-student-modal" class="modal-overlay">
   <div class="modal modal-sm">
     <div class="modal-header">

@@ -16,7 +16,6 @@ def health_check(request):
 urlpatterns = [
     path("favicon.ico", RedirectView.as_view(url=static("images/favicon.ico"), permanent=True)),
     path("health/", health_check, name="health"),
-    # No Django admin in the refactor: it is disabled.
     path("accounts/", include("accounts.urls", namespace="accounts")),
     path("dashboard/", include("accounts.dashboard_urls")),
     path("", include("exams.urls", namespace="exams")),

@@ -110,7 +110,6 @@ def test_author_class_question_and_test_cases(client, teacher, active_class):
     ]
     assert q.test_cases.count() == 2
 
-    # Update the existing question
     update_payload = {
         "id": q.pk,
         "title": "Two Sum Updated",
@@ -202,7 +201,6 @@ def test_publish_and_withdraw_class_question(client, teacher, active_class):
     q1.refresh_from_db()
     assert q1.is_published is True
 
-    # Publishing q2 unpublishes q1
     publish_url2 = reverse(
         "classes:question-publish-api",
         kwargs={"code": active_class.code, "pk": q2.pk},
@@ -214,7 +212,6 @@ def test_publish_and_withdraw_class_question(client, teacher, active_class):
     assert q1.is_published is False
     assert q2.is_published is True
 
-    # Withdraw q2
     withdraw_url = reverse(
         "classes:question-withdraw-api",
         kwargs={"code": active_class.code, "pk": q2.pk},
@@ -229,12 +226,10 @@ def test_publish_and_withdraw_class_question(client, teacher, active_class):
 def test_status_api_reports_active_question(client, teacher, active_class):
     status_url = reverse("classes:status-api", kwargs={"code": active_class.code})
 
-    # No question published
     resp = client.get(status_url)
     assert resp.status_code == 200
     assert resp.json()["active_question_id"] is None
 
-    # Publish question
     q = ClassQuestion.objects.create(
         lab_class=active_class,
         title="Live Challenge",
@@ -250,12 +245,10 @@ def test_student_active_question_api(student_client, active_class):
     client, _ = student_client
     url = reverse("classes:active-question-api", kwargs={"code": active_class.code})
 
-    # None published
     resp = client.get(url)
     assert resp.status_code == 200
     assert resp.json()["active"] is False
 
-    # Published question with hidden test case
     q = ClassQuestion.objects.create(
         lab_class=active_class,
         title="Array Sum",
@@ -277,7 +270,6 @@ def test_student_active_question_api(student_client, active_class):
     data = resp.json()
     assert data["active"] is True
     assert data["question"]["title"] == "Array Sum"
-    # Hidden test cases must not be exposed to students
     assert len(data["question"]["test_cases"]) == 1
     assert data["question"]["test_cases"][0]["expected_output"] == "10"
 
@@ -311,7 +303,6 @@ def test_student_submit_api(student_client, teacher, active_class):
     assert sub.passed is True
     assert sub.language == "python"
 
-    # Teacher results API verifies submitted data
     client.force_login(teacher)
     results_url = reverse(
         "classes:question-results-api",
