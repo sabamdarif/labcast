@@ -70,9 +70,26 @@ async function runPython(
   runtimeUrl,
   stdinText,
   harnessMeta,
+  emitProgress,
 ) {
   try {
+    if (typeof emitProgress === "function") {
+      emitProgress(
+        pyodideInstance
+          ? "Preparing Python environment…"
+          : "Loading Python WebAssembly runtime (Pyodide)…",
+        30,
+        "Pyodide WebAssembly",
+      );
+    }
     const py = await getPyodide();
+    if (typeof emitProgress === "function") {
+      emitProgress(
+        "Compiling and preparing Python script…",
+        70,
+        "Pyodide WebAssembly",
+      );
+    }
     py.setStdout({ batched: (msg) => emitStdout(msg + "\n") });
     py.setStderr({ batched: (msg) => emitStderr(msg + "\n") });
 
@@ -115,10 +132,20 @@ except Exception as __ex:
       scriptToRun += harnessScript;
     }
 
+    if (typeof emitProgress === "function") {
+      emitProgress(
+        "Executing Python program…",
+        90,
+        "Pyodide WebAssembly",
+      );
+    }
     await py.runPythonAsync(scriptToRun);
     return;
   } catch (err) {
     if (!pyodideInstance) {
+      if (typeof emitProgress === "function") {
+        emitProgress("Loading Brython fallback runtime…", 50, "Brython");
+      }
       runPythonBrython(
         code,
         emitStdout,
@@ -126,6 +153,7 @@ except Exception as __ex:
         runtimeUrl,
         stdinText,
         harnessMeta,
+        emitProgress,
       );
       return;
     }
@@ -140,8 +168,12 @@ function runPythonBrython(
   runtimeUrl,
   stdinText,
   harnessMeta,
+  emitProgress,
 ) {
   loadRuntime("python", runtimeUrl);
+  if (typeof emitProgress === "function") {
+    emitProgress("Executing with Brython…", 85, "Brython");
+  }
 
   if (self.__BRYTHON__) {
     const customStdout = {
@@ -325,7 +357,17 @@ async function runClang(
   emitStderr,
   stdinText,
   harnessMeta,
+  emitProgress,
 ) {
+  if (typeof emitProgress === "function") {
+    emitProgress(
+      clangApiInstance
+        ? "Preparing Clang compiler…"
+        : "Loading Clang WebAssembly compiler & sysroot…",
+      25,
+      "Clang WebAssembly",
+    );
+  }
   const api = await getClangApi(emitStdout, emitStderr);
   api.hostWrite = (str, fd) => {
     if (!str) return;
@@ -352,7 +394,50 @@ int main() {
 `;
   }
 
-  await api.compileLinkRun(sourceToRun, stdinText || "", lang);
+  const input = lang === "c" ? "test.c" : "test.cc";
+  const obj = "test.o";
+  const wasm = "test.wasm";
+  if (api.memfs && typeof api.memfs.setStdinStr === "function") {
+    api.memfs.setStdinStr(stdinText || "");
+  }
+  const clangLang = lang === "c" ? "c" : "c++";
+
+  if (typeof emitProgress === "function") {
+    emitProgress(
+      `Compiling ${lang === "c" ? "C" : "C++"} source with Clang…`,
+      50,
+      "Clang WebAssembly",
+    );
+  }
+  await api.compile({ input, contents: sourceToRun, obj, lang: clangLang });
+
+  if (typeof emitProgress === "function") {
+    emitProgress(
+      "Linking WebAssembly binary (LLD)…",
+      75,
+      "Clang WebAssembly",
+    );
+  }
+  await api.link(obj, wasm);
+
+  if (typeof emitProgress === "function") {
+    emitProgress(
+      "Instantiating WebAssembly binary…",
+      88,
+      "Clang WebAssembly",
+    );
+  }
+  const buffer = api.memfs.getFileContents(wasm);
+  const testMod = await WebAssembly.compile(buffer);
+
+  if (typeof emitProgress === "function") {
+    emitProgress(
+      "Executing binary…",
+      95,
+      "Clang WebAssembly",
+    );
+  }
+  await api.run(testMod, wasm);
 }
 
 async function runC(
@@ -362,13 +447,17 @@ async function runC(
   runtimeUrl,
   stdinText,
   harnessMeta,
+  emitProgress,
 ) {
   try {
-    await runClang("c", code, emitStdout, emitStderr, stdinText, harnessMeta);
+    await runClang("c", code, emitStdout, emitStderr, stdinText, harnessMeta, emitProgress);
     return;
   } catch (err) {
     if (!clangApiInstance) {
       loadRuntime("c", runtimeUrl);
+      if (typeof emitProgress === "function") {
+        emitProgress("Executing with fallback C interpreter…", 80, "Fallback Engine");
+      }
       if (self.picocjs && typeof self.picocjs.runC === "function") {
         try {
           self.picocjs.runC(code, function (line) {
@@ -519,13 +608,17 @@ async function runCpp(
   runtimeUrl,
   stdinText,
   harnessMeta,
+  emitProgress,
 ) {
   try {
-    await runClang("c++", code, emitStdout, emitStderr, stdinText, harnessMeta);
+    await runClang("c++", code, emitStdout, emitStderr, stdinText, harnessMeta, emitProgress);
     return;
   } catch (err) {
     if (!clangApiInstance) {
       loadRuntime("cpp", runtimeUrl);
+      if (typeof emitProgress === "function") {
+        emitProgress("Executing with fallback C++ engine…", 80, "Fallback Engine");
+      }
       if (self.LabCastCpp && typeof self.LabCastCpp.run === "function") {
         self.LabCastCpp.run(code, emitStdout, emitStderr);
         return;
@@ -747,18 +840,28 @@ function runJava(
   runtimeUrl,
   stdinText,
   harnessMeta,
+  emitProgress,
 ) {
+  if (typeof emitProgress === "function") {
+    emitProgress("Preparing Java runtime…", 30, "Java Runner");
+  }
   loadRuntime("java", runtimeUrl);
 
   if (self.LabCastJava && typeof self.LabCastJava.run === "function") {
+    if (typeof emitProgress === "function") {
+      emitProgress("Executing Java program…", 80, "Java Runner");
+    }
     self.LabCastJava.run(code, emitStdout, emitStderr);
     return;
   }
 
-  fallbackRunJava(code, emitStdout, emitStderr, harnessMeta);
+  fallbackRunJava(code, emitStdout, emitStderr, harnessMeta, emitProgress);
 }
 
-function fallbackRunJava(code, emitStdout, emitStderr, harnessMeta) {
+function fallbackRunJava(code, emitStdout, emitStderr, harnessMeta, emitProgress) {
+  if (typeof emitProgress === "function") {
+    emitProgress("Parsing and preparing Java classes…", 45, "Java Runner");
+  }
   let cleaned = code
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/\/\/[^\n]*/g, "");
@@ -907,6 +1010,9 @@ function fallbackRunJava(code, emitStdout, emitStderr, harnessMeta) {
       ${callerCode}
     `;
     const fn = new Function("__print", "__println", wrapped);
+    if (typeof emitProgress === "function") {
+      emitProgress("Executing Java program…", 85, "Java Runner");
+    }
     fn(__print, __println);
   } catch (err) {
     emitStderr("Java Runtime/Syntax Error: " + err.message + "\n");
@@ -925,6 +1031,10 @@ self.onmessage = async function (e) {
     self.postMessage({ id, type: "stderr", text });
   }
 
+  function emitProgress(stage, progress, badge) {
+    self.postMessage({ id, type: "progress", stage, progress, badge });
+  }
+
   try {
     if (language === "python") {
       await runPython(
@@ -934,13 +1044,38 @@ self.onmessage = async function (e) {
         runtimeUrl,
         stdin,
         harnessMeta,
+        emitProgress,
       );
     } else if (language === "c") {
-      await runC(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
+      await runC(
+        code,
+        emitStdout,
+        emitStderr,
+        runtimeUrl,
+        stdin,
+        harnessMeta,
+        emitProgress,
+      );
     } else if (language === "cpp") {
-      await runCpp(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
+      await runCpp(
+        code,
+        emitStdout,
+        emitStderr,
+        runtimeUrl,
+        stdin,
+        harnessMeta,
+        emitProgress,
+      );
     } else if (language === "java") {
-      runJava(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
+      runJava(
+        code,
+        emitStdout,
+        emitStderr,
+        runtimeUrl,
+        stdin,
+        harnessMeta,
+        emitProgress,
+      );
     } else {
       emitStderr(`Unsupported language: ${language}\n`);
     }

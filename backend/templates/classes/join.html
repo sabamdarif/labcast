@@ -13,8 +13,7 @@
 
 {% block content %}
 <div class="class-header">
-  <h1 class="class-title">{{ lab_class.display_name }} <span class="mono text-xs text-muted">#{{ lab_class.code
-      }}</span></h1>
+  <h1 class="class-title">{{ lab_class.display_name }} <span class="mono text-xs text-muted">#{{ lab_class.code }}</span></h1>
 </div>
 
 {% if state == "pending" %}
@@ -156,12 +155,15 @@
       </div>
 
       
+      <!-- Compiler Download / Execution Progress Overlay -->
       <div id="compiler-download-overlay" class="compiler-download-overlay" hidden>
         <div class="compiler-download-card">
           <div class="compiler-download-header">
             <span class="compiler-download-title">
-              <i class="fa-solid fa-cloud-arrow-down"></i> Downloading <span id="download-compiler-name">Compiler</span>
-              (<span id="download-compiler-file">wasm</span>)...
+              <i id="download-compiler-icon" class="fa-solid fa-cloud-arrow-down"></i>
+              <span id="download-title-text">Downloading</span>
+              <span id="download-compiler-name">Compiler</span>
+              <span id="download-compiler-file-wrapper">(<span id="download-compiler-file">wasm</span>)...</span>
             </span>
             <span class="compiler-download-pct" id="compiler-download-pct">0%</span>
           </div>
@@ -170,7 +172,7 @@
           </div>
           <div class="compiler-download-stats">
             <span id="compiler-download-bytes">0 KB / 0 KB</span>
-            <span class="compiler-download-badge">Offline LAN Cache</span>
+            <span class="compiler-download-badge" id="compiler-download-badge">Offline LAN Cache</span>
           </div>
         </div>
       </div>

@@ -2266,7 +2266,31 @@ body.is-resizing .console-output {
   height: 100%;
   background: var(--primary);
   border-radius: 999px;
-  transition: width 0.08s linear;
+  transition: width 0.12s ease;
+}
+
+.compiler-download-bar.is-animated {
+  background-image: linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.2) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.2) 50%,
+    rgba(255, 255, 255, 0.2) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 1rem 1rem;
+  animation: compiler-bar-stripes 1s linear infinite;
+}
+
+@keyframes compiler-bar-stripes {
+  from {
+    background-position: 1rem 0;
+  }
+  to {
+    background-position: 0 0;
+  }
 }
 
 .compiler-download-stats {

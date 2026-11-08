@@ -22,15 +22,25 @@
   const gutterRestoreIcon = document.getElementById("gutter-restore-icon");
 
   const downloadOverlay = document.getElementById("compiler-download-overlay");
+  const downloadCompilerIcon = document.getElementById(
+    "download-compiler-icon",
+  );
+  const downloadTitleText = document.getElementById("download-title-text");
   const downloadCompilerName = document.getElementById(
     "download-compiler-name",
   );
   const downloadCompilerFile = document.getElementById(
     "download-compiler-file",
   );
+  const downloadCompilerFileWrapper = document.getElementById(
+    "download-compiler-file-wrapper",
+  );
   const downloadBar = document.getElementById("compiler-download-bar");
   const downloadPct = document.getElementById("compiler-download-pct");
   const downloadBytes = document.getElementById("compiler-download-bytes");
+  const compilerDownloadBadge = document.getElementById(
+    "compiler-download-badge",
+  );
 
   const STARTER_CODE = {
     python: `# Python 3\nprint("Hello from LabCast!")\n\nfor i in range(1, 6):\n    print(f"Step {i}")\n`,
@@ -275,6 +285,62 @@
     return Math.round(bytes / 1024) + " KB";
   }
 
+  function getLangDisplayName(lang) {
+    if (lang === "python") return "Python 3";
+    if (lang === "cpp") return "C++";
+    if (lang === "c") return "C";
+    if (lang === "java") return "Java";
+    return (lang || "").toUpperCase();
+  }
+
+  function getLangBadge(lang) {
+    if (lang === "python") return "Pyodide WebAssembly";
+    if (lang === "c" || lang === "cpp") return "Clang WebAssembly";
+    if (lang === "java") return "Java Runner";
+    return "In-Browser Execution";
+  }
+
+  function showExecutionProgress(action, name, stageText, pct, badgeText) {
+    if (!downloadOverlay) return;
+    if (downloadCompilerIcon) {
+      downloadCompilerIcon.className = "fa-solid fa-gear fa-spin";
+    }
+    if (downloadTitleText) {
+      downloadTitleText.textContent = action || "Compiling & Running";
+    }
+    if (downloadCompilerName) {
+      downloadCompilerName.textContent = name ? " " + name : "";
+    }
+    if (downloadCompilerFileWrapper) {
+      downloadCompilerFileWrapper.style.display = "none";
+    }
+    if (downloadPct) {
+      downloadPct.textContent = pct != null ? `${pct}%` : "";
+    }
+    if (downloadBar) {
+      downloadBar.style.width = pct != null ? `${pct}%` : "100%";
+      downloadBar.classList.add("is-animated");
+    }
+    if (downloadBytes) {
+      downloadBytes.textContent = stageText || "Executing…";
+    }
+    if (compilerDownloadBadge) {
+      compilerDownloadBadge.textContent = badgeText || "In-Browser Execution";
+    }
+    downloadOverlay.hidden = false;
+  }
+
+  function hideExecutionProgress() {
+    if (!downloadOverlay) return;
+    downloadOverlay.hidden = true;
+    if (downloadBar) {
+      downloadBar.classList.remove("is-animated");
+    }
+    if (downloadCompilerFileWrapper) {
+      downloadCompilerFileWrapper.style.display = "";
+    }
+  }
+
   async function isCompilerCached(spec) {
     if (!spec) return true;
     try {
@@ -292,12 +358,32 @@
 
   async function downloadCompilerWithProgress(spec, currentId) {
     if (downloadOverlay) {
-      if (downloadCompilerName) downloadCompilerName.textContent = spec.name;
-      if (downloadCompilerFile) downloadCompilerFile.textContent = spec.file;
-      if (downloadBar) downloadBar.style.width = "0%";
+      if (downloadCompilerIcon) {
+        downloadCompilerIcon.className = "fa-solid fa-cloud-arrow-down";
+      }
+      if (downloadTitleText) {
+        downloadTitleText.textContent = "Downloading";
+      }
+      if (downloadCompilerName) {
+        downloadCompilerName.textContent = " " + spec.name;
+      }
+      if (downloadCompilerFile) {
+        downloadCompilerFile.textContent = spec.file;
+      }
+      if (downloadCompilerFileWrapper) {
+        downloadCompilerFileWrapper.style.display = "";
+      }
+      if (downloadBar) {
+        downloadBar.style.width = "0%";
+        downloadBar.classList.remove("is-animated");
+      }
       if (downloadPct) downloadPct.textContent = "0%";
-      if (downloadBytes)
+      if (downloadBytes) {
         downloadBytes.textContent = `0 KB / ${formatBytes(spec.estimatedBytes)}`;
+      }
+      if (compilerDownloadBadge) {
+        compilerDownloadBadge.textContent = "Offline LAN Cache";
+      }
       downloadOverlay.hidden = false;
     }
 
@@ -319,7 +405,7 @@
         while (true) {
           if (activeExecutionId !== currentId) {
             reader.cancel();
-            if (downloadOverlay) downloadOverlay.hidden = true;
+            hideExecutionProgress();
             return false;
           }
           const { done, value } = await reader.read();
@@ -333,8 +419,9 @@
               : 100;
           if (downloadBar) downloadBar.style.width = pct + "%";
           if (downloadPct) downloadPct.textContent = pct + "%";
-          if (downloadBytes)
+          if (downloadBytes) {
             downloadBytes.textContent = `${formatBytes(loadedBytes)} / ${formatBytes(totalBytes)} (${pct}%)`;
+          }
           if (runStatus) runStatus.textContent = `Downloading ${pct}%`;
         }
       } else {
@@ -345,8 +432,9 @@
 
       if (downloadBar) downloadBar.style.width = "100%";
       if (downloadPct) downloadPct.textContent = "100%";
-      if (downloadBytes)
+      if (downloadBytes) {
         downloadBytes.textContent = `${formatBytes(loadedBytes)} / ${formatBytes(loadedBytes)} (100%)`;
+      }
 
       const finalBlob = new Blob(chunks, { type: "application/javascript" });
       if ("caches" in window) {
@@ -368,10 +456,17 @@
         localStorage.setItem("labcast_cached_" + spec.file, "true");
       } catch (_) {}
 
-      if (downloadOverlay) downloadOverlay.hidden = true;
+      const lang = langSelect ? langSelect.value : "";
+      showExecutionProgress(
+        "Compiling & Running",
+        getLangDisplayName(lang),
+        "Initializing compiler environment…",
+        20,
+        getLangBadge(lang),
+      );
       return true;
     } catch (err) {
-      if (downloadOverlay) downloadOverlay.hidden = true;
+      hideExecutionProgress();
       appendOutput(
         `Download note: ${err.message || String(err)}\nUsing fallback runtime.\n`,
         true,
@@ -390,11 +485,26 @@
       const msg = e.data;
       if (msg.id !== activeExecutionId) return;
 
-      if (msg.type === "stdout") {
+      if (msg.type === "progress") {
+        const lang = langSelect ? langSelect.value : "";
+        showExecutionProgress(
+          "Compiling & Running",
+          getLangDisplayName(lang),
+          msg.stage,
+          msg.progress,
+          msg.badge || getLangBadge(lang),
+        );
+        if (runStatus && msg.stage) {
+          runStatus.textContent = msg.stage;
+        }
+      } else if (msg.type === "stdout") {
+        hideExecutionProgress();
         appendOutput(msg.text, false);
       } else if (msg.type === "stderr") {
+        hideExecutionProgress();
         appendOutput(msg.text, true);
       } else if (msg.type === "done") {
+        hideExecutionProgress();
         clearTimeout(executionTimeoutTimer);
         runBtn.disabled = false;
         runBtn.innerHTML =
@@ -402,10 +512,17 @@
         if (runStatus) {
           runStatus.textContent = `Completed in ${msg.durationMs}ms`;
         }
+        if (consoleOutput && !consoleOutput.textContent.trim()) {
+          appendOutput(
+            `[Program finished with exit code ${msg.exitCode ?? 0} (no output)]\n`,
+            false,
+          );
+        }
       }
     };
 
     codeWorker.onerror = function (err) {
+      hideExecutionProgress();
       clearTimeout(executionTimeoutTimer);
       appendOutput(`Worker error: ${err.message || String(err)}\n`, true);
       runBtn.disabled = false;
@@ -455,8 +572,16 @@
       if (runStatus) {
         runStatus.textContent = "Downloading compiler…";
       }
-      await downloadCompilerWithProgress(spec, currentId);
-      if (activeExecutionId !== currentId) return;
+      const downloaded = await downloadCompilerWithProgress(spec, currentId);
+      if (activeExecutionId !== currentId || !downloaded) return;
+    } else {
+      showExecutionProgress(
+        "Compiling & Running",
+        getLangDisplayName(lang),
+        "Preparing runtime environment…",
+        15,
+        getLangBadge(lang),
+      );
     }
 
     if (runStatus) {
@@ -466,6 +591,7 @@
     clearTimeout(executionTimeoutTimer);
     executionTimeoutTimer = setTimeout(() => {
       if (activeExecutionId === currentId) {
+        hideExecutionProgress();
         appendOutput(
           "\n[Execution timed out: 25 second limit exceeded.]\n",
           true,
