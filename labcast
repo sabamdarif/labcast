@@ -266,28 +266,76 @@ _sync_allowed_hosts() {
 
     local ip current
     ip="$(ip route get 1 2>/dev/null | awk '{print $7; exit}')" || true
+    [ -z "$ip" ] && return 0
     current="$(grep -E '^ALLOWED_HOSTS=' .env 2>/dev/null | head -n1 | cut -d= -f2- || true)"
 
     local want=()
-    [ -n "$ip" ] && want+=("$ip")
+    want+=("$ip")
     want+=("localhost" "127.0.0.1" "$DOMAIN")
     if [ -n "$NO_DOCKER" ]; then
-        [ -n "$ip" ] && want+=("${ip}:${HOST_HTTP_PORT}")
+        want+=("${ip}:${HOST_HTTP_PORT}")
         want+=("localhost:${HOST_HTTP_PORT}" "127.0.0.1:${HOST_HTTP_PORT}")
     fi
 
-    local have added=""
-    for have in "${want[@]}"; do
-        case ",${current}," in
-        *",${have},"*) continue ;;
-        esac
-        added="${added:+${added},}${have}"
+    local kept=() dropped=()
+    local IFS=','
+    read -ra current_hosts <<< "$current"
+    for h in "${current_hosts[@]}"; do
+        h="$(echo "$h" | tr -d '[:space:]')"
+        [ -z "$h" ] && continue
+        local h_host="${h%%:*}"
+        if _is_ipv4 "$h_host"; then
+            if [ "$h_host" = "127.0.0.1" ] || [ "$h_host" = "$ip" ]; then
+                local already=0
+                for k in "${kept[@]}"; do [ "$k" = "$h" ] && already=1 && break; done
+                [ "$already" -eq 0 ] && kept+=("$h")
+            else
+                dropped+=("$h")
+            fi
+        else
+            local already=0
+            for k in "${kept[@]}"; do [ "$k" = "$h" ] && already=1 && break; done
+            [ "$already" -eq 0 ] && kept+=("$h")
+        fi
     done
-    [ -z "$added" ] && return 0
 
-    _env_set_allowed_hosts "${current}${current:+,}${added}"
-    echo "  ~ ALLOWED_HOSTS updated in .env (+${added})"
-    echo "    (a stale entry was why the advertised LAN address answered 400)"
+    local added=()
+    for w in "${want[@]}"; do
+        local found=0
+        for k in "${kept[@]}"; do
+            if [ "$k" = "$w" ]; then
+                found=1
+                break
+            fi
+        done
+        if [ "$found" -eq 0 ]; then
+            kept+=("$w")
+            added+=("$w")
+        fi
+    done
+
+    if [ "${#dropped[@]}" -eq 0 ] && [ "${#added[@]}" -eq 0 ]; then
+        return 0
+    fi
+
+    local new_hosts
+    new_hosts="$(IFS=,; echo "${kept[*]}")"
+    _env_set_allowed_hosts "$new_hosts"
+
+    if [ "${#dropped[@]}" -gt 0 ] && [ "${#added[@]}" -gt 0 ]; then
+        local add_str drop_str
+        add_str="$(IFS=,; echo "${added[*]}")"
+        drop_str="$(IFS=,; echo "${dropped[*]}")"
+        echo "  ~ ALLOWED_HOSTS updated in .env (+${add_str}, -${drop_str})"
+    elif [ "${#added[@]}" -gt 0 ]; then
+        local add_str
+        add_str="$(IFS=,; echo "${added[*]}")"
+        echo "  ~ ALLOWED_HOSTS updated in .env (+${add_str})"
+    else
+        local drop_str
+        drop_str="$(IFS=,; echo "${dropped[*]}")"
+        echo "  ~ ALLOWED_HOSTS cleaned in .env (-${drop_str})"
+    fi
 }
 
 
