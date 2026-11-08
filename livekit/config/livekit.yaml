@@ -1,9 +1,7 @@
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 # LiveKit server configuration: LAN classroom deployment, single site URL.
-# Keys here must match LIVEKIT_API_KEY / LIVEKIT_API_SECRET in .env.
-# In production: replace devkey/devsecret with real values in BOTH this file
-# and .env, then restart the livekit container.
+# Keys are supplied via LIVEKIT_KEYS environment variable from .env.
 
 port: 7880
 
@@ -24,9 +22,6 @@ rtc:
 # (If you later host publicly and clients can't reach the node directly, enable a TURN relay.)
 turn:
   enabled: false
-
-keys:
-  devkey: devsecret_labcast_jwt_secret_key_32b
 
 logging:
   level: info

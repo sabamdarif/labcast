@@ -8,9 +8,16 @@ import os
 from pathlib import Path
 from urllib.parse import urlparse
 
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-change-in-production")
+load_dotenv(BASE_DIR.parent / ".env")
+
+SECRET_KEY = os.environ.get("SECRET_KEY")
+if not SECRET_KEY:
+    raise ImproperlyConfigured("SECRET_KEY environment variable is required.")
 DEBUG = os.environ.get("DEBUG", "True").strip().lower() in ("1", "true", "yes", "on")
 ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
@@ -100,10 +107,17 @@ WHITENOISE_USE_FINDERS = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LIVEKIT_URL = os.environ.get("LIVEKIT_URL", "ws://livekit:7880")
-LIVEKIT_API_KEY = os.environ.get("LIVEKIT_API_KEY", "devkey")
-LIVEKIT_API_SECRET = os.environ.get(
-    "LIVEKIT_API_SECRET", "devsecret_labcast_jwt_secret_key_32b"
-)
+LIVEKIT_API_KEY = os.environ.get("LIVEKIT_API_KEY")
+if not LIVEKIT_API_KEY:
+    raise ImproperlyConfigured("LIVEKIT_API_KEY environment variable is required.")
+
+LIVEKIT_API_SECRET = os.environ.get("LIVEKIT_API_SECRET")
+if not LIVEKIT_API_SECRET:
+    raise ImproperlyConfigured("LIVEKIT_API_SECRET environment variable is required.")
+if len(LIVEKIT_API_SECRET.encode("utf-8")) < 32:
+    raise ImproperlyConfigured(
+        "LIVEKIT_API_SECRET must be at least 32 bytes long for RFC 7518 compliance."
+    )
 LIVEKIT_PUBLIC_URL = os.environ.get("LIVEKIT_PUBLIC_URL", "")
 
 ROSTER_MAX_BYTES = 2 * 1024 * 1024

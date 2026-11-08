@@ -50,7 +50,7 @@ Edit `.env` with your secrets and server IP. At minimum:
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `SECRET_KEY`                             | `python3 -c "import secrets; print(secrets.token_urlsafe(64))"`                                   |
 | `ALLOWED_HOSTS`                          | Add your server's LAN IP, e.g. `192.168.1.100,localhost,127.0.0.1`                                |
-| `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | Replace `devkey`/`devsecret` with strong random values (must match `livekit/config/livekit.yaml`) |
+| `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | Set strong random values in `.env` (`LIVEKIT_API_SECRET` must be at least 32 characters) |
 | `LIVEKIT_URL`                            | `ws://livekit:7880` (container-to-container, leave as-is)                                         |
 | `CADDY_EMAIL`                            | Your email for Let's Encrypt (only matters if you enable HTTPS later)                             |
 
@@ -176,8 +176,7 @@ docker compose logs <service>
 ```
 
 The two historical culprits on a fresh install: LiveKit API key/secret must be
-set in both `.env` **and** `livekit/config/livekit.yaml` (same key name, and
-the key format is `devkey: devsecret` with a space after the colon), and the
+set in `.env` (`LIVEKIT_API_SECRET` must be at least 32 characters), and the
 LiveKit browser client must have been downloaded (`scripts/helpers/download_livekit_client.py`).
 
 ## Running without Docker

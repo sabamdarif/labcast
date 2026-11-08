@@ -306,3 +306,44 @@ def test_compiler_assets_vendored_and_accessible(client):
         assert resp.status_code == 200, f"Expected /static/vendor/compilers/{comp} to be accessible"
         content = b"".join(resp.streaming_content)
         assert len(content) > 100
+
+
+def test_settings_require_secret_key_and_livekit_credentials():
+    """Missing or short keys raise ImproperlyConfigured."""
+    import os
+    import subprocess
+    import sys
+
+    base_env = dict(os.environ)
+    cmd = [sys.executable, "-c", "import config.settings"]
+
+    # Missing SECRET_KEY
+    env = dict(base_env)
+    env.update({"SECRET_KEY": "", "LIVEKIT_API_KEY": "k", "LIVEKIT_API_SECRET": "s" * 32})
+    res = subprocess.run(cmd, env=env, capture_output=True, text=True)
+    assert res.returncode != 0
+    assert "SECRET_KEY environment variable is required" in res.stderr
+
+    # Missing LIVEKIT_API_KEY
+    env = dict(base_env)
+    env.update({"SECRET_KEY": "s" * 32, "LIVEKIT_API_KEY": "", "LIVEKIT_API_SECRET": "s" * 32})
+    res = subprocess.run(cmd, env=env, capture_output=True, text=True)
+    assert res.returncode != 0
+    assert "LIVEKIT_API_KEY environment variable is required" in res.stderr
+
+    # Missing LIVEKIT_API_SECRET
+    env = dict(base_env)
+    env.update({"SECRET_KEY": "s" * 32, "LIVEKIT_API_KEY": "k", "LIVEKIT_API_SECRET": ""})
+    res = subprocess.run(cmd, env=env, capture_output=True, text=True)
+    assert res.returncode != 0
+    assert "LIVEKIT_API_SECRET environment variable is required" in res.stderr
+
+    # Short LIVEKIT_API_SECRET
+    env = dict(base_env)
+    env.update(
+        {"SECRET_KEY": "s" * 32, "LIVEKIT_API_KEY": "k", "LIVEKIT_API_SECRET": "short_secret"}
+    )
+    res = subprocess.run(cmd, env=env, capture_output=True, text=True)
+    assert res.returncode != 0
+    assert "LIVEKIT_API_SECRET must be at least 32 bytes long" in res.stderr
+

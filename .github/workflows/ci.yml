@@ -15,6 +15,11 @@ jobs:
     name: Lint & Test
     runs-on: ubuntu-latest
 
+    env:
+      SECRET_KEY: test-secret-key-at-least-32-chars-long-for-testing
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: devsecret_labcast_jwt_secret_key_32b
+
     defaults:
       run:
         working-directory: backend

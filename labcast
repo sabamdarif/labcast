@@ -600,21 +600,10 @@ _write_native_livekit_config() {
     [ -z "$node_ip" ] && node_ip="$(ip route get 1 2>/dev/null | awk '{print $7; exit}')"
     [ -z "$node_ip" ] && node_ip="127.0.0.1"
 
-    local key="${LIVEKIT_API_KEY:-devkey}"
-    local secret="${LIVEKIT_API_SECRET:-devsecret_labcast_jwt_secret_key_32b}"
-    if [ -f "${SCRIPT_DIR}/.env" ]; then
-        local env_k env_s
-        env_k="$(grep -E '^LIVEKIT_API_KEY=' "${SCRIPT_DIR}/.env" 2>/dev/null | head -n1 | cut -d= -f2- || true)"
-        env_s="$(grep -E '^LIVEKIT_API_SECRET=' "${SCRIPT_DIR}/.env" 2>/dev/null | head -n1 | cut -d= -f2- || true)"
-        [ -n "$env_k" ] && key="$env_k"
-        [ -n "$env_s" ] && secret="$env_s"
-    fi
-
-    awk -v tcp="$HOST_RTC_TCP_PORT" -v udp="$HOST_RTC_UDP_PORT" -v ip="$node_ip" -v k="$key" -v s="$secret" '
+    awk -v tcp="$HOST_RTC_TCP_PORT" -v udp="$HOST_RTC_UDP_PORT" -v ip="$node_ip" '
         /^[[:space:]]*node_ip:/  { sub(/node_ip:.*/,  "node_ip: " ip);  print; next }
         /^[[:space:]]*tcp_port:/ { sub(/tcp_port:.*/, "tcp_port: " tcp); print; next }
         /^[[:space:]]*udp_port:/ { sub(/udp_port:.*/, "udp_port: " udp); print; next }
-        /^[[:space:]]*devkey:/   { sub(/devkey:.*/, k ": " s); print; next }
         { print }
     ' "${SCRIPT_DIR}/livekit/config/livekit.yaml" >"${LABCAST_STATE_DIR}/livekit.yaml"
     _ok "LiveKit config: ${LABCAST_STATE_DIR}/livekit.yaml (node_ip ${node_ip})"
@@ -714,6 +703,18 @@ cmd_check() {
             errors=$((errors + 1))
         else
             echo "  + SECRET_KEY looks set"
+        fi
+        local lk_k lk_s
+        lk_k="$(grep -E '^LIVEKIT_API_KEY=' .env 2>/dev/null | head -n1 | cut -d= -f2- || true)"
+        lk_s="$(grep -E '^LIVEKIT_API_SECRET=' .env 2>/dev/null | head -n1 | cut -d= -f2- || true)"
+        if [ -z "$lk_k" ] || [ -z "$lk_s" ]; then
+            echo "  ! LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be set in .env"
+            errors=$((errors + 1))
+        elif [ "${#lk_s}" -lt 32 ]; then
+            echo "  ! LIVEKIT_API_SECRET must be at least 32 characters in .env"
+            errors=$((errors + 1))
+        else
+            echo "  + LiveKit keys look set"
         fi
     else
         echo "  ! .env file missing: copy .env.example to .env and configure it"
@@ -1403,9 +1404,17 @@ cmd_up_native() {
 
     echo ""
     echo "  Starting livekit-server..."
+    if [ -z "${LIVEKIT_API_KEY:-}" ] || [ -z "${LIVEKIT_API_SECRET:-}" ]; then
+        _err "LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be set in .env"
+        return 1
+    fi
+    if [ "${#LIVEKIT_API_SECRET}" -lt 32 ]; then
+        _err "LIVEKIT_API_SECRET must be at least 32 characters in .env"
+        return 1
+    fi
     local lk_cmd="livekit-server"
     command -v livekit-server >/dev/null 2>&1 || lk_cmd="${NATIVE_BIN_DIR}/livekit-server"
-    export LIVEKIT_KEYS="${LIVEKIT_API_KEY:-devkey}: ${LIVEKIT_API_SECRET:-devsecret_labcast_jwt_secret_key_32b}"
+    export LIVEKIT_KEYS="${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
     _native_launch livekit "$lk_cmd" --config "${LABCAST_STATE_DIR}/livekit.yaml"
     _native_wait_http "livekit" "http://127.0.0.1:${HOST_LIVEKIT_PORT}/" || {
         _err "LiveKit failed to start. Log:"
