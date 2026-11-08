@@ -13,3 +13,4 @@ def _disable_ssl_redirect(settings):
     and break all tests.  Disable it here; Caddy's redirect is tested separately."""
     settings.SECURE_SSL_REDIRECT = False
     settings.LIVEKIT_API_SECRET = "devsecret" * 4
+    settings.WHITENOISE_USE_FINDERS = True

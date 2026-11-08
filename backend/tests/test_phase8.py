@@ -287,7 +287,20 @@ def test_joined_state_renders_monaco_workspace(client):
 
 def test_compiler_assets_vendored_and_accessible(client):
     """Offline WebAssembly compilers and runtimes are vendored and served."""
-    compilers = ["c.wasm.js", "python.min.js", "cpp.min.js", "java.min.js"]
+    compilers = [
+        "c.wasm.js",
+        "python.min.js",
+        "cpp.min.js",
+        "java.min.js",
+        "clang/clang",
+        "clang/lld",
+        "clang/memfs",
+        "clang/sysroot.tar",
+        "clang/clang_runner.js",
+        "pyodide/pyodide.js",
+        "pyodide/pyodide.asm.js",
+        "pyodide/pyodide.asm.wasm",
+    ]
     for comp in compilers:
         resp = client.get(f"/static/vendor/compilers/{comp}")
         assert resp.status_code == 200, f"Expected /static/vendor/compilers/{comp} to be accessible"
