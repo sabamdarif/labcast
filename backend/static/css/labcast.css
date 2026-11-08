@@ -1,8 +1,6 @@
 /* SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com> */
 /* LabCast: Academic Precision & Lab Workspace Design System */
 
-@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap");
-
 :root {
   
   --surface: #faf8ff;
@@ -149,11 +147,11 @@
   --card-foreground: #ffffff;
 
   --primary: #3b82f6;
-  --primary-container: #2563eb;
+  --primary-container: #60a5fa;
   --on-primary: #ffffff;
-  --on-primary-container: #ffffff;
-  --primary-hover: #3b82f6;
-  --primary-active: #1d4ed8;
+  --on-primary-container: #001f5c;
+  --primary-hover: #93c5fd;
+  --primary-active: #3b82f6;
   --primary-foreground: #ffffff;
   --primary-light: #60a5fa;
   --primary-dark: #1d4ed8;
@@ -169,6 +167,13 @@
   --success-bg: #0c2a1e;
   --success-border: #047857;
   --success-foreground: #6ee7b7;
+
+  --error: #f87171;
+  --on-error: #450a0a;
+  --error-container: #450a0a;
+  --on-error-container: #fca5a5;
+  --destructive: #f87171;
+  --destructive-foreground: #ffffff;
 
   --border: #2b2c2f;
   --border-hover: #3e3e44;
@@ -805,6 +810,7 @@ code,
   transform: translateY(-2px);
 }
 
+.stat-card h2,
 .stat-card h3 {
   font-size: 0.875rem;
   font-weight: 500;
@@ -1411,7 +1417,7 @@ form p input:focus {
 
 .badge-pending {
   background: var(--surface-container);
-  color: var(--primary);
+  color: var(--primary-light, var(--primary));
   border-color: var(--surface-container-highest);
 }
 

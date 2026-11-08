@@ -5,22 +5,22 @@
 
 <section class="stats-grid mb-3">
   <div class="stat-card">
-    <h3>Batches</h3>
+    <h2>Batches</h2>
     <span class="stat-value">{{ batches|length }}</span>
     <span class="stat-label">YOUR COHORTS</span>
   </div>
   <div class="stat-card">
-    <h3>Total Students</h3>
+    <h2>Total Students</h2>
     <span class="stat-value">{{ student_count }}</span>
     <span class="stat-label">TOTAL ENROLLED</span>
   </div>
   <div class="stat-card">
-    <h3>Classes</h3>
+    <h2>Classes</h2>
     <span class="stat-value">{{ classes|length }}</span>
     <span class="stat-label">RUN SO FAR</span>
   </div>
   <div class="stat-card">
-    <h3>Exams</h3>
+    <h2>Exams</h2>
     <span class="stat-value">{{ exam_count }}</span>
     <span class="stat-label">CONDUCTED</span>
   </div>
@@ -76,10 +76,10 @@
       <table>
         <thead>
           <tr>
-            <th>BATCH</th>
-            <th>PROGRESS</th>
-            <th>STUDENTS</th>
-            <th></th>
+            <th scope="col">BATCH</th>
+            <th scope="col">PROGRESS</th>
+            <th scope="col">STUDENTS</th>
+            <th scope="col"><span class="visually-hidden">Actions</span></th>
           </tr>
         </thead>
         <tbody>
@@ -115,13 +115,13 @@
       <table>
         <thead>
           <tr>
-            <th>NAME</th>
-            <th>BATCH</th>
-            <th>SEMESTER</th>
-            <th>CODE</th>
-            <th>STATUS</th>
-            <th>JOINED</th>
-            <th></th>
+            <th scope="col">NAME</th>
+            <th scope="col">BATCH</th>
+            <th scope="col">SEMESTER</th>
+            <th scope="col">CODE</th>
+            <th scope="col">STATUS</th>
+            <th scope="col">JOINED</th>
+            <th scope="col"><span class="visually-hidden">Actions</span></th>
           </tr>
         </thead>
         <tbody>
@@ -175,7 +175,7 @@
 <div id="add-batch-modal" class="modal-overlay" {% if show_batch_modal %} style="display:flex;" {% endif %}>
   <div class="modal modal-sm">
     <div class="modal-header">
-      <h3>New batch</h3>
+      <h2>New batch</h2>
       <button type="button" class="modal-close" onclick="closeAddBatchModal()" aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
