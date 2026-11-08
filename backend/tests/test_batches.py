@@ -226,7 +226,9 @@ def test_roster_upload_is_idempotent(client):
     )
 
     assert batch.students.count() == 1
-    assert batch.students.first().name == "Saba Khan Updated"
+    student = batch.students.first()
+    assert student is not None
+    assert student.name == "Saba Khan Updated"
 
 
 @pytest.mark.django_db

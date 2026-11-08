@@ -41,6 +41,7 @@ select = ["E", "F", "W", "I", "UP"]
 python_version = "3.13"
 plugins = ["mypy_django_plugin.main"]
 strict = false
+check_untyped_defs = true
 ignore_missing_imports = true
 exclude = ["(^|/)migrations/"]
 

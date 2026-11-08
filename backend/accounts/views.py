@@ -1,5 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
+"""
+Authentication and dashboard views for teachers and administrators.
+"""
+
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.auth.views import LoginView
@@ -13,6 +17,7 @@ from classes.models import Batch, BatchStudent, ClassStatus, LabClass
 from exams.models import Exam, ExamStatus
 
 from .forms import UnifiedAuthenticationForm
+from .models import User
 
 
 class TeacherRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
@@ -64,6 +69,7 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):  # type: ignore[override]
         ctx = super().get_context_data(**kwargs)
         user = self.request.user
+        assert isinstance(user, User)
         ctx["batches"] = (
             Batch.objects.filter(teacher=user)
             .annotate(student_count=Count("students", distinct=True))
