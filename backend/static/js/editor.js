@@ -41,22 +41,22 @@
 
   const COMPILER_SPECS = {
     python: {
-      name: "Python runtime",
-      file: "python.min.js",
-      url: "/static/vendor/compilers/python.min.js",
-      estimatedBytes: 1148278,
+      name: "Pyodide Python 3 runtime",
+      file: "pyodide.asm.wasm",
+      url: "/static/vendor/compilers/pyodide/pyodide.asm.wasm",
+      estimatedBytes: 10170000,
     },
     c: {
-      name: "C compiler",
-      file: "c.wasm.js",
-      url: "/static/vendor/compilers/c.wasm.js",
-      estimatedBytes: 818479,
+      name: "Clang C compiler",
+      file: "clang",
+      url: "/static/vendor/compilers/clang/clang",
+      estimatedBytes: 35750000,
     },
     cpp: {
-      name: "C++ compiler",
-      file: "cpp.min.js",
-      url: "/static/vendor/compilers/cpp.min.js",
-      estimatedBytes: 5200,
+      name: "Clang C++ compiler",
+      file: "clang",
+      url: "/static/vendor/compilers/clang/clang",
+      estimatedBytes: 35750000,
     },
     java: {
       name: "Java runtime",
@@ -467,7 +467,7 @@
     executionTimeoutTimer = setTimeout(() => {
       if (activeExecutionId === currentId) {
         appendOutput(
-          "\n[Execution timed out: 10 second limit exceeded.]\n",
+          "\n[Execution timed out: 25 second limit exceeded.]\n",
           true,
         );
         initWorker();
@@ -476,7 +476,7 @@
           '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
         if (runStatus) runStatus.textContent = "Timed out";
       }
-    }, 10000);
+    }, 25000);
 
     codeWorker.postMessage({
       id: currentId,

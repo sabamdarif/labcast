@@ -38,6 +38,15 @@ VERIFIED_FILES = [
     STATIC_DIR / "vendor" / "runners" / "brython_stdlib.min.js",
     STATIC_DIR / "vendor" / "compilers" / "c.wasm.js",
     STATIC_DIR / "vendor" / "compilers" / "python.min.js",
+    STATIC_DIR / "vendor" / "compilers" / "pyodide" / "pyodide.js",
+    STATIC_DIR / "vendor" / "compilers" / "pyodide" / "pyodide.asm.js",
+    STATIC_DIR / "vendor" / "compilers" / "pyodide" / "pyodide.asm.wasm",
+    STATIC_DIR / "vendor" / "compilers" / "pyodide" / "python_stdlib.zip",
+    STATIC_DIR / "vendor" / "compilers" / "clang" / "memfs",
+    STATIC_DIR / "vendor" / "compilers" / "clang" / "sysroot.tar",
+    STATIC_DIR / "vendor" / "compilers" / "clang" / "clang",
+    STATIC_DIR / "vendor" / "compilers" / "clang" / "lld",
+    STATIC_DIR / "vendor" / "compilers" / "clang" / "clang_runner.js",
     STATIC_DIR / "vendor" / "marked" / "marked.min.js",
 ]
 

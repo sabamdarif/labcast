@@ -38,16 +38,16 @@
       worker.removeEventListener("message", handleMessage);
       worker.removeEventListener("error", handleError);
       if (typeof onStderr === "function") {
-        onStderr("\n[Execution timed out: 10 second limit exceeded.]\n");
+        onStderr("\n[Execution timed out: 25 second limit exceeded.]\n");
       }
       try {
         worker.terminate();
       } catch (_) {}
       _codeWorker = new Worker("/static/js/workers/code_runner.js");
       if (typeof onDone === "function") {
-        onDone({ id, durationMs: 10000, error: "Timed out" });
+        onDone({ id, durationMs: 25000, error: "Timed out" });
       }
-    }, 10000);
+    }, 25000);
 
     function handleError(err) {
       if (finished) return;

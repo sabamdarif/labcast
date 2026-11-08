@@ -23,6 +23,8 @@ STATIC_VENDOR = REPO_ROOT / "backend" / "static" / "vendor"
 MONACO_DEST = STATIC_VENDOR / "monaco" / "vs"
 RUNNERS_DEST = STATIC_VENDOR / "runners"
 COMPILERS_DEST = STATIC_VENDOR / "compilers"
+PYODIDE_DEST = COMPILERS_DEST / "pyodide"
+CLANG_DEST = COMPILERS_DEST / "clang"
 
 MONACO_FILES = [
     "loader.min.js",
@@ -213,6 +215,37 @@ def download_compilers() -> None:
     print("Compilers downloaded and vendored successfully.", flush=True)
 
 
+def download_pyodide() -> None:
+    print("Fetching in-browser Pyodide Python WebAssembly runtime...", flush=True)
+    PYODIDE_DEST.mkdir(parents=True, exist_ok=True)
+    base_url = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full"
+    files = [
+        "pyodide.js",
+        "pyodide.asm.js",
+        "pyodide.asm.wasm",
+        "python_stdlib.zip",
+        "pyodide-lock.json",
+    ]
+    for fname in files:
+        fetch_file(f"{base_url}/{fname}", PYODIDE_DEST / fname)
+    print("Pyodide assets downloaded successfully.", flush=True)
+
+
+def download_clang() -> None:
+    print("Fetching in-browser Clang C/C++ WebAssembly compiler...", flush=True)
+    CLANG_DEST.mkdir(parents=True, exist_ok=True)
+    base_raw = "https://raw.githubusercontent.com/binji/wasm-clang/demo"
+    files = [
+        "memfs",
+        "sysroot.tar",
+        "clang",
+        "lld",
+    ]
+    for fname in files:
+        fetch_file(f"{base_raw}/{fname}", CLANG_DEST / fname)
+    print("Clang WebAssembly compiler assets downloaded successfully.", flush=True)
+
+
 def download_markdown() -> None:
     _ver, marked_url = fetch_latest_marked_version()
     print("Fetching marked.js for offline markdown preview...", flush=True)
@@ -226,6 +259,8 @@ def main() -> None:
     download_monaco()
     download_runners()
     download_compilers()
+    download_pyodide()
+    download_clang()
     download_markdown()
     print(
         "\nAll assets downloaded successfully and vendored for offline LAN use.",

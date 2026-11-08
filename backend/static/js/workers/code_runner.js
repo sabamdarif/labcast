@@ -35,7 +35,105 @@ function loadRuntime(lang, customUrl) {
   }
 }
 
-function runPython(
+let pyodideInstance = null;
+let pyodideLoadingPromise = null;
+let clangApiInstance = null;
+let clangLoadingPromise = null;
+
+async function getPyodide() {
+  if (pyodideInstance) return pyodideInstance;
+  if (!pyodideLoadingPromise) {
+    pyodideLoadingPromise = (async () => {
+      try {
+        importScripts("/static/vendor/compilers/pyodide/pyodide.js");
+        if (typeof self.loadPyodide !== "function") {
+          throw new Error("loadPyodide is not defined");
+        }
+        const py = await self.loadPyodide({
+          indexURL: "/static/vendor/compilers/pyodide/",
+        });
+        pyodideInstance = py;
+        return py;
+      } catch (err) {
+        pyodideLoadingPromise = null;
+        throw err;
+      }
+    })();
+  }
+  return pyodideLoadingPromise;
+}
+
+async function runPython(
+  code,
+  emitStdout,
+  emitStderr,
+  runtimeUrl,
+  stdinText,
+  harnessMeta,
+) {
+  try {
+    const py = await getPyodide();
+    py.setStdout({ batched: (msg) => emitStdout(msg + "\n") });
+    py.setStderr({ batched: (msg) => emitStderr(msg + "\n") });
+
+    let scriptToRun = code;
+    if (stdinText) {
+      scriptToRun =
+        `import sys, io\nsys.stdin = io.StringIO(${JSON.stringify(stdinText)})\n` +
+        scriptToRun;
+    }
+
+    if (harnessMeta && harnessMeta.functionName) {
+      const fnName = harnessMeta.functionName;
+      const argsList = harnessMeta.argsList || [];
+      const harnessScript = `
+\n# LabCast LeetCode Evaluator Harness
+try:
+    import sys, json
+    __sol = Solution() if 'Solution' in globals() else None
+    __fn = None
+    if __sol and hasattr(__sol, ${JSON.stringify(fnName)}):
+        __fn = getattr(__sol, ${JSON.stringify(fnName)})
+    elif ${JSON.stringify(fnName)} in globals():
+        __fn = globals()[${JSON.stringify(fnName)}]
+    elif 'solve' in globals():
+        __fn = globals()['solve']
+    elif 'main' in globals():
+        __fn = globals()['main']
+
+    if __fn is not None:
+        __args = ${JSON.stringify(argsList)}
+        __ret = __fn(*__args)
+        if __ret is not None:
+            sys.stdout.write("__LABCAST_RETURN__:" + json.dumps(__ret) + "\\n")
+    else:
+        sys.stderr.write("Method '${fnName}' not found in Solution class.\\n")
+except Exception as __ex:
+    import traceback
+    traceback.print_exc(file=sys.stderr)
+`;
+      scriptToRun += harnessScript;
+    }
+
+    await py.runPythonAsync(scriptToRun);
+    return;
+  } catch (err) {
+    if (!pyodideInstance) {
+      runPythonBrython(
+        code,
+        emitStdout,
+        emitStderr,
+        runtimeUrl,
+        stdinText,
+        harnessMeta,
+      );
+      return;
+    }
+    emitStderr((err && err.message ? err.message : String(err)) + "\n");
+  }
+}
+
+function runPythonBrython(
   code,
   emitStdout,
   emitStderr,
@@ -135,7 +233,95 @@ except Exception as __ex:
   }
 }
 
-function runC(
+async function getClangApi(emitStdout, emitStderr) {
+  if (clangApiInstance) return clangApiInstance;
+  if (!clangLoadingPromise) {
+    clangLoadingPromise = (async () => {
+      try {
+        importScripts("/static/vendor/compilers/clang/clang_runner.js");
+        const ClangAPI = self.ClangAPI || self.API;
+        if (!ClangAPI) {
+          throw new Error("Clang WebAssembly API not loaded.");
+        }
+        const clang = new ClangAPI({
+          readBuffer: async (filename) => {
+            const resp = await fetch(filename);
+            if (!resp.ok)
+              throw new Error(`HTTP ${resp.status} fetching ${filename}`);
+            const buf = await resp.arrayBuffer();
+            return buf;
+          },
+          compileStreaming: async (filename) => {
+            return await WebAssembly.compileStreaming(fetch(filename));
+          },
+          hostWrite: (str, fd) => {
+            if (!str) return;
+            const clean = str.replace(/\x1B\[[0-9;]*[a-zA-Z]/g, "");
+            if (fd === 2) {
+              emitStderr(clean);
+            } else if (fd === 1) {
+              emitStdout(clean);
+            } else if (clean.includes("error:") || clean.includes("warning:")) {
+              emitStderr(clean);
+            }
+          },
+          clang: "/static/vendor/compilers/clang/clang",
+          lld: "/static/vendor/compilers/clang/lld",
+          sysroot: "/static/vendor/compilers/clang/sysroot.tar",
+          memfs: "/static/vendor/compilers/clang/memfs",
+          showTiming: false,
+        });
+
+        await clang.ready;
+        clangApiInstance = clang;
+        return clang;
+      } catch (err) {
+        clangLoadingPromise = null;
+        throw err;
+      }
+    })();
+  }
+  return clangLoadingPromise;
+}
+
+async function runClang(
+  lang,
+  code,
+  emitStdout,
+  emitStderr,
+  stdinText,
+  harnessMeta,
+) {
+  const api = await getClangApi(emitStdout, emitStderr);
+  api.hostWrite = (str, fd) => {
+    if (!str) return;
+    const clean = str.replace(/\x1B\[[0-9;]*[a-zA-Z]/g, "");
+    if (fd === 2) {
+      emitStderr(clean);
+    } else if (fd === 1) {
+      emitStdout(clean);
+    } else if (clean.includes("error:") || clean.includes("warning:")) {
+      emitStderr(clean);
+    }
+  };
+
+  let sourceToRun = code;
+  if (harnessMeta && harnessMeta.functionName && !code.includes("main(")) {
+    const fn = harnessMeta.functionName;
+    sourceToRun += `
+#include <iostream>
+int main() {
+    Solution sol;
+    std::cout << "__LABCAST_RETURN__:" << sol.${fn}() << std::endl;
+    return 0;
+}
+`;
+  }
+
+  await api.compileLinkRun(sourceToRun, stdinText || "", lang);
+}
+
+async function runC(
   code,
   emitStdout,
   emitStderr,
@@ -143,23 +329,30 @@ function runC(
   stdinText,
   harnessMeta,
 ) {
-  loadRuntime("c", runtimeUrl);
-
-  if (self.picocjs && typeof self.picocjs.runC === "function") {
-    try {
-      self.picocjs.runC(code, function (line) {
-        emitStdout(String(line) + "\n");
-      });
-      return;
-    } catch (err) {
-      emitStderr(
-        "C Compiler/Runtime Error: " + (err.message || String(err)) + "\n",
-      );
+  try {
+    await runClang("c", code, emitStdout, emitStderr, stdinText, harnessMeta);
+    return;
+  } catch (err) {
+    if (!clangApiInstance) {
+      loadRuntime("c", runtimeUrl);
+      if (self.picocjs && typeof self.picocjs.runC === "function") {
+        try {
+          self.picocjs.runC(code, function (line) {
+            emitStdout(String(line) + "\n");
+          });
+          return;
+        } catch (e) {
+          emitStderr(
+            "C Compiler/Runtime Error: " + (e.message || String(e)) + "\n",
+          );
+          return;
+        }
+      }
+      fallbackRunC(code, emitStdout, emitStderr, harnessMeta);
       return;
     }
+    emitStderr((err && err.message ? err.message : String(err)) + "\n");
   }
-
-  fallbackRunC(code, emitStdout, emitStderr, harnessMeta);
 }
 
 function fallbackRunC(code, emitStdout, emitStderr, harnessMeta) {
@@ -285,7 +478,7 @@ function fallbackRunC(code, emitStdout, emitStderr, harnessMeta) {
   }
 }
 
-function runCpp(
+async function runCpp(
   code,
   emitStdout,
   emitStderr,
@@ -293,14 +486,21 @@ function runCpp(
   stdinText,
   harnessMeta,
 ) {
-  loadRuntime("cpp", runtimeUrl);
-
-  if (self.LabCastCpp && typeof self.LabCastCpp.run === "function") {
-    self.LabCastCpp.run(code, emitStdout, emitStderr);
+  try {
+    await runClang("c++", code, emitStdout, emitStderr, stdinText, harnessMeta);
     return;
+  } catch (err) {
+    if (!clangApiInstance) {
+      loadRuntime("cpp", runtimeUrl);
+      if (self.LabCastCpp && typeof self.LabCastCpp.run === "function") {
+        self.LabCastCpp.run(code, emitStdout, emitStderr);
+        return;
+      }
+      fallbackRunCpp(code, emitStdout, emitStderr, harnessMeta);
+      return;
+    }
+    emitStderr((err && err.message ? err.message : String(err)) + "\n");
   }
-
-  fallbackRunCpp(code, emitStdout, emitStderr, harnessMeta);
 }
 
 function fallbackRunCpp(code, emitStdout, emitStderr, harnessMeta) {
@@ -638,7 +838,7 @@ function fallbackRunJava(code, emitStdout, emitStderr, harnessMeta) {
   }
 }
 
-self.onmessage = function (e) {
+self.onmessage = async function (e) {
   const { id, language, code, runtimeUrl, stdin, harnessMeta } = e.data;
   const start = Date.now();
 
@@ -652,11 +852,18 @@ self.onmessage = function (e) {
 
   try {
     if (language === "python") {
-      runPython(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
+      await runPython(
+        code,
+        emitStdout,
+        emitStderr,
+        runtimeUrl,
+        stdin,
+        harnessMeta,
+      );
     } else if (language === "c") {
-      runC(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
+      await runC(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
     } else if (language === "cpp") {
-      runCpp(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
+      await runCpp(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
     } else if (language === "java") {
       runJava(code, emitStdout, emitStderr, runtimeUrl, stdin, harnessMeta);
     } else {
