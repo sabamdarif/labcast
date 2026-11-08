@@ -1,7 +1,7 @@
 # LabCast
 
 A browser-only classroom screen-broadcasting system for a college LAN. A teacher
-shares a screen/window/tab, and 100 to 250 student browsers watch it live via
+shares a screen/window/tab, and student browsers watch it live via
 LiveKit WebRTC with Django as the control plane.
 
 **Django = control, LiveKit = media.** Django never carries video.
@@ -25,8 +25,6 @@ Central Switch
       └────────┴────────┘
          Student Browsers
 ```
-
-**Hard limit:** ~250 students on a 1 Gbps NIC. 500 requires 2.5/10 Gbps.
 
 ## Prerequisites
 

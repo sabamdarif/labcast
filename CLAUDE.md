@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## PROJECT NAME
 
 LabCast: a browser-only classroom screen-broadcasting system for a college LAN.
-One teacher shares a screen, up to ~250 student browsers watch live. Django is
+One teacher shares a screen, student browsers watch live. Django is
 the control plane, LiveKit is the media plane, Caddy is the single entry point.
 
 ### Hard requirements
@@ -24,8 +24,8 @@ works:
   so JS/CSS/fonts are vendored under `backend/static/` (see `scripts/`) rather
   than pulled from a CDN at runtime. `templates/base.html` still links Google
   Fonts; it degrades to system fonts offline.
-- **~250 students on a 1 Gbps NIC.** Any per-student periodic HTTP work has to
-  survive that many clients (roster polling, TURN credential fetch).
+- **High student concurrency.** Any per-student periodic HTTP work has to
+  survive large concurrent cohorts (roster polling, TURN credential fetch).
 
 ## How to Work Here
 
@@ -309,8 +309,8 @@ livekit-server and `runserver` as plain processes. Both modes read the same
   teacher (publish + subscribe) and student (subscribe only, enforced by grant)
   JWTs, derives the browser WebSocket URL from the request host, and removes
   participants on kick/stop. `turn.py` fetches Cloudflare TURN credentials,
-  memoised in Django's cache with a failure backoff so a 250-student start does
-  not become 250 outbound calls. `models.py` is intentionally empty; the app is
+  memoised in Django's cache with a failure backoff so concurrent student joins do
+  not trigger a flood of outbound calls. `models.py` is intentionally empty; the app is
   named `broadcast` because `livekit` clashes with the pip package.
 
 ### Student identity, end to end
