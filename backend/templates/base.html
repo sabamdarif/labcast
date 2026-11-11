@@ -27,13 +27,22 @@
   <link rel="apple-touch-icon" sizes="180x180" href="{% static 'images/apple-touch-icon.png' %}">
   <script>
     (function () {
-      var savedTheme = localStorage.getItem('labcast_theme') || localStorage.getItem('labsphere_theme');
-      if (savedTheme) {
-        document.documentElement.setAttribute('data-theme', savedTheme);
-      } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-        document.documentElement.setAttribute('data-theme', 'dark');
-      } else {
-        document.documentElement.setAttribute('data-theme', 'light');
+      try {
+        localStorage.removeItem('labcast_theme');
+        localStorage.removeItem('labsphere_theme');
+      } catch (_) {}
+      function applyBrowserTheme() {
+        var isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+      }
+      applyBrowserTheme();
+      if (window.matchMedia) {
+        var media = window.matchMedia('(prefers-color-scheme: dark)');
+        if (media.addEventListener) {
+          media.addEventListener('change', applyBrowserTheme);
+        } else if (media.addListener) {
+          media.addListener(applyBrowserTheme);
+        }
       }
     })();
   </script>
@@ -50,9 +59,6 @@
       <span class="logo-text">LabCast</span>
     </a>
     <nav>
-      <button type="button" class="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
-        <span class="theme-toggle__icon"><i class="fa-solid fa-moon"></i></span>
-      </button>
       {% if user.is_authenticated %}
       <div class="profile-dropdown">
         <button type="button" class="profile-dropdown__trigger" id="profile-dropdown-trigger" aria-expanded="false" aria-haspopup="true" aria-label="Account menu" title="Signed in as {{ user.username }}">
@@ -142,29 +148,7 @@
   </main>
   {% endblock %}
   <script>
-    // Global theme toggle helper & icon sync
-    function syncThemeIcons(theme) {
-      document.querySelectorAll('.theme-toggle__icon').forEach(function (icon) {
-        icon.innerHTML = theme === 'dark' ? '<i class="fa-solid fa-sun"></i>' : '<i class="fa-solid fa-moon"></i>';
-      });
-    }
-
-    document.addEventListener('DOMContentLoaded', function () {
-      var curr = document.documentElement.getAttribute('data-theme') || 'light';
-      syncThemeIcons(curr);
-    });
-
     document.addEventListener('click', function (e) {
-      var btn = e.target.closest('.theme-toggle');
-      if (btn) {
-        var curr = document.documentElement.getAttribute('data-theme') || 'light';
-        var next = curr === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
-        localStorage.setItem('labcast_theme', next);
-        syncThemeIcons(next);
-        return;
-      }
-
       var trigger = e.target.closest('.profile-dropdown__trigger');
       var openMenu = document.querySelector('.profile-dropdown__menu.is-open');
 

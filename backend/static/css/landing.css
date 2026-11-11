@@ -74,27 +74,6 @@ body.unified-portal-body {
   gap: 1.25rem;
 }
 
-.portal-theme-btn {
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  font-size: 1.1rem;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--on-surface-variant);
-  border-radius: var(--radius-sm);
-  transition: color 0.15s;
-}
-
-.portal-theme-btn:hover {
-  color: var(--foreground);
-}
-
 .portal-nav-link {
   background: none;
   border: none;
@@ -490,10 +469,6 @@ body.unified-portal-body {
 
 [data-theme="dark"] .portal-brand__text {
   color: #ffffff;
-}
-
-[data-theme="dark"] .portal-theme-btn {
-  color: #facc15;
 }
 
 [data-theme="dark"] .portal-nav-link {
