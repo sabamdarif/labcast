@@ -648,6 +648,7 @@ _native_django_env() {
         fi
     done
     export LIVEKIT_URL="ws://127.0.0.1:${HOST_LIVEKIT_PORT}"
+    mkdir -p "${SCRIPT_DIR}/backend/data"
     export DB_PATH="${SCRIPT_DIR}/backend/data/labcast.db"
     export DJANGO_SETTINGS_MODULE="config.settings"
 }

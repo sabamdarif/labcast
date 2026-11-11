@@ -69,10 +69,13 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
+_db_path = Path(os.environ.get("DB_PATH", str(BASE_DIR / "data" / "labcast.db")))
+_db_path.parent.mkdir(parents=True, exist_ok=True)
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": Path(os.environ.get("DB_PATH", str(BASE_DIR / "data" / "labcast.db"))),
+        "NAME": _db_path,
         "CONN_MAX_AGE": 0,
         "OPTIONS": {
             "timeout": 20,
