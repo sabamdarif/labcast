@@ -54,41 +54,79 @@
         <span class="theme-toggle__icon"><i class="fa-solid fa-moon"></i></span>
       </button>
       {% if user.is_authenticated %}
-      <div class="user-info">
-        <div class="user-avatar">{{ user.username|slice:":1"|upper }}</div>
-        <span>{{ user.username }}</span>
+      <div class="profile-dropdown">
+        <button type="button" class="profile-dropdown__trigger" id="profile-dropdown-trigger" aria-expanded="false" aria-haspopup="true" aria-label="Account menu" title="Signed in as {{ user.username }}">
+          <div class="user-avatar">{{ user.username|slice:":1"|upper }}</div>
+        </button>
+        <div class="profile-dropdown__menu" id="profile-dropdown-menu" role="menu" aria-labelledby="profile-dropdown-trigger">
+          <div class="profile-dropdown__header">
+            <div class="profile-dropdown__avatar">{{ user.username|slice:":1"|upper }}</div>
+            <div class="profile-dropdown__details">
+              <span class="profile-dropdown__name">{{ user.username }}</span>
+              <span class="profile-dropdown__meta">Teacher</span>
+            </div>
+          </div>
+          <div class="profile-dropdown__divider"></div>
+          <form method="post" action="{% url 'accounts:logout' %}" class="profile-dropdown__form">
+            {% csrf_token %}
+            <button type="submit" class="profile-dropdown__action profile-dropdown__action-danger" role="menuitem">
+              <i class="fa-solid fa-right-from-bracket"></i>
+              <span>Log Out</span>
+            </button>
+          </form>
+        </div>
       </div>
-      <form method="post" action="{% url 'accounts:logout' %}" class="inline-form">
-        {% csrf_token %}
-        <button type="submit" class="logout-btn"><i class="fa-solid fa-right-from-bracket"></i>Log Out</button>
-      </form>
       {% elif student %}
-      <div class="user-info" title="You are in this class as {{ student.name }} ({{ student.roll_number }})">
-        <div class="user-avatar">{{ student.name|slice:":1"|upper }}</div>
-        <span>{{ student.name }}</span>
-        <span class="mono text-sm text-muted">{{ student.roll_number }}</span>
+      <div class="profile-dropdown">
+        <button type="button" class="profile-dropdown__trigger" id="profile-dropdown-trigger" aria-expanded="false" aria-haspopup="true" aria-label="Student profile menu" title="You are in this class as {{ student.name }} ({{ student.roll_number }})">
+          <div class="user-avatar">{{ student.name|slice:":1"|upper }}</div>
+        </button>
+        <div class="profile-dropdown__menu" id="profile-dropdown-menu" role="menu" aria-labelledby="profile-dropdown-trigger">
+          <div class="profile-dropdown__header">
+            <div class="profile-dropdown__avatar">{{ student.name|slice:":1"|upper }}</div>
+            <div class="profile-dropdown__details">
+              <span class="profile-dropdown__name">{{ student.name }}</span>
+              <span class="profile-dropdown__meta mono">Roll: {{ student.roll_number }}</span>
+            </div>
+          </div>
+          {% if lab_class and state == "joined" %}
+          <div class="profile-dropdown__divider"></div>
+          <form method="post" action="{% url 'classes:leave' lab_class.code %}" class="profile-dropdown__form">
+            {% csrf_token %}
+            <button type="submit" class="profile-dropdown__action profile-dropdown__action-danger" role="menuitem" title="Leave Class">
+              <i class="fa-solid fa-right-from-bracket"></i>
+              <span>Leave Class</span>
+            </button>
+          </form>
+          {% endif %}
+        </div>
       </div>
-      {% if lab_class and state == "joined" %}
-      <form method="post" action="{% url 'classes:leave' lab_class.code %}" class="inline-form">
-        {% csrf_token %}
-        <button type="submit" class="logout-btn" title="Leave Class"><i class="fa-solid fa-right-from-bracket"></i>Leave
-          Class</button>
-      </form>
-      {% endif %}
       {% elif participant %}
-      <div class="user-info" title="Exam participant: {{ participant.name }} ({{ participant.roll_number }})">
-        <div class="user-avatar">{{ participant.name|slice:":1"|upper }}</div>
-        <span>{{ participant.name }}</span>
-        <span class="mono text-sm text-muted">{{ participant.roll_number }}</span>
+      <div class="profile-dropdown">
+        <button type="button" class="profile-dropdown__trigger" id="profile-dropdown-trigger" aria-expanded="false" aria-haspopup="true" aria-label="Participant profile menu" title="Exam participant: {{ participant.name }} ({{ participant.roll_number }})">
+          <div class="user-avatar">{{ participant.name|slice:":1"|upper }}</div>
+        </button>
+        <div class="profile-dropdown__menu" id="profile-dropdown-menu" role="menu" aria-labelledby="profile-dropdown-trigger">
+          <div class="profile-dropdown__header">
+            <div class="profile-dropdown__avatar">{{ participant.name|slice:":1"|upper }}</div>
+            <div class="profile-dropdown__details">
+              <span class="profile-dropdown__name">{{ participant.name }}</span>
+              <span class="profile-dropdown__meta mono">Roll: {{ participant.roll_number }}</span>
+            </div>
+          </div>
+          {% if exam %}
+          <div class="profile-dropdown__divider"></div>
+          <form method="post" action="{% url 'exams:leave' exam.code %}" class="profile-dropdown__form"
+            onsubmit="return confirm('Exit this exam session?')">
+            {% csrf_token %}
+            <button type="submit" class="profile-dropdown__action profile-dropdown__action-danger" role="menuitem" title="Exit Exam">
+              <i class="fa-solid fa-right-from-bracket"></i>
+              <span>Exit Exam</span>
+            </button>
+          </form>
+          {% endif %}
+        </div>
       </div>
-      {% if exam %}
-      <form method="post" action="{% url 'exams:leave' exam.code %}" class="inline-form"
-        onsubmit="return confirm('Exit this exam session?')">
-        {% csrf_token %}
-        <button type="submit" class="logout-btn" title="Exit Exam"><i
-            class="fa-solid fa-right-from-bracket"></i>Exit Exam</button>
-      </form>
-      {% endif %}
       {% endif %}
     </nav>
   </header>
@@ -124,6 +162,45 @@
         document.documentElement.setAttribute('data-theme', next);
         localStorage.setItem('labcast_theme', next);
         syncThemeIcons(next);
+        return;
+      }
+
+      var trigger = e.target.closest('.profile-dropdown__trigger');
+      var openMenu = document.querySelector('.profile-dropdown__menu.is-open');
+
+      if (trigger) {
+        var menu = trigger.nextElementSibling;
+        var isOpen = menu && menu.classList.contains('is-open');
+        if (openMenu && openMenu !== menu) {
+          openMenu.classList.remove('is-open');
+          var prevTrigger = openMenu.previousElementSibling;
+          if (prevTrigger) prevTrigger.setAttribute('aria-expanded', 'false');
+        }
+        if (menu) {
+          menu.classList.toggle('is-open', !isOpen);
+          trigger.setAttribute('aria-expanded', String(!isOpen));
+        }
+        return;
+      }
+
+      if (openMenu && !e.target.closest('.profile-dropdown__menu')) {
+        openMenu.classList.remove('is-open');
+        var prevTrigger = openMenu.previousElementSibling;
+        if (prevTrigger) prevTrigger.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        var openMenu = document.querySelector('.profile-dropdown__menu.is-open');
+        if (openMenu) {
+          openMenu.classList.remove('is-open');
+          var prevTrigger = openMenu.previousElementSibling;
+          if (prevTrigger) {
+            prevTrigger.setAttribute('aria-expanded', 'false');
+            prevTrigger.focus();
+          }
+        }
       }
     });
   </script>
