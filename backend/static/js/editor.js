@@ -44,13 +44,6 @@
     "compiler-download-badge",
   );
 
-  const STARTER_CODE = {
-    python: `# Python 3\nprint("Hello from LabCast!")\n\nfor i in range(1, 6):\n    print(f"Step {i}")\n`,
-    c: `#include <stdio.h>\n\nint main() {\n    printf("Hello from LabCast C!\\n");\n    for (int i = 1; i <= 5; i++) {\n        printf("Step %d\\n", i);\n    }\n    return 0;\n}\n`,
-    cpp: `#include <iostream>\n\nint main() {\n    std::cout << "Hello from LabCast C++!" << std::endl;\n    for (int i = 1; i <= 5; i++) {\n        std::cout << "Step " << i << std::endl;\n    }\n    return 0;\n}\n`,
-    java: `public class Main {\n    public static void main(String[] args) {\n        System.out.println("Hello from LabCast Java!");\n        for (int i = 1; i <= 5; i++) {\n            System.out.println("Step " + i);\n        }\n    }\n}\n`,
-  };
-
   const COMPILER_SPECS = {
     python: {
       name: "Pyodide Python 3 runtime",
@@ -139,9 +132,7 @@
   const resultCaseDetail = document.getElementById("result-case-detail");
 
   function getSavedCode(lang) {
-    return (
-      localStorage.getItem(`labcast_code_${lang}`) || STARTER_CODE[lang] || ""
-    );
+    return localStorage.getItem(`labcast_code_${lang}`) || "";
   }
 
   function saveCode(lang, code) {
