@@ -53,6 +53,13 @@ body.unified-portal-body {
   justify-content: center;
 }
 
+.portal-brand__icon img {
+  display: block;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
 .portal-brand__text {
   font-family: var(--font-display);
   font-size: 1.25rem;

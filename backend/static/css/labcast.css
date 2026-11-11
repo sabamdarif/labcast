@@ -316,10 +316,13 @@ main.container {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: #f2f3ff;
+}
+
+.logo-icon-box img {
+  display: block;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
 }
 
 .logo-text {
