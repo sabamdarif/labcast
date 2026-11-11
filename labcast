@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-# LabCast management script: system check, cert generation, start, URLs, logs
+# LabCast management script: system check, start, URLs, logs
 
 set -euo pipefail
 
-DOMAIN="${DOMAIN:-labcast.bcrec.com}"
-CERT_DIR="${CERT_DIR:-./certs}"
-CERT_CRT="${CERT_DIR}/labcast.crt"
-CERT_KEY="${CERT_DIR}/labcast.key"
+DOMAIN="${DOMAIN:-}"
 COMPOSE="${COMPOSE:-docker compose}"
 NO_DOCKER="${NO_DOCKER:-}"
 
@@ -58,16 +55,12 @@ Usage:  ${SCRIPT_NAME} [OPTIONS] COMMAND
 LabCast management script for development and deployment
 
 Commands:
-  up          Check, cert, hosts, start services, print URLs, follow logs
-  down        Stop all services and clean volumes, images, and certs
+  up          Check, start services, print URLs, follow logs
+  down        Stop all services and clean volumes and images
   clean       Full cleanup including all cached build layers
   restart     Stop then start (down followed by up)
   logs        Follow live service logs
   check       Run pre-flight checks and sync LiveKit node_ip to this host
-  cert        Generate self-signed TLS cert (skip if cert already exists)
-  trust-cert  Inject self-signed cert into all detected browsers (system/snap/flatpak)
-  cert-force  Regenerate cert unconditionally
-  hosts       Ensure /etc/hosts has the domain entry
   urls        Print all accessible URLs
   add-teacher Create or update a teacher account
   tunnel      Start a Cloudflare quick tunnel and wire CSRF_TRUSTED_ORIGINS
@@ -76,7 +69,7 @@ Commands:
 Run modes:
   Default          Docker Compose: Caddy on :80/:443, services on a private net.
   NO_DOCKER=1      Everything on this machine: it installs the missing pieces
-                   (uv, caddy, livekit-server, certutil) after asking, then runs
+                   (uv, caddy, livekit-server) after asking, then runs
                    caddy + livekit-server + runserver as local processes.
                    Ports move above 1024 (no root needed):
                      http   ${HOST_HTTP_PORT}    https  ${HOST_HTTPS_PORT}
@@ -84,7 +77,7 @@ Run modes:
                    Vendored binaries and logs live in .labcast/.
 
 Options:
-  DOMAIN=<host>       Override domain (default: labcast.bcrec.com)
+  DOMAIN=<host>       Additional domain for ALLOWED_HOSTS and URLs
   COMPOSE=<cmd>       Override compose command (default: docker compose)
   NO_DOCKER=1         Run on the host instead of Docker
   ASSUME_YES=1        Answer yes to dependency installs (unattended setup)
@@ -271,7 +264,8 @@ _sync_allowed_hosts() {
 
     local want=()
     want+=("$ip")
-    want+=("localhost" "127.0.0.1" "$DOMAIN")
+    want+=("localhost" "127.0.0.1")
+    [ -n "$DOMAIN" ] && want+=("$DOMAIN")
     if [ -n "$NO_DOCKER" ]; then
         want+=("${ip}:${HOST_HTTP_PORT}")
         want+=("localhost:${HOST_HTTP_PORT}" "127.0.0.1:${HOST_HTTP_PORT}")
@@ -556,17 +550,6 @@ _native_deps() {
         fi
     fi
 
-    if ! command -v certutil >/dev/null 2>&1; then
-        _warn "certutil not found (needed to trust the self-signed cert in browsers)"
-        if [ -n "$pm" ] && _can_root &&
-            _confirm "Install NSS tools with ${pm}?"; then
-            _pkg_install "$pm" "$(_pkg_name "$pm" libnss3-tools nss)" &&
-                _ok "certutil installed"
-        else
-            _info "Browsers can still import ./labcast.crt manually."
-        fi
-    fi
-
     if ! command -v cloudflared >/dev/null 2>&1; then
         _warn "cloudflared not found: only '${SCRIPT_NAME} tunnel' needs it (optional)"
     fi
@@ -576,9 +559,9 @@ _native_deps() {
         _err "${missing} required program(s) still missing."
         _info "Re-run with ASSUME_YES=1 to install without prompts, or install them:"
         case "$pm" in
-        pacman) _info "  sudo pacman -S --needed uv caddy livekit-server nss" ;;
-        apt-get) _info "  sudo apt install uv caddy libnss3-tools   (livekit-server: see docs)" ;;
-        dnf) _info "  sudo dnf install uv caddy nss-tools" ;;
+        pacman) _info "  sudo pacman -S --needed uv caddy livekit-server" ;;
+        apt-get) _info "  sudo apt install uv caddy   (livekit-server: see docs)" ;;
+        dnf) _info "  sudo dnf install uv caddy" ;;
         *) _info "  https://docs.astral.sh/uv/ , https://caddyserver.com/docs/install" ;;
         esac
         return 1
@@ -632,13 +615,6 @@ _caddy_env() {
     export LABCAST_TUNNEL_PORT="$HOST_TUNNEL_PORT"
     export LABCAST_DJANGO_UPSTREAM="127.0.0.1:${HOST_DJANGO_PORT}"
     export LABCAST_LIVEKIT_UPSTREAM="127.0.0.1:${HOST_LIVEKIT_PORT}"
-    export LABCAST_CERT_CRT="$(cd "${SCRIPT_DIR}" && realpath --relative-to="${SCRIPT_DIR}" \
-        "$(dirname "$CERT_CRT")")/$(basename "$CERT_CRT")"
-    export LABCAST_CERT_KEY="$(cd "${SCRIPT_DIR}" && realpath --relative-to="${SCRIPT_DIR}" \
-        "$(dirname "$CERT_KEY")")/$(basename "$CERT_KEY")"
-    LABCAST_CERT_CRT="${SCRIPT_DIR}/${LABCAST_CERT_CRT}"
-    LABCAST_CERT_KEY="${SCRIPT_DIR}/${LABCAST_CERT_KEY}"
-    export LABCAST_CERT_CRT LABCAST_CERT_KEY
 }
 
 _write_native_livekit_config() {
@@ -736,12 +712,6 @@ cmd_check() {
         errors=$((errors + 1))
     fi
 
-    if command -v openssl >/dev/null 2>&1; then
-        echo "  + OpenSSL available"
-    else
-        echo "  ~ OpenSSL missing: cert generation skipped"
-    fi
-
     _sync_allowed_hosts
 
     if [ -f .env ]; then
@@ -819,244 +789,6 @@ cmd_check() {
 }
 
 
-cmd_cert() {
-    if [ -f "$CERT_CRT" ]; then
-        echo "+ Certificate already exists: ${CERT_CRT} (use cert-force to regenerate)"
-        return 0
-    fi
-    _generate_cert
-}
-
-cmd_cert_force() {
-    rm -f "$CERT_CRT" "$CERT_KEY"
-    _generate_cert
-}
-
-_generate_cert() {
-    echo "Generating self-signed TLS certificate for ${DOMAIN}..."
-    mkdir -p "$CERT_DIR"
-    local lan_ip san
-    lan_ip="$(ip route get 1 2>/dev/null | awk '{print $7; exit}')" || true
-    san="DNS:${DOMAIN},DNS:localhost,IP:127.0.0.1"
-    [ -n "$lan_ip" ] && san="${san},IP:${lan_ip}"
-    openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
-        -keyout "$CERT_KEY" \
-        -out "$CERT_CRT" \
-        -subj "/CN=${DOMAIN}/O=LabCast" \
-        -addext "subjectAltName=${san}" \
-        2>/dev/null
-    echo "+ Certificate generated:"
-    echo "    Cert: ${CERT_CRT}"
-    echo "    Key:  ${CERT_KEY}"
-}
-
-
-_scan_browsers() {
-    echo "Scanning for installed browsers..."
-    _found_count=0
-
-    local sys_map=(
-        "google-chrome:Google Chrome"
-        "google-chrome-stable:Google Chrome"
-        "chromium:Chromium"
-        "chromium-browser:Chromium"
-        "firefox:Firefox"
-        "brave-browser:Brave"
-        "microsoft-edge:Microsoft Edge"
-        "microsoft-edge-stable:Microsoft Edge"
-        "opera:Opera"
-        "vivaldi-stable:Vivaldi"
-        "vivaldi:Vivaldi"
-        "librewolf:LibreWolf"
-        "waterfox:Waterfox"
-    )
-    local _seen=""
-    for entry in "${sys_map[@]}"; do
-        local bin="${entry%%:*}" name="${entry#*:}"
-        if command -v "$bin" >/dev/null 2>&1; then
-            if [[ "$_seen" != *"|${name}|"* ]]; then
-                echo "  + [system]  ${name}"
-                _found_count=$((_found_count + 1))
-                _seen="${_seen}|${name}|"
-            fi
-        fi
-    done
-
-    if command -v snap >/dev/null 2>&1; then
-        local snap_list
-        snap_list=$(snap list 2>/dev/null || true)
-        local snap_map=(
-            "chromium:Chromium (snap)"
-            "firefox:Firefox (snap)"
-            "brave:Brave (snap)"
-            "opera:Opera (snap)"
-            "microsoft-edge:Microsoft Edge (snap)"
-        )
-        for entry in "${snap_map[@]}"; do
-            local snap_pkg="${entry%%:*}" snap_name="${entry#*:}"
-            if echo "$snap_list" | grep -q "^${snap_pkg} "; then
-                echo "  + [snap]    ${snap_name}"
-                _found_count=$((_found_count + 1))
-            fi
-        done
-    fi
-
-    if command -v flatpak >/dev/null 2>&1; then
-        local fp_list
-        fp_list=$(flatpak list --app 2>/dev/null || true)
-        local fp_map=(
-            "com.google.Chrome:Google Chrome (flatpak)"
-            "org.chromium.Chromium:Chromium (flatpak)"
-            "org.mozilla.firefox:Firefox (flatpak)"
-            "com.brave.Browser:Brave (flatpak)"
-            "com.microsoft.Edge:Microsoft Edge (flatpak)"
-            "com.opera.Opera:Opera (flatpak)"
-            "com.vivaldi.Vivaldi:Vivaldi (flatpak)"
-            "io.gitlab.librewolf-community.LibreWolf:LibreWolf (flatpak)"
-        )
-        for entry in "${fp_map[@]}"; do
-            local app_id="${entry%%:*}" fp_name="${entry#*:}"
-            if echo "$fp_list" | grep -q "$app_id"; then
-                echo "  + [flatpak] ${fp_name}"
-                _found_count=$((_found_count + 1))
-            fi
-        done
-    fi
-
-    if [ "$_found_count" -eq 0 ]; then
-        echo "  ~ No browsers detected"
-    else
-        echo "  --> ${_found_count} browser installation(s) found"
-    fi
-}
-
-
-_inject_firefox_profiles() {
-    local profiles_root="$1"
-    local label="$2"
-    [ -d "$profiles_root" ] || return 0
-
-    while IFS= read -r profile_dir; do
-        [ -d "$profile_dir" ] || continue
-        certutil -d "sql:${profile_dir}" -D -n "LabCast" 2>/dev/null || true
-        if certutil -d "sql:${profile_dir}" -A -t "CT,," -n "LabCast" \
-            -i "$CERT_CRT" 2>/dev/null; then
-            echo "  + Injected into ${label}: $(basename "$profile_dir")"
-            _injected=$((_injected + 1))
-        else
-            echo "  ~ Could not inject into ${label}: $(basename "$profile_dir")"
-        fi
-    done < <(find "$profiles_root" -maxdepth 1 -type d \
-        \( -name "*.default" -o -name "*.default-release" -o -name "*.default-esr" \) \
-        2>/dev/null)
-}
-_inject_system_ca() {
-    if command -v update-ca-certificates >/dev/null 2>&1 &&
-        [ -d /usr/local/share/ca-certificates ]; then
-        if sudo cp "$CERT_CRT" /usr/local/share/ca-certificates/labcast.crt 2>/dev/null &&
-            sudo update-ca-certificates 2>/dev/null; then
-            echo "  + Added to system CA store (Debian/Ubuntu/Mint)"
-            _injected=$((_injected + 1))
-            return 0
-        fi
-    fi
-    if command -v update-ca-trust >/dev/null 2>&1 &&
-        [ -d /etc/pki/ca-trust/source/anchors ]; then
-        if sudo cp "$CERT_CRT" /etc/pki/ca-trust/source/anchors/labcast.crt 2>/dev/null &&
-            sudo update-ca-trust extract 2>/dev/null; then
-            echo "  + Added to system CA store (Fedora/RHEL/Arch)"
-            _injected=$((_injected + 1))
-            return 0
-        fi
-    fi
-    echo "  ~ System CA store not updated (needs sudo; import ./labcast.crt manually)"
-}
-
-cmd_trust_cert() {
-    echo "========== Browser Certificate Trust Injection =========="
-
-    if [ ! -f "$CERT_CRT" ]; then
-        echo "! Certificate not found at ${CERT_CRT}: run '${SCRIPT_NAME} cert' first"
-        return 1
-    fi
-
-    cp "$CERT_CRT" "./labcast.crt"
-    echo "+ Certificate copied to: $(pwd)/labcast.crt"
-    echo "  (Import this file manually if automatic injection doesn't cover your browser)"
-    echo ""
-
-    _scan_browsers
-    echo ""
-
-    _injected=0
-
-    if ! command -v certutil >/dev/null 2>&1; then
-        echo "~ certutil not found: install libnss3-tools to enable automatic NSS injection:"
-        echo "    sudo apt install libnss3-tools    # Debian/Ubuntu"
-        echo "    sudo dnf install nss-tools        # Fedora/RHEL"
-        echo "    sudo pacman -S nss               # Arch"
-        echo ""
-        echo "  Attempting system CA store only..."
-        _inject_system_ca
-        return 0
-    fi
-
-    echo "  Injecting into Chromium/Chrome/Brave/Edge NSS database..."
-    local _nssdb="${HOME}/.pki/nssdb"
-    if [ ! -d "$_nssdb" ]; then
-        mkdir -p "$_nssdb"
-        certutil -d "sql:${_nssdb}" -N --empty-password 2>/dev/null || true
-    fi
-    certutil -d "sql:${_nssdb}" -D -n "LabCast" 2>/dev/null || true
-    if certutil -d "sql:${_nssdb}" -A -t "CT,," -n "LabCast" -i "$CERT_CRT" 2>/dev/null; then
-        echo "  + Injected into ${_nssdb}"
-        _injected=$((_injected + 1))
-    else
-        echo "  ~ Could not inject into ${_nssdb}"
-    fi
-
-    _inject_firefox_profiles "${HOME}/.mozilla/firefox" "Firefox"
-    _inject_firefox_profiles "${HOME}/.librewolf" "LibreWolf"
-    _inject_firefox_profiles "${HOME}/.waterfox" "Waterfox"
-    _inject_firefox_profiles "${HOME}/snap/firefox/common/.mozilla/firefox" "Firefox (snap)"
-    _inject_firefox_profiles "${HOME}/.var/app/org.mozilla.firefox/.mozilla/firefox" "Firefox (flatpak)"
-    _inject_firefox_profiles "${HOME}/.var/app/io.gitlab.librewolf-community.LibreWolf/.librewolf" "LibreWolf (flatpak)"
-
-    echo ""
-    echo "  Attempting system CA trust store..."
-    _inject_system_ca
-
-    echo ""
-    if [ "$_injected" -gt 0 ]; then
-        echo "+ Trust injection complete: ${_injected} store(s) updated."
-        echo "  Restart any open browsers to apply the new certificate."
-    else
-        echo "~ No stores were updated automatically."
-        echo "  Import ./labcast.crt manually via your browser's certificate settings."
-    fi
-}
-
-
-cmd_hosts() {
-    echo "Checking /etc/hosts for ${DOMAIN}..."
-    if grep -q "127.0.0.1.*${DOMAIN}" /etc/hosts 2>/dev/null; then
-        echo "+ ${DOMAIN} already in /etc/hosts"
-    else
-        if command -v sudo >/dev/null 2>&1; then
-            echo "Adding ${DOMAIN} -> 127.0.0.1 to /etc/hosts..."
-            if sudo sh -c "echo '127.0.0.1 ${DOMAIN}' >> /etc/hosts" 2>/dev/null; then
-                echo "+ Added."
-            else
-                echo "~ Could not modify /etc/hosts (sudo may have failed)."
-                echo "  Add this line manually:    127.0.0.1 ${DOMAIN}"
-                echo "  Or run: echo '127.0.0.1 ${DOMAIN}' | sudo tee -a /etc/hosts"
-            fi
-        else
-            echo "~ sudo not available: add this line manually:"
-            echo "    127.0.0.1 ${DOMAIN}"
-        fi
-    fi
-}
 
 
 _compose_up() {
@@ -1103,6 +835,12 @@ cmd_urls() {
         sp=":${HOST_HTTPS_PORT}"
     fi
 
+    local domain_http="" domain_https=""
+    if [ -n "$DOMAIN" ]; then
+        domain_http="  http://${DOMAIN}${hp}"$'\n'
+        domain_https="  https://${DOMAIN}${sp}"$'\n'
+    fi
+
     cat <<EOF
 
 ===============================================================
@@ -1116,13 +854,12 @@ Teachers & Students (over LAN)
   http://127.0.0.1${hp}
   http://localhost${hp}
   http://${IP}${hp}
-  http://${DOMAIN}${hp}
-    Teacher dashboard, classes, student join pages
+${domain_http}    Teacher dashboard, classes, student join pages
 
-  Main app (HTTPS, self-signed cert)
+  Main app (HTTPS)
   https://127.0.0.1${sp}
   https://localhost${sp}
-  https://${DOMAIN}${sp}
+${domain_https}
 
   Teacher pages
   /dashboard/              : Overview (batches, live class, history)
@@ -1402,29 +1139,26 @@ cmd_down() {
     if [ -n "$NO_DOCKER" ]; then
         echo "Stopping native LabCast..."
         _native_stop
-        rm -f certs/labcast.crt certs/labcast.key
-        echo "+ Stopped: processes and certs cleaned."
+        echo "+ Stopped: processes cleaned."
         return 0
     fi
     echo "Stopping LabCast..."
     $COMPOSE down -v --rmi local --remove-orphans 2>/dev/null || true
-    rm -f certs/labcast.crt certs/labcast.key
-    echo "+ Stopped: containers, volumes, images, and certs cleaned."
+    echo "+ Stopped: containers, volumes, and images cleaned."
 }
 
 cmd_clean() {
     if [ -n "$NO_DOCKER" ]; then
         echo "Full native cleanup..."
         _native_stop
-        rm -rf "$LABCAST_STATE_DIR" certs/labcast.crt certs/labcast.key
-        echo "+ Stopped, logs wiped, and certs removed."
+        rm -rf "$LABCAST_STATE_DIR"
+        echo "+ Stopped and logs wiped."
         echo "  Vendored binaries in ${NATIVE_BIN_DIR} are gone; they re-download on next 'up'."
         echo "  The database is kept; delete .labcast/ as well to drop the venv."
         return 0
     fi
     echo "Full cleanup..."
     $COMPOSE down -v --rmi all --remove-orphans 2>/dev/null || true
-    rm -f certs/labcast.crt certs/labcast.key
     echo "+ All cleaned. Next '${SCRIPT_NAME} up' will be a fresh build."
 }
 
@@ -1432,8 +1166,6 @@ cmd_clean() {
 cmd_up_native() {
     echo "Starting LabCast directly (NO_DOCKER)..."
 
-    cmd_cert
-    cmd_hosts
     _native_deps || return 1
 
     if ! _native_python_env; then
@@ -1521,9 +1253,6 @@ cmd_up() {
         return
     fi
     cmd_check
-    cmd_cert
-    cmd_trust_cert
-    cmd_hosts
     _compose_up
     _wait_healthy
     cmd_urls
@@ -1545,10 +1274,6 @@ restart)
     ;;
 logs) cmd_logs ;;
 check) cmd_check ;;
-cert) cmd_cert ;;
-trust-cert) cmd_trust_cert ;;
-cert-force) cmd_cert_force ;;
-hosts) cmd_hosts ;;
 urls) cmd_urls ;;
 add-teacher)
     shift

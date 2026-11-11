@@ -15,7 +15,7 @@
 }
 
 :{$LABCAST_HTTPS_PORT:443} {
-    tls {$LABCAST_CERT_CRT:/certs/labcast.crt} {$LABCAST_CERT_KEY:/certs/labcast.key}
+    tls internal
     handle_path /livekit* {
         reverse_proxy {$LABCAST_LIVEKIT_UPSTREAM:livekit:7880}
     }

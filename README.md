@@ -93,14 +93,13 @@ with internet access before deploying.
 docker compose up -d
 ```
 
-Or, if you want the server to check the system, generate a TLS cert, and
-register a hostname for you:
+Or, if you want the management script to run pre-flight checks and launch:
 
 ```bash
-make up
+./labcast up
 ```
 
-See [Makefile commands](#makefile-commands) below.
+See [Management commands](#management-commands) below.
 
 ### 4. Create your first teacher account
 
@@ -118,38 +117,34 @@ The server is now running. Three services:
 | Django  | 8000 (internal) | Control plane                    |
 | LiveKit | 7880-7883       | WebRTC media                     |
 
-## Makefile commands
+## Management commands
 
-The `Makefile` wraps Docker Compose with pre-flight checks, self-signed TLS,
-hostname registration, and a URL cheat sheet. Run these from the repo root.
+`./labcast` wraps operations with pre-flight checks and a URL cheat sheet. Run these from the repo root.
 
 ### Recommended sequence
 
 ```bash
-make up        # typical start: checks, cert, hosts, launch, URLs, logs
-make down      # stop the server (containers removed, data volume kept)
-make restart   # down then up, for config/.env changes
-make logs      # follow live logs while the server runs
-make check     # re-run the pre-flight checks anytime
-make urls      # re-print the accessible URLs whenever you need them
+./labcast up        # typical start: checks, launch, URLs, logs
+./labcast down      # stop the server (containers removed, data volume kept)
+./labcast restart   # down then up, for config/.env changes
+./labcast logs      # follow live logs while the server runs
+./labcast check     # re-run the pre-flight checks anytime
+./labcast urls      # re-print the accessible URLs whenever you need them
 ```
 
-| Command           | What it does                                                                                                                                                                                           |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `make up`         | Runs everything needed for a first start: **check → cert → hosts → start → URLs → live logs**. Press `Ctrl+C` to stop viewing logs; services keep running.                                             |
-| `make check`      | Pre-flight: Docker installed & running, Compose available, ports free, `.env` present with a real `SECRET_KEY`, LiveKit JS bundle downloaded, config files exist. Exits non-zero if anything is wrong. |
-| `make cert`       | Generates a 10-year self-signed TLS certificate into `certs/` (git-ignored) if missing. **Idempotent**: does nothing if the cert already exists. Use `make cert-force` to regenerate.                 |
-| `make cert-force` | Removes the existing cert and regenerates it. Needed after changing the `DOMAIN` variable.                                                                                                             |
-| `make hosts`      | Adds `127.0.0.1 <DOMAIN>` to `/etc/hosts` so the hostname resolves locally. Needs passwordless `sudo`; otherwise it prints the line to add manually.                                                   |
-| `make urls`       | Prints every URL you can reach: HTTP/HTTPS, IP-based and domain-based, LiveKit dashboard.                                                                                                              |
-| `make down`       | Stops and removes containers. The `data` volume (SQLite DB) is **kept**.                                                                                                                               |
-| `make restart`    | `down` then `up`, use after editing `.env` or `docker-compose.yml`. `caddy/Caddyfile` and `livekit/config/livekit.yaml` are handled by `up` itself (see below).                                       |
-| `make logs`       | `docker compose logs -f`: live output of all three services.                                                                                                                                          |
+| Command             | What it does                                                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `./labcast up`      | Runs everything needed for a first start: **check → start → URLs → live logs**. Press `Ctrl+C` to stop viewing logs; services keep running.                                                           |
+| `./labcast check`   | Pre-flight: Docker installed & running, Compose available, ports free, `.env` present with a real `SECRET_KEY`, LiveKit JS bundle downloaded, config files exist. Exits non-zero if anything is wrong. |
+| `./labcast urls`    | Prints every URL you can reach: HTTP/HTTPS, IP-based and domain-based, LiveKit dashboard.                                                                                                              |
+| `./labcast down`    | Stops and removes containers. The `data` volume (SQLite DB) is **kept**.                                                                                                                               |
+| `./labcast restart` | `down` then `up`, use after editing `.env` or `docker-compose.yml`. `caddy/Caddyfile` and `livekit/config/livekit.yaml` are handled by `up` itself (see below).                                       |
+| `./labcast logs`    | `docker compose logs -f`: live output of all three services.                                                                                                                                          |
 
-The hostname is configurable:
+An optional domain is configurable:
 
 ```bash
-make DOMAIN=myclass.bcrec.com up
+DOMAIN=myclass.local ./labcast up
 ```
 
 Crash recovery is handled by Docker itself: every service runs with
@@ -196,7 +191,6 @@ What it looks for, and what it does when a tool is absent:
 | `uv`             | installs the Python deps from `uv.lock`   | installs via the standalone installer, then the OS package manager           |
 | `caddy`          | TLS + proxies `/livekit` to LiveKit       | OS package manager, else downloads the official release into `.labcast/bin/` |
 | `livekit-server` | screen-share media + signaling            | downloads the pinned release into `.labcast/bin/`                            |
-| `certutil`       | trusting the self-signed cert in browsers | OS package manager; otherwise import `labcast.crt` by hand (optional)        |
 
 Every check is idempotent: a tool already on `PATH`, or already vendored in
 `.labcast/bin/`, is used as-is and nothing is re-downloaded. A vendored
