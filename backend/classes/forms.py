@@ -36,11 +36,13 @@ class BatchForm(forms.Form):
         label="Start year",
         choices=get_start_year_choices,
         required=False,
+        widget=forms.Select(attrs={"class": "form-select"}),
     )
     end_year = forms.ChoiceField(
         label="End year",
         choices=get_end_year_choices,
         required=False,
+        widget=forms.Select(attrs={"class": "form-select"}),
     )
     name = forms.CharField(
         required=False,

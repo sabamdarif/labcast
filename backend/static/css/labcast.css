@@ -1165,7 +1165,7 @@ table a:hover {
   color: var(--foreground);
 }
 
-.form-group input:not([type="checkbox"]):not([type="radio"]),
+.form-group input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 .form-group select,
 input[type="text"],
 input[type="password"],
@@ -1179,7 +1179,7 @@ select,
   font-size: 0.9375rem;
   border: 1px solid var(--input-border);
   border-radius: var(--radius);
-  background: var(--input);
+  background-color: var(--input);
   color: var(--foreground);
   transition:
     border-color 0.15s,
@@ -1187,17 +1187,25 @@ select,
   height: 2.5rem;
 }
 
+.form-group select,
 select,
 .form-select {
   appearance: none;
   -webkit-appearance: none;
   -moz-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%238e8e93' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+  background-color: var(--input);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%238e8e93' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
   background-position: right 0.75rem center;
   background-repeat: no-repeat;
   background-size: 1.15rem 1.15rem;
   padding-right: 2.25rem;
   cursor: pointer;
+}
+
+.form-group select:hover,
+select:hover,
+.form-select:hover {
+  border-color: var(--border-hover);
 }
 
 select option,
@@ -1307,32 +1315,83 @@ input[type="checkbox"]:checked::before,
   line-height: 1;
 }
 
+.form-group input[type="file"],
 input[type="file"] {
-  height: auto;
-  min-height: 2.5rem;
-  padding: 0.35rem 0.5rem;
-  cursor: pointer;
+  width: 100%;
+  padding: 0.3125rem 0.5rem;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  line-height: 1.75rem;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius);
+  background-color: var(--input);
+  color: var(--foreground);
   display: flex;
   align-items: center;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 
+.form-group input[type="file"]:hover,
+input[type="file"]:hover {
+  border-color: var(--border-hover);
+}
+
+.form-group input[type="file"]::file-selector-button,
 input[type="file"]::file-selector-button {
+  height: 1.75rem;
+  box-sizing: border-box;
+  padding: 0 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   background: var(--surface-container);
   color: var(--foreground);
-  padding: 0.35rem 0.75rem;
-  border-radius: var(--radius-sm);
   font-family: var(--font-body);
   font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
-  margin-right: 0.75rem;
+  margin: 0 0.75rem 0 0;
+  vertical-align: middle;
+  line-height: normal;
   transition:
     background 0.15s,
     border-color 0.15s;
 }
 
-input[type="file"]::file-selector-button:hover {
+.form-group input[type="file"]::-webkit-file-upload-button,
+input[type="file"]::-webkit-file-upload-button {
+  height: 1.75rem;
+  box-sizing: border-box;
+  padding: 0 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container);
+  color: var(--foreground);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  margin: 0 0.75rem 0 0;
+  vertical-align: middle;
+  line-height: normal;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.form-group input[type="file"]::file-selector-button:hover,
+input[type="file"]::file-selector-button:hover,
+.form-group input[type="file"]::-webkit-file-upload-button:hover,
+input[type="file"]::-webkit-file-upload-button:hover {
   background: var(--surface-container-high);
   border-color: var(--border-hover);
 }
@@ -1342,6 +1401,7 @@ input[type="file"]::file-selector-button:hover {
 .form-group textarea:focus,
 input[type="text"]:focus,
 input[type="password"]:focus,
+input[type="file"]:focus,
 select:focus,
 .form-select:focus,
 .form-input:focus {
