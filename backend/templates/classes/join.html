@@ -135,18 +135,23 @@
       
       <div id="scratchpad-console-view" style="display: flex; flex-direction: column; height: 100%;">
         <div class="console-header" id="console-header" title="Drag to resize, double-click to toggle">
-          <span class="console-title"><i class="fa-solid fa-desktop"></i> Console Output</span>
+          <div class="console-title-group">
+            <span class="console-title"><i class="fa-solid fa-terminal"></i> Terminal</span>
+          </div>
           <div class="console-actions">
+            <button type="button" id="btn-stop-execution" class="btn btn-danger btn-xs" title="Stop execution (Ctrl+C)" style="display: none;">
+              <i class="fa-solid fa-stop"></i> Stop <kbd>Ctrl+C</kbd>
+            </button>
+            <button type="button" id="btn-clear-console" class="btn btn-outline btn-xs" title="Clear terminal (Ctrl+L)">Clear <kbd>Ctrl+L</kbd></button>
             <button type="button" id="btn-toggle-console" class="btn btn-outline btn-xs" title="Toggle console height">
               <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round">
                 <path d="M7 15l5 5 5-5M7 9l5-5 5 5" />
               </svg>
             </button>
-            <button type="button" id="btn-clear-console" class="btn btn-outline btn-xs">Clear</button>
           </div>
         </div>
-        <pre id="console-output" class="console-output" tabindex="0">Click 'Run' to execute code locally.</pre>
+        <pre id="console-output" class="console-output" tabindex="0"><div class="term-prompt-line"><span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cursor"></span></div></pre>
       </div>
 
       

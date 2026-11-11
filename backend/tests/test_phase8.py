@@ -281,6 +281,7 @@ def test_joined_state_renders_monaco_workspace(client):
     assert b"console-gutter" in response.content
     assert b"gutter-restore-btn" in response.content
     assert b"console-output" in response.content
+    assert b"btn-stop-execution" in response.content
     assert b"compiler-download-overlay" in response.content
     assert b"editor.js" in response.content
 

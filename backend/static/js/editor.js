@@ -15,6 +15,8 @@
   const runStatus = document.getElementById("run-status");
   const consoleOutput = document.getElementById("console-output");
   const clearConsoleBtn = document.getElementById("btn-clear-console");
+  const btnStopExecution = document.getElementById("btn-stop-execution");
+  let isExecuting = false;
 
   const collapseVideoBtn = document.getElementById("btn-collapse-video");
   const collapseEditorBtn = document.getElementById("btn-collapse-editor");
@@ -241,6 +243,16 @@
           }
         },
       );
+
+      monacoInstance.onKeyDown((e) => {
+        if ((e.ctrlKey || e.metaKey) && e.keyCode === monaco.KeyCode.KeyC) {
+          if (isExecuting && monacoInstance.getSelection().isEmpty()) {
+            e.preventDefault();
+            e.stopPropagation();
+            stopExecution("interrupted");
+          }
+        }
+      });
 
       const observer = new MutationObserver(() => {
         if (monacoInstance) {
@@ -475,6 +487,245 @@
     }
   }
 
+  function getCommandLineForLanguage(lang) {
+    switch (lang) {
+      case "python":
+        return "python3 main.py";
+      case "c":
+        return "gcc main.c -o main && ./main";
+      case "cpp":
+        return "g++ main.cpp -o main && ./main";
+      case "java":
+        return "javac Main.java && java Main";
+      default:
+        return "run";
+    }
+  }
+
+  function removeTerminalCursor() {
+    if (!consoleOutput) return;
+    const cursors = consoleOutput.querySelectorAll(".term-cursor");
+    cursors.forEach((c) => c.remove());
+  }
+
+  function appendTerminalPrompt(cmd) {
+    if (!consoleOutput) return;
+    removeTerminalCursor();
+
+    const promptLines = consoleOutput.querySelectorAll(".term-prompt-line");
+    const lastPrompt =
+      promptLines.length > 0 ? promptLines[promptLines.length - 1] : null;
+
+    if (lastPrompt && !lastPrompt.querySelector(".term-cmd")) {
+      lastPrompt.innerHTML = `<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cmd">${escapeHtml(cmd)}</span>`;
+    } else {
+      const promptLine = document.createElement("div");
+      promptLine.className = "term-prompt-line";
+      promptLine.innerHTML = `<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cmd">${escapeHtml(cmd)}</span>`;
+      consoleOutput.appendChild(promptLine);
+    }
+    consoleOutput.appendChild(document.createTextNode("\n"));
+    consoleOutput.scrollTop = consoleOutput.scrollHeight;
+  }
+
+  function appendTerminalDone(durationMs, exitCode) {
+    if (!consoleOutput) return;
+    removeTerminalCursor();
+    const meta = document.createElement("div");
+    meta.className = "term-meta";
+    meta.textContent = `[Process completed in ${durationMs}ms with exit code ${exitCode}]`;
+    consoleOutput.appendChild(meta);
+
+    const nextPrompt = document.createElement("div");
+    nextPrompt.className = "term-prompt-line";
+    nextPrompt.innerHTML =
+      '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cursor"></span>';
+    consoleOutput.appendChild(nextPrompt);
+    consoleOutput.scrollTop = consoleOutput.scrollHeight;
+  }
+
+  function appendTerminalInterrupt() {
+    if (!consoleOutput) return;
+    removeTerminalCursor();
+    const interrupt = document.createElement("div");
+    interrupt.className = "term-interrupt";
+    interrupt.innerHTML = "^C<br>KeyboardInterrupt: Program stopped by user (SIGINT)";
+    consoleOutput.appendChild(interrupt);
+
+    const nextPrompt = document.createElement("div");
+    nextPrompt.className = "term-prompt-line";
+    nextPrompt.innerHTML =
+      '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cursor"></span>';
+    consoleOutput.appendChild(nextPrompt);
+    consoleOutput.scrollTop = consoleOutput.scrollHeight;
+  }
+
+  function appendTerminalCancelPrompt() {
+    if (!consoleOutput) return;
+    removeTerminalCursor();
+
+    const promptLines = consoleOutput.querySelectorAll(".term-prompt-line");
+    const lastPrompt =
+      promptLines.length > 0 ? promptLines[promptLines.length - 1] : null;
+
+    if (lastPrompt && !lastPrompt.querySelector(".term-cmd")) {
+      lastPrompt.innerHTML =
+        '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-interrupt">^C</span>';
+    } else {
+      const cancelLine = document.createElement("div");
+      cancelLine.className = "term-prompt-line";
+      cancelLine.innerHTML =
+        '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-interrupt">^C</span>';
+      consoleOutput.appendChild(cancelLine);
+    }
+    consoleOutput.appendChild(document.createTextNode("\n"));
+
+    const nextPrompt = document.createElement("div");
+    nextPrompt.className = "term-prompt-line";
+    nextPrompt.innerHTML =
+      '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cursor"></span>';
+    consoleOutput.appendChild(nextPrompt);
+    consoleOutput.scrollTop = consoleOutput.scrollHeight;
+  }
+
+  function clearTerminal() {
+    if (!consoleOutput) return;
+    consoleOutput.innerHTML = "";
+    const prompt = document.createElement("div");
+    prompt.className = "term-prompt-line";
+    prompt.innerHTML =
+      '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cursor"></span>';
+    consoleOutput.appendChild(prompt);
+    if (runStatus) runStatus.textContent = "";
+  }
+
+  function parseAnsi(text) {
+    const escaped = escapeHtml(text);
+    const ansiRegex = /\x1b\[([0-9;]*)m/g;
+    let result = "";
+    let lastIndex = 0;
+    let openSpan = false;
+    let match;
+
+    while ((match = ansiRegex.exec(escaped)) !== null) {
+      result += escaped.substring(lastIndex, match.index);
+      lastIndex = ansiRegex.lastIndex;
+      const codes = match[1].split(";").map((c) => parseInt(c, 10) || 0);
+
+      if (openSpan) {
+        result += "</span>";
+        openSpan = false;
+      }
+
+      const classes = [];
+      for (const code of codes) {
+        if (code === 0) {
+          // Reset
+        } else if (code === 1) {
+          classes.push("term-ansi-bold");
+        } else if (code === 2) {
+          classes.push("term-ansi-dim");
+        } else if (code === 31) {
+          classes.push("term-ansi-red");
+        } else if (code === 32) {
+          classes.push("term-ansi-green");
+        } else if (code === 33) {
+          classes.push("term-ansi-yellow");
+        } else if (code === 34) {
+          classes.push("term-ansi-blue");
+        } else if (code === 35) {
+          classes.push("term-ansi-magenta");
+        } else if (code === 36) {
+          classes.push("term-ansi-cyan");
+        } else if (code === 37) {
+          classes.push("term-ansi-white");
+        }
+      }
+
+      if (classes.length > 0) {
+        result += `<span class="${classes.join(" ")}">`;
+        openSpan = true;
+      }
+    }
+
+    result += escaped.substring(lastIndex);
+    if (openSpan) {
+      result += "</span>";
+    }
+    return result.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "");
+  }
+
+  function appendOutput(text, isErr) {
+    if (!consoleOutput) return;
+    removeTerminalCursor();
+
+    const span = document.createElement("span");
+    if (isErr) {
+      span.className = "text-danger";
+    }
+    span.innerHTML = parseAnsi(text);
+    consoleOutput.appendChild(span);
+
+    if (consoleOutput.childNodes.length > 3000) {
+      while (consoleOutput.childNodes.length > 2000) {
+        consoleOutput.removeChild(consoleOutput.firstChild);
+      }
+    }
+    consoleOutput.scrollTop = consoleOutput.scrollHeight;
+  }
+
+  function stopExecution(reason) {
+    if (!isExecuting) return;
+    isExecuting = false;
+
+    if (codeWorker) {
+      try {
+        codeWorker.terminate();
+      } catch (_) {}
+      codeWorker = null;
+    }
+
+    if (executionTimeoutTimer) {
+      clearTimeout(executionTimeoutTimer);
+      executionTimeoutTimer = null;
+    }
+
+    hideExecutionProgress();
+
+    if (currentMode === "challenge") {
+      if (typeof TE.stopAllTests === "function") {
+        TE.stopAllTests();
+      }
+      if (resultStatusBanner) {
+        resultStatusBanner.innerHTML =
+          '<div class="text-xs text-danger"><i class="fa-solid fa-circle-xmark"></i> Tests stopped by user (SIGINT)</div>';
+      }
+      if (btnSubmitSolution) btnSubmitSolution.disabled = false;
+    } else {
+      appendTerminalInterrupt();
+    }
+
+    if (runBtn) {
+      runBtn.disabled = false;
+      runBtn.classList.remove("btn-danger");
+      runBtn.classList.add("btn-primary");
+      runBtn.innerHTML =
+        currentMode === "challenge"
+          ? '<i class="fa-solid fa-flask"></i> Run Tests <kbd>Ctrl+Enter</kbd>'
+          : '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
+    }
+
+    if (btnStopExecution) {
+      btnStopExecution.style.display = "none";
+    }
+
+    if (runStatus) {
+      runStatus.textContent = "Stopped (SIGINT)";
+    }
+
+    initWorker();
+  }
+
   function initWorker() {
     if (codeWorker) {
       codeWorker.terminate();
@@ -506,50 +757,54 @@
       } else if (msg.type === "done") {
         hideExecutionProgress();
         clearTimeout(executionTimeoutTimer);
-        runBtn.disabled = false;
-        runBtn.innerHTML =
-          '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
+        isExecuting = false;
+        if (runBtn) {
+          runBtn.disabled = false;
+          runBtn.classList.remove("btn-danger");
+          runBtn.classList.add("btn-primary");
+          runBtn.innerHTML =
+            '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
+        }
+        if (btnStopExecution) {
+          btnStopExecution.style.display = "none";
+        }
         if (runStatus) {
           runStatus.textContent = `Completed in ${msg.durationMs}ms`;
         }
-        if (consoleOutput && !consoleOutput.textContent.trim()) {
-          appendOutput(
-            `[Program finished with exit code ${msg.exitCode ?? 0} (no output)]\n`,
-            false,
-          );
-        }
+        appendTerminalDone(msg.durationMs, msg.exitCode ?? 0);
       }
     };
 
     codeWorker.onerror = function (err) {
       hideExecutionProgress();
       clearTimeout(executionTimeoutTimer);
+      isExecuting = false;
       appendOutput(`Worker error: ${err.message || String(err)}\n`, true);
-      runBtn.disabled = false;
-      runBtn.innerHTML =
-        '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
+      if (runBtn) {
+        runBtn.disabled = false;
+        runBtn.classList.remove("btn-danger");
+        runBtn.classList.add("btn-primary");
+        runBtn.innerHTML =
+          '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
+      }
+      if (btnStopExecution) {
+        btnStopExecution.style.display = "none";
+      }
       if (runStatus) runStatus.textContent = "Error";
+      const nextPrompt = document.createElement("div");
+      nextPrompt.className = "term-prompt-line";
+      nextPrompt.innerHTML =
+        '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cursor"></span>';
+      consoleOutput.appendChild(nextPrompt);
     };
-  }
-
-  function appendOutput(text, isErr) {
-    if (!consoleOutput) return;
-    if (consoleOutput.textContent === "Click 'Run' to execute code locally.") {
-      consoleOutput.textContent = "";
-    }
-    if (isErr) {
-      const span = document.createElement("span");
-      span.className = "text-danger";
-      span.textContent = text;
-      consoleOutput.appendChild(span);
-    } else {
-      consoleOutput.appendChild(document.createTextNode(text));
-    }
-    consoleOutput.scrollTop = consoleOutput.scrollHeight;
   }
 
   async function executeCode() {
     if (!monacoInstance) return;
+    if (isExecuting) {
+      stopExecution("restart");
+    }
+
     const code = monacoInstance.getValue();
     const lang = langSelect.value;
     const spec = COMPILER_SPECS[lang];
@@ -558,14 +813,20 @@
 
     activeExecutionId++;
     const currentId = activeExecutionId;
+    isExecuting = true;
 
-    if (consoleOutput) {
-      consoleOutput.textContent = "";
+    if (runBtn) {
+      runBtn.disabled = false;
+      runBtn.classList.remove("btn-primary");
+      runBtn.classList.add("btn-danger");
+      runBtn.innerHTML =
+        '<i class="fa-solid fa-stop"></i> Stop <kbd>Ctrl+C</kbd>';
+    }
+    if (btnStopExecution) {
+      btnStopExecution.style.display = "inline-flex";
     }
 
-    runBtn.disabled = true;
-    runBtn.innerHTML =
-      '<i class="fa-solid fa-rotate-right fa-spin"></i> Running…';
+    appendTerminalPrompt(getCommandLineForLanguage(lang));
 
     const cached = await isCompilerCached(spec);
     if (!cached && spec) {
@@ -573,7 +834,12 @@
         runStatus.textContent = "Downloading compiler…";
       }
       const downloaded = await downloadCompilerWithProgress(spec, currentId);
-      if (activeExecutionId !== currentId || !downloaded) return;
+      if (activeExecutionId !== currentId || !downloaded) {
+        if (isExecuting && activeExecutionId === currentId) {
+          stopExecution("download-error");
+        }
+        return;
+      }
     } else {
       showExecutionProgress(
         "Compiling & Running",
@@ -590,17 +856,31 @@
 
     clearTimeout(executionTimeoutTimer);
     executionTimeoutTimer = setTimeout(() => {
-      if (activeExecutionId === currentId) {
+      if (activeExecutionId === currentId && isExecuting) {
         hideExecutionProgress();
+        isExecuting = false;
         appendOutput(
           "\n[Execution timed out: 25 second limit exceeded.]\n",
           true,
         );
         initWorker();
-        runBtn.disabled = false;
-        runBtn.innerHTML =
-          '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
+        if (runBtn) {
+          runBtn.disabled = false;
+          runBtn.classList.remove("btn-danger");
+          runBtn.classList.add("btn-primary");
+          runBtn.innerHTML =
+            '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
+        }
+        if (btnStopExecution) {
+          btnStopExecution.style.display = "none";
+        }
         if (runStatus) runStatus.textContent = "Timed out";
+
+        const nextPrompt = document.createElement("div");
+        nextPrompt.className = "term-prompt-line";
+        nextPrompt.innerHTML =
+          '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cursor"></span>';
+        consoleOutput.appendChild(nextPrompt);
       }
     }, 25000);
 
@@ -614,11 +894,21 @@
 
   if (runBtn) {
     runBtn.addEventListener("click", () => {
+      if (isExecuting) {
+        stopExecution("user-click");
+        return;
+      }
       if (currentMode === "challenge" && activeQuestion) {
         runChallengeTests();
       } else {
         executeCode();
       }
+    });
+  }
+
+  if (btnStopExecution) {
+    btnStopExecution.addEventListener("click", () => {
+      stopExecution("user-stop");
     });
   }
 
@@ -803,7 +1093,7 @@
       if (btnModeScratchpad) btnModeScratchpad.classList.remove("active");
       if (btnSubmitSolution) btnSubmitSolution.style.display = "";
       if (btnResetCode) btnResetCode.style.display = "";
-      if (runBtn) {
+      if (runBtn && !isExecuting) {
         runBtn.innerHTML =
           '<i class="fa-solid fa-flask"></i> Run Tests <kbd>Ctrl+Enter</kbd>';
       }
@@ -819,7 +1109,7 @@
       if (btnModeChallenge) btnModeChallenge.classList.remove("active");
       if (btnSubmitSolution) btnSubmitSolution.style.display = "none";
       if (btnResetCode) btnResetCode.style.display = "none";
-      if (runBtn) {
+      if (runBtn && !isExecuting) {
         runBtn.innerHTML =
           '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
       }
@@ -836,13 +1126,23 @@
   function runChallengeTests(onComplete) {
     if (!activeQuestion || !monacoInstance) return;
 
+    isExecuting = true;
     window.switchDrawerTab("results");
     if (resultStatusBanner) {
       resultStatusBanner.innerHTML =
         '<div class="text-xs text-muted"><i class="fa-solid fa-rotate-right fa-spin"></i> Running test cases...</div>';
     }
     if (runStatus) runStatus.textContent = "Testing…";
-    if (runBtn) runBtn.disabled = true;
+    if (runBtn) {
+      runBtn.disabled = false;
+      runBtn.classList.remove("btn-primary");
+      runBtn.classList.add("btn-danger");
+      runBtn.innerHTML =
+        '<i class="fa-solid fa-stop"></i> Stop <kbd>Ctrl+C</kbd>';
+    }
+    if (btnStopExecution) {
+      btnStopExecution.style.display = "inline-flex";
+    }
     if (btnSubmitSolution) btnSubmitSolution.disabled = true;
 
     const code = monacoInstance.getValue();
@@ -853,9 +1153,19 @@
       code: code,
       language: lang,
       onAllDone: (results, allPassed, durationMs) => {
+        isExecuting = false;
         lastChallengeResults = results;
         activeResultCaseIndex = 0;
-        if (runBtn) runBtn.disabled = false;
+        if (runBtn) {
+          runBtn.disabled = false;
+          runBtn.classList.remove("btn-danger");
+          runBtn.classList.add("btn-primary");
+          runBtn.innerHTML =
+            '<i class="fa-solid fa-flask"></i> Run Tests <kbd>Ctrl+Enter</kbd>';
+        }
+        if (btnStopExecution) {
+          btnStopExecution.style.display = "none";
+        }
         if (btnSubmitSolution) btnSubmitSolution.disabled = false;
         if (runStatus) {
           const passedCount = results.filter((r) => r.passed).length;
@@ -1057,6 +1367,57 @@
   }
 
   window.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === "c" || e.key === "C")) {
+      const isMonaco = monacoInstance && monacoInstance.hasTextFocus();
+      const hasMonacoSel = isMonaco && !monacoInstance.getSelection().isEmpty();
+      const winSel = window.getSelection();
+      const hasWinSel = winSel && winSel.toString().length > 0;
+
+      if (hasMonacoSel || hasWinSel) {
+        return;
+      }
+
+      if (isExecuting) {
+        e.preventDefault();
+        stopExecution("interrupted");
+        return;
+      }
+
+      const activeEl = document.activeElement;
+      if (
+        activeEl === consoleOutput ||
+        (consoleOutput && consoleOutput.contains(activeEl))
+      ) {
+        e.preventDefault();
+        appendTerminalCancelPrompt();
+        return;
+      }
+    }
+
+    if ((e.ctrlKey || e.metaKey) && (e.key === "l" || e.key === "L")) {
+      e.preventDefault();
+      clearTerminal();
+      return;
+    }
+
+    if (e.key === "Escape" && isExecuting) {
+      e.preventDefault();
+      stopExecution("interrupted");
+      return;
+    }
+
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      e.key === "Enter" &&
+      (!monacoInstance || !monacoInstance.hasTextFocus())
+    ) {
+      e.preventDefault();
+      if (runBtn && !runBtn.disabled) {
+        runBtn.click();
+      }
+      return;
+    }
+
     if (e.altKey && (e.key === "q" || e.key === "Q")) {
       e.preventDefault();
       if (!activeQuestion) return;
@@ -1112,8 +1473,7 @@
 
   if (clearConsoleBtn && consoleOutput) {
     clearConsoleBtn.addEventListener("click", () => {
-      consoleOutput.textContent = "Click 'Run' to execute code locally.";
-      if (runStatus) runStatus.textContent = "";
+      clearTerminal();
     });
   }
 

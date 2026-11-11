@@ -11,6 +11,17 @@
 })(typeof self !== "undefined" ? self : this, function () {
   let _codeWorker = null;
   let _executionIdCounter = 0;
+  let _currentRunCancelled = false;
+
+  function stopAllTests() {
+    _currentRunCancelled = true;
+    if (_codeWorker) {
+      try {
+        _codeWorker.terminate();
+      } catch (_) {}
+      _codeWorker = null;
+    }
+  }
 
   function getWorker() {
     if (!_codeWorker) {
@@ -95,6 +106,7 @@
   }
 
   function runAllTests(config) {
+    _currentRunCancelled = false;
     const { question, code, language, onProgress, onAllDone } = config;
     const testCases = question ? question.test_cases || [] : [];
     if (testCases.length === 0) {
@@ -118,6 +130,7 @@
       question.parameters.length === 0;
 
     function runNext() {
+      if (_currentRunCancelled) return;
       if (currentIdx >= testCases.length) {
         const allPassed = passedCount === testCases.length;
         if (typeof onAllDone === "function") {
@@ -244,5 +257,6 @@
     getWorker,
     executeCodeOnce,
     runAllTests,
+    stopAllTests,
   };
 });
