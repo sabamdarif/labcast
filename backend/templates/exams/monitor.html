@@ -323,9 +323,8 @@
 
 <script>
   (function () {
-    var examId = {{exam.pk}
-  };
-  var pollUrl = "{% url 'exams:api-submissions' exam.pk %}";
+    var examId = {{ exam.pk }};
+    var pollUrl = "{% url 'exams:api-submissions' exam.pk %}";
   var detailBaseUrl = "/dashboard/exams/" + examId + "/api/submissions/";
   var infractionBaseUrl = "/dashboard/exams/" + examId + "/api/infractions/";
   var isExamActive = {% if exam.status == "ACTIVE" %}true{% else %} false{% endif %};
@@ -611,5 +610,7 @@
       onCopied();
     }
   }
+
+  window.copyExamUrl = copyExamUrl;
 </script>
 {% endblock %}

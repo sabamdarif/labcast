@@ -425,6 +425,14 @@ def test_teacher_monitoring_and_csv_export(client, teacher, batch):
     assert detail_data["roll_number"] == student.roll_number
     assert detail_data["questions"][0]["code"] == "print('OK')"
 
+    monitor_url = reverse("exams:monitor", kwargs={"pk": exam.pk})
+    resp_monitor = client.get(monitor_url)
+    assert resp_monitor.status_code == 200
+    monitor_html = resp_monitor.content.decode("utf-8")
+    assert f"var examId = {exam.pk};" in monitor_html
+    assert "{{exam.pk}" not in monitor_html
+    assert "copyExamUrl()" in monitor_html
+
     export_url = reverse("exams:export", kwargs={"pk": exam.pk})
     resp_csv = client.get(export_url)
     assert resp_csv.status_code == 200
