@@ -231,6 +231,7 @@
   window.CSRF = "{{ csrf_token }}";
   window.TURN_ICE_SERVERS = JSON.parse(document.getElementById("turn-ice-servers").textContent);
   window.INITIAL_ACTIVE_QUESTION = {{active_question_json | safe}};
+  window.JOIN_TOKEN = "{{ join_token }}";
   {% if student %}
   window.STUDENT_ROLL = "{{ student.roll_number }}";
   window.STUDENT_ATTENDANCE_ID = {{student.pk}};

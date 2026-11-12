@@ -5,6 +5,7 @@ Exam views for teacher question authoring, live monitoring, and student exam tak
 
 import csv
 import json
+import uuid
 from datetime import timedelta
 from typing import Any
 
@@ -19,6 +20,7 @@ from django.views.generic import DetailView, View
 
 from accounts.views import TeacherRequiredMixin
 from classes.models import Batch
+from classes.views import format_away_duration
 
 from .forms import ExamCreateForm
 from .models import (
@@ -272,7 +274,7 @@ class ExamMonitorView(TeacherRequiredMixin, DetailView):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ctx = super().get_context_data(**kwargs)
         exam = self.object
-        participants = (
+        participants = list(
             exam.participants.select_related("student")
             .prefetch_related("submissions__question", "infractions")
             .annotate(
@@ -283,11 +285,21 @@ class ExamMonitorView(TeacherRequiredMixin, DetailView):
             )
             .order_by("roll_number")
         )
+        now = timezone.now()
+        for p in participants:
+            is_left = p.left_at is not None and p.status != ParticipantStatus.SUBMITTED
+            away_sec = p.total_away_seconds
+            if is_left and p.left_at is not None:
+                away_sec += max(int((now - p.left_at).total_seconds()), 0)
+            setattr(p, "is_left", is_left)
+            setattr(p, "away_display", format_away_duration(away_sec) if away_sec > 0 else "")
         total_questions = exam.questions.count()
         ctx["total_questions"] = total_questions
         ctx["participants"] = participants
-        ctx["joined_count"] = participants.count()
-        ctx["submitted_count"] = participants.filter(status=ParticipantStatus.SUBMITTED).count()
+        ctx["joined_count"] = len(participants)
+        ctx["submitted_count"] = sum(
+            1 for p in participants if p.status == ParticipantStatus.SUBMITTED
+        )
         ctx["total_roster"] = exam.batch.students.count()
         ctx["join_url"] = self.request.build_absolute_uri(
             reverse("classes:join", kwargs={"code": exam.code})
@@ -312,8 +324,14 @@ class ExamSubmissionsAPI(TeacherRequiredMixin, View):
             .order_by("roll_number")
         )
         total_questions = exam.questions.count()
+        now = timezone.now()
         rows = []
         for p in participants:
+            is_left = p.left_at is not None and p.status != ParticipantStatus.SUBMITTED
+            away_sec = p.total_away_seconds
+            if is_left and p.left_at is not None:
+                away_sec += max(int((now - p.left_at).total_seconds()), 0)
+            away_display = format_away_duration(away_sec) if away_sec > 0 else ""
             rows.append(
                 {
                     "id": p.pk,
@@ -323,6 +341,9 @@ class ExamSubmissionsAPI(TeacherRequiredMixin, View):
                     "status_display": p.get_status_display(),
                     "is_locked": p.is_locked,
                     "lock_reason": p.lock_reason,
+                    "is_left": is_left,
+                    "total_away_seconds": away_sec,
+                    "away_display": away_display,
                     "joined_at": p.joined_at.strftime("%H:%M"),
                     "submitted_at": p.submitted_at.strftime("%H:%M") if p.submitted_at else "-",
                     "solved_count": getattr(p, "solved_count", 0),
@@ -476,6 +497,7 @@ class ExamExportCSVView(TeacherRequiredMixin, View):
                 "Questions Solved",
                 "Total Questions",
                 "Flags",
+                "Away Time",
                 "Joined At",
                 "Submitted At",
             ]
@@ -500,6 +522,11 @@ class ExamExportCSVView(TeacherRequiredMixin, View):
                     getattr(p, "solved_count", 0),
                     total_q,
                     getattr(p, "infraction_count", 0),
+                    (
+                        format_away_duration(p.total_away_seconds)
+                        if p.total_away_seconds > 0
+                        else "0s"
+                    ),
                     p.joined_at.strftime("%Y-%m-%d %H:%M:%S"),
                     p.submitted_at.strftime("%Y-%m-%d %H:%M:%S")
                     if p.submitted_at
@@ -521,6 +548,16 @@ class ExamWorkspaceView(View):
         if not participant:
             messages.info(request, "Enter your roll number to access the exam.")
             return redirect(f"/accounts/login/?role=student&code={code}")
+
+        session = request.session.get(EXAM_SESSION_KEY) or {}
+        join_token = session.get("join_token")
+        if not join_token:
+            join_token = uuid.uuid4().hex
+            session["join_token"] = join_token
+            request.session[EXAM_SESSION_KEY] = session
+
+        if participant.left_at is not None:
+            participant.mark_rejoined()
 
         if exam.status == ExamStatus.DRAFT:
             return render(
@@ -602,6 +639,7 @@ class ExamWorkspaceView(View):
                 "infraction_count": infraction_count,
                 "is_locked": participant.is_locked,
                 "lock_reason": participant.lock_reason,
+                "join_token": join_token,
             },
         )
 
@@ -779,8 +817,40 @@ class ExamLeaveView(View):
     def post(self, request: HttpRequest, code: str) -> HttpResponse:
         session = request.session.get(EXAM_SESSION_KEY) or {}
         if session.get("exam") == code:
+            exam = Exam.objects.filter(code=code).first()
+            if exam:
+                participant = _current_participant(request, exam)
+                if (
+                    participant
+                    and participant.left_at is None
+                    and participant.status != ParticipantStatus.SUBMITTED
+                ):
+                    participant.mark_left()
             del request.session[EXAM_SESSION_KEY]
         return redirect("accounts:login")
+
+
+class ExamBeaconLeaveView(View):
+    """POST beacon sent via navigator.sendBeacon when student leaves exam workspace."""
+
+    def post(self, request: HttpRequest, code: str) -> HttpResponse:
+        exam = Exam.objects.filter(code=code).first()
+        if not exam or exam.status == ExamStatus.ENDED:
+            return HttpResponse(status=204)
+        session = request.session.get(EXAM_SESSION_KEY) or {}
+        if session.get("exam") != exam.code:
+            return HttpResponse(status=204)
+        token = request.POST.get("join_token") or request.headers.get("X-Join-Token")
+        if not token or token != session.get("join_token"):
+            return HttpResponse(status=204)
+        participant = _current_participant(request, exam)
+        if (
+            participant
+            and participant.left_at is None
+            and participant.status != ParticipantStatus.SUBMITTED
+        ):
+            participant.mark_left()
+        return HttpResponse(status=204)
 
 
 class ExamStatusAPI(View):

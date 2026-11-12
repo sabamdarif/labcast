@@ -1,0 +1,237 @@
+# SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+"""Tests for student attendance lifecycle, leave beacons, and away history tracking."""
+
+from datetime import timedelta
+from unittest.mock import patch
+
+import pytest
+from django.test import Client
+from django.utils import timezone
+
+from accounts.models import User
+from attendance.models import Attendance
+from classes.models import Batch, BatchStudent, LabClass
+from exams.models import Exam, ExamParticipant, ExamStatus, ParticipantStatus
+
+
+def _teacher():
+    return User.objects.create_user(
+        username="life_teacher",
+        password="pass",
+        is_teacher=True,
+    )
+
+
+def _batch(teacher):
+    return Batch.objects.create(name="Batch Lifecycle", teacher=teacher)
+
+
+def _student(batch, roll="101", name="Alice"):
+    return BatchStudent.objects.create(batch=batch, roll_number=roll, name=name)
+
+
+def _class(teacher, batch):
+    return LabClass.objects.create(name="Networking Lab", teacher=teacher, batch=batch)
+
+
+@pytest.mark.django_db
+def test_student_leave_beacon_and_rejoin(client: Client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    cls = _class(teacher, batch)
+    cls.start()
+    student = _student(batch, "101", "Alice")
+
+    # Join via JoinByCodeView
+    res = client.post("/join/", {"code": cls.code, "roll_number": "101"})
+    assert res.status_code == 302
+    attendance = Attendance.objects.get(lab_class=cls, student=student)
+    assert attendance.left_at is None
+    assert attendance.total_away_seconds == 0
+
+    session = client.session
+    join_token = session["labcast_student"]["join_token"]
+    assert join_token
+
+    # Send beacon with valid token
+    beacon_res = client.post(
+        f"/classes/{cls.code}/beacon/leave/",
+        {"join_token": join_token},
+    )
+    assert beacon_res.status_code == 204
+    attendance.refresh_from_db()
+    assert attendance.left_at is not None
+
+    # Simulate 30 seconds away
+    past_leave = timezone.now() - timedelta(seconds=30)
+    Attendance.objects.filter(pk=attendance.pk).update(left_at=past_leave)
+    attendance.refresh_from_db()
+
+    # Rejoin via ClassJoinView GET
+    join_page = client.get(f"/{cls.code}/")
+    assert join_page.status_code == 200
+    attendance.refresh_from_db()
+    assert attendance.left_at is None
+    assert attendance.total_away_seconds >= 30
+    assert attendance.leave_count == 1
+    assert len(attendance.leave_history) == 1
+    assert attendance.leave_history[0]["duration_seconds"] >= 30
+
+
+@pytest.mark.django_db
+def test_beacon_rejects_mismatched_token(client: Client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    cls = _class(teacher, batch)
+    cls.start()
+    student = _student(batch, "102", "Bob")
+
+    client.post("/join/", {"code": cls.code, "roll_number": "102"})
+    attendance = Attendance.objects.get(lab_class=cls, student=student)
+
+    # Beacon with bad token does not mark left
+    res = client.post(
+        f"/classes/{cls.code}/beacon/leave/",
+        {"join_token": "stale-or-wrong-token"},
+    )
+    assert res.status_code == 204
+    attendance.refresh_from_db()
+    assert attendance.left_at is None
+
+
+@pytest.mark.django_db
+def test_rejoin_deduplication_constraint():
+    teacher = _teacher()
+    batch = _batch(teacher)
+    cls = _class(teacher, batch)
+    student = _student(batch, "103", "Charlie")
+
+    att1 = Attendance.objects.create(
+        student=student,
+        lab_class=cls,
+        name=student.name,
+        roll_number=student.roll_number,
+    )
+    assert att1.pk is not None
+
+    # Attempting to create duplicate row violates unique constraint
+    with pytest.raises(Exception):
+        Attendance.objects.create(
+            student=student,
+            lab_class=cls,
+            name=student.name,
+            roll_number=student.roll_number,
+        )
+
+
+@pytest.mark.django_db
+def test_class_stop_bulk_updates_and_deletes_room(client: Client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    cls = _class(teacher, batch)
+    cls.start()
+    s1 = _student(batch, "104", "Dave")
+    s2 = _student(batch, "105", "Eve")
+
+    att1 = Attendance.objects.create(
+        student=s1, lab_class=cls, name=s1.name, roll_number=s1.roll_number
+    )
+    att2 = Attendance.objects.create(
+        student=s2, lab_class=cls, name=s2.name, roll_number=s2.roll_number
+    )
+
+    client.force_login(teacher)
+    with patch("classes.views.delete_room") as mock_delete_room:
+        res = client.post(f"/classes/{cls.code}/stop/")
+        assert res.status_code == 302
+        mock_delete_room.assert_called_once_with(str(cls.room_id))
+
+    att1.refresh_from_db()
+    att2.refresh_from_db()
+    assert att1.left_at is not None
+    assert att2.left_at is not None
+
+
+@pytest.mark.django_db
+def test_exam_beacon_and_rejoin_tracking(client: Client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    student = _student(batch, "106", "Frank")
+    exam = Exam.objects.create(
+        teacher=teacher,
+        batch=batch,
+        title="Midterm",
+        status=ExamStatus.ACTIVE,
+    )
+
+    participant, _ = ExamParticipant.objects.get_or_create(
+        exam=exam,
+        student=student,
+        defaults={"name": student.name, "roll_number": student.roll_number},
+    )
+
+    session = client.session
+    session["labcast_exam"] = {
+        "exam": exam.code,
+        "participant_id": participant.pk,
+    }
+    session.save()
+
+    # Access workspace to initialize join_token
+    res = client.get(f"/exam/{exam.code}/")
+    assert res.status_code == 200
+
+    session = client.session
+    token = session["labcast_exam"]["join_token"]
+    assert token
+
+    # Send beacon
+    beacon_res = client.post(
+        f"/exam/{exam.code}/beacon/leave/",
+        {"join_token": token},
+    )
+    assert beacon_res.status_code == 204
+    participant.refresh_from_db()
+    assert participant.left_at is not None
+
+    # Simulate 40 seconds away
+    past_leave = timezone.now() - timedelta(seconds=40)
+    ExamParticipant.objects.filter(pk=participant.pk).update(left_at=past_leave)
+    participant.refresh_from_db()
+
+    # Rejoin workspace
+    client.get(f"/exam/{exam.code}/")
+    participant.refresh_from_db()
+    assert participant.left_at is None
+    assert participant.total_away_seconds >= 40
+    assert participant.leave_count == 1
+    assert len(participant.leave_history) == 1
+
+
+@pytest.mark.django_db
+def test_exam_export_csv_includes_away_time(client: Client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    student = _student(batch, "107", "Grace")
+    exam = Exam.objects.create(
+        teacher=teacher,
+        batch=batch,
+        title="Final Exam",
+        status=ExamStatus.ENDED,
+    )
+
+    ExamParticipant.objects.create(
+        exam=exam,
+        student=student,
+        name=student.name,
+        roll_number=student.roll_number,
+        total_away_seconds=125,
+        status=ParticipantStatus.SUBMITTED,
+    )
+
+    client.force_login(teacher)
+    res = client.get(f"/dashboard/exams/{exam.pk}/export/")
+    assert res.status_code == 200
+    content = res.content.decode("utf-8")
+    assert "Away Time" in content
+    assert "2m 5s" in content

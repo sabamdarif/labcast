@@ -87,5 +87,10 @@ urlpatterns = [
     ),
     path("exam/<str:code>/finish/", views.ExamFinishView.as_view(), name="finish"),
     path("exam/<str:code>/leave/", views.ExamLeaveView.as_view(), name="leave"),
+    path(
+        "exam/<str:code>/beacon/leave/",
+        views.ExamBeaconLeaveView.as_view(),
+        name="beacon-leave",
+    ),
     path("exam/<str:code>/status/", views.ExamStatusAPI.as_view(), name="status-api"),
 ]

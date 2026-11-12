@@ -209,6 +209,20 @@ class ExamParticipant(models.Model):
     is_locked = models.BooleanField(default=False, db_index=True)
     lock_reason = models.CharField(max_length=255, blank=True)
     locked_at = models.DateTimeField(null=True, blank=True)
+    left_at = models.DateTimeField(null=True, blank=True)
+    total_away_seconds = models.PositiveIntegerField(
+        default=0,
+        help_text="Accumulated seconds spent away from the exam workspace.",
+    )
+    leave_count = models.PositiveIntegerField(
+        default=0,
+        help_text="Number of times the student left/closed the exam tab.",
+    )
+    leave_history = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Chronological list of leave periods during exam.",
+    )
 
     class Meta:
         ordering = ["roll_number"]
@@ -218,6 +232,39 @@ class ExamParticipant(models.Model):
 
     def __str__(self) -> str:
         return f"{self.roll_number} - {self.name} ({self.status})"
+
+    def mark_left(self) -> None:
+        """Atomic leave: only set left_at if currently null."""
+        now = timezone.now()
+        ExamParticipant.objects.filter(pk=self.pk, left_at__isnull=True).update(left_at=now)
+        self.refresh_from_db(fields=["left_at"])
+
+    def mark_rejoined(self) -> None:
+        """Atomic rejoin: calculate away duration, append to history, clear left_at."""
+        if self.left_at is not None:
+            now = timezone.now()
+            away_sec = max(int((now - self.left_at).total_seconds()), 0)
+            if away_sec > 0:
+                history = list(self.leave_history)
+                history.append(
+                    {
+                        "left_at": self.left_at.isoformat(),
+                        "rejoined_at": now.isoformat(),
+                        "duration_seconds": away_sec,
+                    }
+                )
+                self.leave_history = history
+                self.total_away_seconds += away_sec
+                self.leave_count += 1
+            self.left_at = None
+            self.save(
+                update_fields=[
+                    "left_at",
+                    "total_away_seconds",
+                    "leave_count",
+                    "leave_history",
+                ]
+            )
 
     def mark_submitted(self) -> None:
         self.status = ParticipantStatus.SUBMITTED

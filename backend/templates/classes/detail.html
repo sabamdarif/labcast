@@ -245,6 +245,11 @@
             <span class="badge badge-blocked" style="margin-left: 0.35rem;"><i class="fa-solid fa-shield-halved"></i>
               Banned</span>
             {% endif %}
+            {% if row.away_display %}
+            <span class="badge badge-warning" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;">
+              <i class="fa-solid fa-clock-rotate-left"></i> Left for {{ row.away_display }}
+            </span>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}
@@ -255,7 +260,7 @@
 {% else %}
 <div class="card mb-3">
   <div class="card-body pb-0 flex items-center justify-between">
-    <h2>In class now</h2>
+    <h2>Joined students</h2>
     <div class="flex items-center gap-1">
       <button type="button" class="btn btn-xs btn-outline" onclick="fetchRoster()">
         <i class="fa-solid fa-arrows-rotate"></i> Refresh
@@ -275,13 +280,21 @@
       </thead>
       <tbody id="roster-body">
         {% for row in roster %}
-        <tr data-roll="{{ row.roll_number }}" {% if row.is_banned %} class="text-muted" {% endif %}>
+        <tr data-roll="{{ row.roll_number }}" {% if row.is_banned or row.is_left %} class="text-muted" {% endif %}>
           <td class="mono font-semibold">{{ row.roll_number }}</td>
           <td>
             {{ row.name }}
             {% if row.is_banned %}
             <span class="badge badge-blocked" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;">
               <i class="fa-solid fa-shield-halved"></i> Banned
+            </span>
+            {% elif row.is_left %}
+            <span class="badge badge-danger" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;">
+              <i class="fa-solid fa-person-walking-arrow-right"></i> Left
+            </span>
+            {% elif row.away_display %}
+            <span class="badge badge-warning" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;">
+              <i class="fa-solid fa-clock-rotate-left"></i> Left for {{ row.away_display }}
             </span>
             {% endif %}
           </td>
@@ -443,18 +456,18 @@
         }
         if (!tbody || !data.students) return;
 
-        const currentSignature = data.students.map(s => `${s.id}:${s.roll_number}:${s.is_banned ? 1 : 0}`).join(",");
+        const currentSignature = data.students.map(s => `${s.id}:${s.roll_number}:${s.is_banned ? 1 : 0}:${s.is_left ? 1 : 0}:${s.away_display || ''}`).join(",");
         const csrf = (typeof CSRF !== "undefined" && CSRF) ? CSRF : "{{ csrf_token }}";
 
         if (currentSignature !== lastRosterSignature) {
           lastRosterSignature = currentSignature;
           tbody.innerHTML = data.students.length
             ? data.students.map(s => `
-            <tr data-roll="${escapeHtml(s.roll_number)}"${s.is_banned ? ' class="text-muted"' : ''}>
+            <tr data-roll="${escapeHtml(s.roll_number)}"${(s.is_banned || s.is_left) ? ' class="text-muted"' : ''}>
               <td class="mono font-semibold">${escapeHtml(s.roll_number)}</td>
               <td>
                 ${escapeHtml(s.name)}
-                ${s.is_banned ? '<span class="badge badge-blocked" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;"><i class="fa-solid fa-shield-halved"></i> Banned</span>' : ''}
+                ${s.is_banned ? '<span class="badge badge-blocked" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;"><i class="fa-solid fa-shield-halved"></i> Banned</span>' : (s.is_left ? '<span class="badge badge-danger" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;"><i class="fa-solid fa-person-walking-arrow-right"></i> Left</span>' : (s.away_display ? `<span class="badge badge-warning" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;"><i class="fa-solid fa-clock-rotate-left"></i> Left for ${escapeHtml(s.away_display)}</span>` : ''))}
               </td>
               <td class="text-sm text-muted">${new Date(s.joined_at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</td>
               <td class="challenge-status-cell">${getChallengeStatusHtml(s.roll_number)}</td>
@@ -593,7 +606,7 @@
   });
 
   if (IS_ACTIVE) {
-    setInterval(fetchRoster, 4000);
+    setInterval(fetchRoster, 10000);
   }
 </script>
 {% endblock %}

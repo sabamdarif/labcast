@@ -28,6 +28,11 @@ urlpatterns = [
     ),
     path("classes/<code>/status/", views.ClassStatusAPI.as_view(), name="status-api"),
     path("classes/<code>/roster/", views.ClassRosterAPI.as_view(), name="roster-api"),
+    path(
+        "classes/<code>/beacon/leave/",
+        views.ClassBeaconLeaveView.as_view(),
+        name="beacon-leave",
+    ),
     path("classes/<code>/questions/", views.ClassQuestionAPI.as_view(), name="questions-api"),
     path(
         "classes/<code>/questions/<int:pk>/publish/",
@@ -58,6 +63,11 @@ urlpatterns = [
     re_path(r"^(?P<code>\d+)$", views.ClassJoinView.as_view()),
     re_path(r"^(?P<code>\d+)/leave/$", views.ClassLeaveView.as_view(), name="numeric-leave"),
     re_path(r"^(?P<code>\d+)/leave$", views.ClassLeaveView.as_view()),
+    re_path(
+        r"^(?P<code>\d+)/beacon/leave/?$",
+        views.ClassBeaconLeaveView.as_view(),
+        name="numeric-beacon-leave",
+    ),
     re_path(r"^class/(?P<code>\d+)/$", views.ClassJoinView.as_view(), name="legacy-join"),
     re_path(r"^class/(?P<code>\d+)$", views.ClassJoinView.as_view()),
     path("class/<code>/leave/", views.ClassLeaveView.as_view(), name="leave"),

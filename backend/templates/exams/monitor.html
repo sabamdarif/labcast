@@ -214,8 +214,17 @@
             <span class="badge badge-danger" title="{{ p.lock_reason|default:'Locked due to rule violation' }}">
               <i class="fa-solid fa-lock"></i> Locked
             </span>
+            {% elif p.is_left %}
+            <span class="badge badge-danger">
+              <i class="fa-solid fa-person-walking-arrow-right"></i> Left
+            </span>
             {% else %}
             <span class="badge badge-pending">In progress</span>
+            {% endif %}
+            {% if p.away_display %}
+            <span class="badge badge-warning" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;">
+              <i class="fa-solid fa-clock-rotate-left"></i> Left for {{ p.away_display }}
+            </span>
             {% endif %}
           </td>
           <td>
@@ -345,8 +354,13 @@
             statusBadge = '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Submitted</span>';
           } else if (p.is_locked) {
             statusBadge = '<span class="badge badge-danger" title="' + escapeHtml(p.lock_reason || 'Locked due to rule violation') + '"><i class="fa-solid fa-lock"></i> Locked</span>';
+          } else if (p.is_left) {
+            statusBadge = '<span class="badge badge-danger"><i class="fa-solid fa-person-walking-arrow-right"></i> Left</span>';
           } else {
             statusBadge = '<span class="badge badge-pending">In progress</span>';
+          }
+          if (p.away_display) {
+            statusBadge += ' <span class="badge badge-warning" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;"><i class="fa-solid fa-clock-rotate-left"></i> Left for ' + escapeHtml(p.away_display) + '</span>';
           }
 
           var flagHtml = p.infraction_count > 0
@@ -422,7 +436,7 @@
   });
 
   if (isExamActive) {
-    pollInterval = setInterval(pollSubmissions, 4000);
+    pollInterval = setInterval(pollSubmissions, 10000);
   }
 
   window.openStudentModal = function (participantId, roll, name) {

@@ -308,12 +308,12 @@
 <script src="{% static 'js/question_types.js' %}"></script>
 <script>
   window.EXAM_DATA = {
-    examId: {{exam.pk}},
-  saveUrl: "{% url 'exams:api-question' exam.pk %}",
+    examId: {{ exam.pk }},
+    saveUrl: "{% url 'exams:api-question' exam.pk %}",
     csrfToken: "{{ csrf_token }}",
-      allowedLanguages: {{allowed_languages_json | safe} },
-  questions: {{questions_json | safe} }
-};
+    allowedLanguages: {{ allowed_languages_json|safe }},
+    questions: {{ questions_json|safe }}
+  };
 </script>
 <script src="{% static 'js/exam_builder.js' %}"></script>
 {% endblock %}

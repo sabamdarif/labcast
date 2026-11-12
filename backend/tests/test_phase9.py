@@ -152,7 +152,8 @@ def test_roster_api_shows_present_only(client):
     assert response.status_code == 200
     data = response.json()
     names = [s["name"] for s in data["students"]]
-    assert names == ["Present"]
+    assert "Present" in names
+    assert "Left" in names
     assert data["count"] == 1
     cls.delete()
     teacher.delete()

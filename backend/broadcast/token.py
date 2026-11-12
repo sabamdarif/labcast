@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
+# SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """
 LiveKit token generation + a helper to disconnect participants.
 
@@ -84,6 +85,24 @@ def remote_participant(room_id: str, identity: str) -> bool:
     """
     try:
         asyncio.run(_remove_participant(room_id, identity))
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+async def _delete_room(room_id: str) -> None:
+    async with api.LiveKitAPI(
+        settings.LIVEKIT_URL, settings.LIVEKIT_API_KEY, settings.LIVEKIT_API_SECRET
+    ) as lkapi:
+        await lkapi.room.delete_room(api.DeleteRoomRequest(room=room_id))
+
+
+def delete_room(room_id: str) -> bool:
+    """
+    Delete a LiveKit room in one call, disconnecting all participants with ROOM_DELETED.
+    """
+    try:
+        asyncio.run(_delete_room(room_id))
         return True
     except Exception:  # noqa: BLE001
         return False

@@ -34,22 +34,81 @@ class Attendance(models.Model):
     os = models.CharField(max_length=32, blank=True, default="")
     joined_at = models.DateTimeField(auto_now_add=True)
     left_at = models.DateTimeField(null=True, blank=True)
+    is_kicked = models.BooleanField(
+        default=False,
+        help_text="Whether this student was explicitly removed or banned by the teacher.",
+    )
+    total_away_seconds = models.PositiveIntegerField(
+        default=0,
+        help_text="Accumulated seconds spent away from the class across all leave/rejoin cycles.",
+    )
+    leave_count = models.PositiveIntegerField(
+        default=0,
+        help_text="Number of times the student left and rejoined.",
+    )
+    leave_history = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Chronological list of leave periods with ISO timestamps and durations.",
+    )
 
     class Meta:
         ordering = ["joined_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lab_class", "student"],
+                name="unique_student_attendance_per_class",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.name} in {self.lab_class.name}"
 
     @property
     def is_present(self) -> bool:
-        return self.left_at is None
+        return self.left_at is None and not self.is_kicked
+
+    def mark_left(self, is_kicked: bool = False) -> None:
+        """Atomic leave: only set left_at if null, flag kicked if applicable."""
+        now = timezone.now()
+        fields = ["left_at"]
+        if is_kicked:
+            fields.append("is_kicked")
+            Attendance.objects.filter(pk=self.pk).update(left_at=now, is_kicked=True)
+        else:
+            Attendance.objects.filter(pk=self.pk, left_at__isnull=True).update(left_at=now)
+        self.refresh_from_db(fields=fields)
+
+    def mark_rejoined(self) -> None:
+        """Atomic rejoin: calculate away duration, append to history, clear left_at."""
+        if self.left_at is not None:
+            now = timezone.now()
+            away_sec = max(int((now - self.left_at).total_seconds()), 0)
+            if away_sec >= 10:
+                history = list(self.leave_history)
+                history.append({
+                    "left_at": self.left_at.isoformat(),
+                    "rejoined_at": now.isoformat(),
+                    "duration_seconds": away_sec,
+                })
+                self.leave_history = history
+                self.total_away_seconds += away_sec
+                self.leave_count += 1
+            self.left_at = None
+            self.is_kicked = False
+            self.save(
+                update_fields=[
+                    "left_at",
+                    "is_kicked",
+                    "total_away_seconds",
+                    "leave_count",
+                    "leave_history",
+                ]
+            )
 
     def leave(self) -> None:
         """Mark the session as left. Idempotent: keeps the first leave time."""
-        if self.left_at is None:
-            self.left_at = timezone.now()
-            self.save(update_fields=["left_at"])
+        self.mark_left()
 
     @property
     def duration(self) -> timedelta | None:

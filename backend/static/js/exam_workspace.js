@@ -1626,6 +1626,16 @@
     }
   });
 
+  window.addEventListener("pagehide", () => {
+    const code = data.examCode;
+    if (!code) return;
+    const beaconUrl = `/exam/${code}/beacon/leave/`;
+    const fd = new FormData();
+    if (data.joinToken) fd.append("join_token", data.joinToken);
+    if (data.csrfToken) fd.append("csrfmiddlewaretoken", data.csrfToken);
+    navigator.sendBeacon(beaconUrl, fd);
+  });
+
   function setupIntegrityMode() {
     if (data.hasInfractions) {
       activateViolationState();

@@ -9,11 +9,13 @@ class's batch roster; the name is read from that roster and never typed.
 """
 
 import json
+import uuid
+from datetime import datetime
 from typing import Any
 
 from django.contrib import messages
 from django.db import transaction
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -23,6 +25,7 @@ from accounts.views import TeacherRequiredMixin
 from attendance.models import Attendance
 from broadcast.token import (
     browser_livekit_url,
+    delete_room,
     remote_participant,
     student_identity,
     student_token,
@@ -47,7 +50,29 @@ def _teacher_class(request, code: str) -> LabClass:
     return get_object_or_404(LabClass, code=code, teacher=request.user)
 
 
-def _attendance_row(attendance: Attendance, is_banned: bool = False) -> dict[str, Any]:
+def format_away_duration(seconds: int) -> str:
+    """Format total away seconds as human readable (e.g. 45s, 4m, 4m 12s)."""
+    if seconds < 60:
+        return f"{seconds}s"
+    minutes = seconds // 60
+    rem_sec = seconds % 60
+    if rem_sec == 0:
+        return f"{minutes}m"
+    return f"{minutes}m {rem_sec}s"
+
+
+def _attendance_row(
+    attendance: Attendance,
+    is_banned: bool = False,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    if now is None:
+        now = timezone.now()
+    is_left = attendance.left_at is not None and (now - attendance.left_at).total_seconds() >= 10
+    away_sec = attendance.total_away_seconds
+    if is_left and attendance.left_at is not None:
+        away_sec += max(int((now - attendance.left_at).total_seconds()), 0)
+    away_display = format_away_duration(away_sec) if away_sec > 0 else ""
     return {
         "id": attendance.pk,
         "name": attendance.name,
@@ -56,6 +81,9 @@ def _attendance_row(attendance: Attendance, is_banned: bool = False) -> dict[str
         "os": attendance.os,
         "joined_at": attendance.joined_at.isoformat(),
         "is_banned": is_banned,
+        "is_left": is_left,
+        "total_away_seconds": away_sec,
+        "away_display": away_display,
     }
 
 
@@ -98,7 +126,7 @@ def _current_student(request, cls: LabClass):
     attendance_id = session.get("attendance_id")
     if not attendance_id:
         return None
-    return cls.attendance.filter(pk=attendance_id, left_at__isnull=True).first()
+    return cls.attendance.filter(pk=attendance_id).first()
 
 
 def _join_state(cls: LabClass, attendance) -> str:
@@ -132,21 +160,25 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
         ctx = super().get_context_data(**kwargs)
         cls = self.object
         banned_rolls = set(cls.batch.bans.values_list("roll_number", flat=True))
-        present = cls.attendance.filter(left_at__isnull=True)
+        now = timezone.now()
         roster_rows = []
-        seen_rolls = set()
-        for att in present.order_by("joined_at"):
+        for att in cls.attendance.all().order_by("joined_at"):
             setattr(att, "is_banned", att.roll_number in banned_rolls)
+            is_left = att.left_at is not None and (now - att.left_at).total_seconds() >= 10
+            setattr(att, "is_left", is_left)
+            away_sec = att.total_away_seconds
+            if is_left and att.left_at is not None:
+                away_sec += max(int((now - att.left_at).total_seconds()), 0)
+            setattr(att, "away_display", format_away_duration(away_sec) if away_sec > 0 else "")
+            setattr(att, "total_away_seconds_display", away_sec)
             roster_rows.append(att)
-            seen_rolls.add(att.roll_number)
-        for att in cls.attendance.filter(roll_number__in=banned_rolls).order_by("-joined_at"):
-            if att.roll_number not in seen_rolls:
-                setattr(att, "is_banned", True)
-                roster_rows.append(att)
-                seen_rolls.add(att.roll_number)
 
         ctx["roster"] = roster_rows
-        ctx["joined_count"] = present.exclude(roll_number__in=banned_rolls).count()
+        ctx["joined_count"] = (
+            cls.attendance.filter(left_at__isnull=True, is_kicked=False)
+            .exclude(roll_number__in=banned_rolls)
+            .count()
+        )
         ctx["total_students"] = cls.batch.students.count()
         ctx["join_url"] = self.request.build_absolute_uri(
             reverse("classes:join", kwargs={"code": cls.code})
@@ -169,18 +201,29 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
         ctx["allowed_languages_json"] = json.dumps(ctx["allowed_languages"])
 
         if cls.status == ClassStatus.ENDED:
-            attended = {a.roll_number for a in cls.attendance.all()}
+            attended_map = {a.roll_number: a for a in cls.attendance.all()}
             ctx["attendance_rows"] = [
                 {
                     "roll_number": student.roll_number,
                     "name": student.name,
-                    "present": student.roll_number in attended,
+                    "present": student.roll_number in attended_map,
                     "banned": student.roll_number in banned_rolls,
+                    "total_away_seconds": (
+                        attended_map[student.roll_number].total_away_seconds
+                        if student.roll_number in attended_map
+                        else 0
+                    ),
+                    "away_display": (
+                        format_away_duration(attended_map[student.roll_number].total_away_seconds)
+                        if student.roll_number in attended_map
+                        and attended_map[student.roll_number].total_away_seconds > 0
+                        else ""
+                    ),
                 }
                 for student in cls.batch.students.all()
             ]
-            ctx["attendance_count"] = len(attended)
-            ctx["absent_count"] = max(ctx["total_students"] - len(attended), 0)
+            ctx["attendance_count"] = len(attended_map)
+            ctx["absent_count"] = max(ctx["total_students"] - len(attended_map), 0)
         return ctx
 
 
@@ -213,10 +256,8 @@ class ClassStopView(TeacherRequiredMixin, View):
         cls = _teacher_class(request, code)
         if cls.status != ClassStatus.ACTIVE:
             return redirect("classes:detail", code=code)
-        room = str(cls.room_id)
-        for attendance in cls.attendance.filter(left_at__isnull=True):
-            remote_participant(room, student_identity(attendance))
-            attendance.leave()
+        delete_room(str(cls.room_id))
+        cls.attendance.filter(left_at__isnull=True).update(left_at=timezone.now())
         cls.end()
         return redirect("classes:detail", code=code)
 
@@ -256,9 +297,9 @@ class KickStudentView(TeacherRequiredMixin, View):
 
     def post(self, request, code, attendance_id):  # type: ignore[override]
         cls = _teacher_class(request, code)
-        attendance = get_object_or_404(cls.attendance, pk=attendance_id, left_at__isnull=True)
+        attendance = get_object_or_404(cls.attendance, pk=attendance_id)
         remote_participant(str(cls.room_id), student_identity(attendance))
-        attendance.leave()
+        attendance.mark_left(is_kicked=True)
         if _is_json_request(request):
             return JsonResponse(
                 {
@@ -284,7 +325,7 @@ class BanStudentView(TeacherRequiredMixin, View):
             reason=f"banned from '{cls.name}'",
             created_by=request.user,
         )
-        attendance.leave()
+        attendance.mark_left(is_kicked=True)
         if _is_json_request(request):
             return JsonResponse(
                 {
@@ -304,8 +345,7 @@ class UnbanStudentView(TeacherRequiredMixin, View):
         cls = _teacher_class(request, code)
         attendance = get_object_or_404(cls.attendance, pk=attendance_id)
         BannedRoll.unban(cls.batch, attendance.roll_number)
-        attendance.left_at = None
-        attendance.save(update_fields=["left_at"])
+        attendance.mark_rejoined()
         if _is_json_request(request):
             return JsonResponse(
                 {
@@ -337,7 +377,7 @@ class ClassStatusAPI(View):
                 if attendance:
                     if BannedRoll.is_banned(cls.batch, attendance.roll_number):
                         data["student_status"] = "banned"
-                    elif attendance.left_at is not None:
+                    elif attendance.is_kicked or attendance.left_at is not None:
                         data["student_status"] = "kicked"
                     else:
                         data["student_status"] = "active"
@@ -353,17 +393,12 @@ class ClassRosterAPI(TeacherRequiredMixin, View):
         cls = _teacher_class(request, code)
         banned_rolls = set(cls.batch.bans.values_list("roll_number", flat=True))
         students = []
-        seen_rolls = set()
-        for att in cls.attendance.filter(left_at__isnull=True).order_by("joined_at"):
+        now = timezone.now()
+        for att in cls.attendance.all().order_by("joined_at"):
             is_banned = att.roll_number in banned_rolls
-            students.append(_attendance_row(att, is_banned=is_banned))
-            seen_rolls.add(att.roll_number)
-        for att in cls.attendance.filter(roll_number__in=banned_rolls).order_by("-joined_at"):
-            if att.roll_number not in seen_rolls:
-                students.append(_attendance_row(att, is_banned=True))
-                seen_rolls.add(att.roll_number)
+            students.append(_attendance_row(att, is_banned=is_banned, now=now))
         present_count = (
-            cls.attendance.filter(left_at__isnull=True)
+            cls.attendance.filter(left_at__isnull=True, is_kicked=False)
             .exclude(roll_number__in=banned_rolls)
             .count()
         )
@@ -449,7 +484,7 @@ class JoinByCodeView(View):
             )
             return redirect(reverse("accounts:login") + "?role=student")
 
-        attendance = cls.attendance.filter(student=student, left_at__isnull=True).first()
+        attendance = cls.attendance.filter(student=student).first()
         if attendance is None:
             attendance = Attendance.objects.create(
                 student=student,
@@ -457,10 +492,14 @@ class JoinByCodeView(View):
                 name=student.name,
                 roll_number=student.roll_number,
             )
+        else:
+            attendance.mark_rejoined()
 
+        join_token = uuid.uuid4().hex
         request.session[SESSION_KEY] = {
             "class": cls.code,
             "attendance_id": attendance.pk,
+            "join_token": join_token,
         }
         return redirect("classes:join", code=cls.code)
 
@@ -485,16 +524,43 @@ class ClassJoinView(View):
             return redirect("exams:workspace", code=code)
         cls = self._class()
         attendance = _current_student(request, cls)
+
+        if attendance is not None:
+            if BannedRoll.is_banned(cls.batch, attendance.roll_number):
+                session = request.session.get(SESSION_KEY) or {}
+                if session.get("class") == cls.code:
+                    del request.session[SESSION_KEY]
+                messages.error(
+                    request, f"{attendance.roll_number} has been banned from this batch."
+                )
+                return redirect(f"/accounts/login/?role=student&code={cls.code}")
+            if attendance.is_kicked:
+                session = request.session.get(SESSION_KEY) or {}
+                if session.get("class") == cls.code:
+                    del request.session[SESSION_KEY]
+                messages.error(request, "You have been removed from this class by the teacher.")
+                return redirect(f"/accounts/login/?role=student&code={cls.code}")
+            if attendance.left_at is not None:
+                attendance.mark_rejoined()
+
         state = _join_state(cls, attendance)
 
         if state == "joinable":
             messages.info(request, "Enter your roll number to access the class.")
             return redirect(f"/accounts/login/?role=student&code={cls.code}")
 
+        session = request.session.get(SESSION_KEY) or {}
+        join_token = session.get("join_token")
+        if not join_token:
+            join_token = uuid.uuid4().hex
+            session["join_token"] = join_token
+            request.session[SESSION_KEY] = session
+
         context: dict[str, Any] = {
             "lab_class": cls,
             "state": state,
             "form": JoinForm(initial={"code": cls.code}),
+            "join_token": join_token,
         }
         if attendance is not None:
             context["student"] = attendance
@@ -543,7 +609,7 @@ class ClassJoinView(View):
             messages.error(request, f"{roll} has been banned from this batch.")
             return redirect("classes:join", code=code)
 
-        attendance = cls.attendance.filter(student=student, left_at__isnull=True).first()
+        attendance = cls.attendance.filter(student=student).first()
         if attendance is None:
             attendance = Attendance.objects.create(
                 student=student,
@@ -551,9 +617,14 @@ class ClassJoinView(View):
                 name=student.name,
                 roll_number=student.roll_number,
             )
+        else:
+            attendance.mark_rejoined()
+
+        join_token = uuid.uuid4().hex
         request.session[SESSION_KEY] = {
             "class": cls.code,
             "attendance_id": attendance.pk,
+            "join_token": join_token,
         }
         return redirect("classes:join", code=code)
 
@@ -570,6 +641,25 @@ class ClassLeaveView(View):
         if session.get("class") == cls.code:
             del request.session[SESSION_KEY]
         return redirect("classes:join", code=code)
+
+
+class ClassBeaconLeaveView(View):
+    """POST beacon sent via navigator.sendBeacon when student leaves or closes tab."""
+
+    def post(self, request, code):  # type: ignore[override]
+        cls = LabClass.objects.filter(code=code).first()
+        if not cls or cls.status == ClassStatus.ENDED:
+            return HttpResponse(status=204)
+        session = request.session.get(SESSION_KEY) or {}
+        if session.get("class") != cls.code:
+            return HttpResponse(status=204)
+        token = request.POST.get("join_token") or request.headers.get("X-Join-Token")
+        if not token or token != session.get("join_token"):
+            return HttpResponse(status=204)
+        attendance = _current_student(request, cls)
+        if attendance and attendance.left_at is None:
+            attendance.mark_left()
+        return HttpResponse(status=204)
 
 
 class ClassQuestionAPI(TeacherRequiredMixin, View):

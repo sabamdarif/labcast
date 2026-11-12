@@ -338,8 +338,9 @@
     hasInfractions: {% if has_infractions %}true{% else %}false{% endif %},
     infractionCount: {{ infraction_count|default:0 }},
     isLocked: {% if is_locked %}true{% else %}false{% endif %},
-  lockReason: "{{ lock_reason|escapejs }}"
-};
+    lockReason: "{{ lock_reason|escapejs }}",
+    joinToken: "{{ join_token }}"
+  };
 </script>
 <script src="{% static 'js/exam_workspace.js' %}"></script>
 {% endblock %}

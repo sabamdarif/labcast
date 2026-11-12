@@ -1,16 +1,40 @@
 // SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 // Student subscribe-only viewer for LabCast.
-// Polls class status, auto-refreshes on state change, traps back navigation.
+// Event-driven signaling for status changes, unload beacons, traps back navigation.
 // LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID, STATUS_URL injected by Django template.
 
-/* global LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID, STATUS_URL, TURN_ICE_SERVERS, LivekitClient */
+/* global LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID, STATUS_URL, TURN_ICE_SERVERS, LivekitClient, CSRF, JOIN_TOKEN */
 
 const { Room, RoomEvent, Track } = LivekitClient;
 
 let _activeRoom = null;
 let _isBlocked = false;
 let _blockedReason = null;
+let _isLeaving = false;
+let _blockedPollTimer = null;
+
+function startBlockedPolling() {
+  if (_blockedPollTimer || !STATUS_URL) return;
+  _blockedPollTimer = setInterval(async () => {
+    try {
+      const r = await fetch(STATUS_URL);
+      const d = await r.json();
+      if (_isBlocked && _blockedReason === "banned" && d.student_status === "active") {
+        clearInterval(_blockedPollTimer);
+        _blockedPollTimer = null;
+        handleStudentUnbanned();
+      }
+    } catch (_) {}
+  }, 4000);
+}
+
+function stopBlockedPolling() {
+  if (_blockedPollTimer) {
+    clearInterval(_blockedPollTimer);
+    _blockedPollTimer = null;
+  }
+}
 
 function handleStudentBlocked(reasonType) {
   const isBanned = reasonType === "banned";
@@ -18,6 +42,12 @@ function handleStudentBlocked(reasonType) {
   _isBlocked = true;
   _blockedReason = reasonType;
   window._isBlocked = true;
+
+  if (isBanned) {
+    startBlockedPolling();
+  } else {
+    stopBlockedPolling();
+  }
 
   const modal = document.getElementById("student-blocked-modal");
   const title = document.getElementById("blocked-modal-title");
@@ -61,6 +91,7 @@ window.handleStudentBlocked = handleStudentBlocked;
 
 function handleStudentUnbanned() {
   if (!_isBlocked) return;
+  stopBlockedPolling();
   _isBlocked = false;
   _blockedReason = null;
   window._isBlocked = false;
@@ -82,6 +113,7 @@ function handleStudentUnbanned() {
       '<p class="text-success" style="text-align: center; padding: 2rem;">Ban lifted. Reloading...</p>';
   }
   setTimeout(() => {
+    _isLeaving = true;
     location.reload();
   }, 1000);
 }
@@ -89,39 +121,23 @@ window.handleStudentUnbanned = handleStudentUnbanned;
 
 (function setupNavigationPrompt() {
   window.addEventListener("beforeunload", (e) => {
-    if (_isBlocked || window._isBlocked) return;
+    if (_isBlocked || window._isBlocked || _isLeaving) return;
     e.preventDefault();
     e.returnValue = "";
   });
-})();
 
-if (STATUS_URL) {
-  const pollTimer = setInterval(async () => {
-    try {
-      const r = await fetch(STATUS_URL);
-      const d = await r.json();
-      if (
-        _isBlocked &&
-        _blockedReason === "banned" &&
-        d.student_status === "active"
-      ) {
-        handleStudentUnbanned();
-        return;
-      }
-      if (
-        !_isBlocked &&
-        (d.student_status === "banned" || d.student_status === "kicked")
-      ) {
-        handleStudentBlocked(d.student_status);
-        return;
-      }
-      if (d.status === "ENDED") location.reload();
-      if (typeof window.onClassStatusUpdate === "function") {
-        window.onClassStatusUpdate(d);
-      }
-    } catch (_) {}
-  }, 2000);
-}
+  window.addEventListener("pagehide", () => {
+    if (_isBlocked || window._isBlocked || _isLeaving) return;
+    const token = typeof window.JOIN_TOKEN !== "undefined" ? window.JOIN_TOKEN : (typeof JOIN_TOKEN !== "undefined" ? JOIN_TOKEN : "");
+    const csrf = typeof window.CSRF !== "undefined" ? window.CSRF : (typeof CSRF !== "undefined" ? CSRF : "");
+    const roomId = typeof window.ROOM_ID !== "undefined" ? window.ROOM_ID : (typeof ROOM_ID !== "undefined" ? ROOM_ID : "");
+    if (!roomId) return;
+    const data = new FormData();
+    if (token) data.append("join_token", token);
+    if (csrf) data.append("csrfmiddlewaretoken", csrf);
+    navigator.sendBeacon(`/classes/${roomId}/beacon/leave/`, data);
+  });
+})();
 
 function attachVideoControls(container, videoEl) {
   const existing = container.querySelector(".video-controls");
@@ -250,6 +266,11 @@ async function connectViewer() {
     try {
       const str = new TextDecoder().decode(payload);
       const data = JSON.parse(str);
+      if (data.type === "CLASS_ENDED") {
+        _isLeaving = true;
+        location.reload();
+        return;
+      }
       if (data.type === "STUDENT_BANNED" || data.type === "STUDENT_KICKED") {
         const myRoll =
           typeof window.STUDENT_ROLL !== "undefined"
@@ -323,6 +344,17 @@ async function connectViewer() {
 
   room.on(RoomEvent.Disconnected, (reason) => {
     if (_isBlocked) return;
+    const isRoomDeleted =
+      reason === 5 ||
+      reason === 10 ||
+      (typeof LivekitClient.DisconnectReason !== "undefined" &&
+        (reason === LivekitClient.DisconnectReason.ROOM_DELETED ||
+          reason === LivekitClient.DisconnectReason.ROOM_CLOSED));
+    if (isRoomDeleted) {
+      _isLeaving = true;
+      location.reload();
+      return;
+    }
     const isRemoved =
       reason === 4 ||
       (typeof LivekitClient.DisconnectReason !== "undefined" &&

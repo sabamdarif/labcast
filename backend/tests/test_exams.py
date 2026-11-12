@@ -84,6 +84,26 @@ def test_exam_creation_without_title_uses_current_date(client, teacher, batch):
 
 
 @pytest.mark.django_db
+def test_exam_builder_view_renders_valid_json(client, teacher, batch):
+    client.force_login(teacher)
+    exam = Exam.objects.create(
+        teacher=teacher,
+        batch=batch,
+        title="Python Quiz",
+        allowed_languages=["python", "c"],
+    )
+    url = reverse("exams:builder", kwargs={"pk": exam.pk})
+    resp = client.get(url)
+    assert resp.status_code == 200
+    content = resp.content.decode("utf-8")
+    assert "window.EXAM_DATA = {" in content
+    assert 'allowedLanguages: ["python", "c"]' in content
+    assert "questions: []" in content
+    assert "{{allowed_languages_json" not in content
+    assert "{{questions_json" not in content
+
+
+@pytest.mark.django_db
 def test_author_question_and_test_cases(client, teacher, batch):
     client.force_login(teacher)
     exam = Exam.objects.create(
