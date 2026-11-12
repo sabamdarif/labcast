@@ -1258,7 +1258,7 @@
 
   function startLockPolling() {
     if (lockPollInterval || !data.sessionStatusUrl) return;
-    lockPollInterval = setInterval(checkSessionStatus, 2500);
+    lockPollInterval = setInterval(checkSessionStatus, 4000);
   }
 
   function checkSessionStatus() {
