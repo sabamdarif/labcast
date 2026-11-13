@@ -210,12 +210,52 @@
 {% block scripts %}
 {% if state == "pending" %}
 <script>
-  const STATUS_URL = "{% url 'classes:status-api' lab_class.code %}";
-  setInterval(async () => {
-    const r = await fetch(STATUS_URL);
-    const d = await r.json();
-    if (d.status === "ACTIVE" || d.status === "ENDED") location.reload();
-  }, 3000);
+  (function () {
+    const STATUS_URL = "{% url 'classes:status-api' lab_class.code %}";
+    let pollCount = 0;
+    let timerId = null;
+    let isReloading = false;
+
+    async function pollStatus() {
+      if (isReloading) return;
+      try {
+        const r = await fetch(STATUS_URL);
+        const d = await r.json();
+        if (d.status === "ACTIVE" || d.status === "ENDED") {
+          isReloading = true;
+          setTimeout(() => location.reload(), Math.random() * 1500);
+          return;
+        }
+      } catch (_) {}
+
+      pollCount++;
+      scheduleNext();
+    }
+
+    function scheduleNext() {
+      if (isReloading) return;
+      if (timerId) clearTimeout(timerId);
+
+      let delay;
+      if (document.hidden) {
+        delay = 15000;
+      } else if (pollCount < 3) {
+        delay = 3500;
+      } else {
+        delay = 5000 * (0.8 + Math.random() * 0.4);
+      }
+      timerId = setTimeout(pollStatus, delay);
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && !isReloading) {
+        if (timerId) clearTimeout(timerId);
+        pollStatus();
+      }
+    });
+
+    scheduleNext();
+  })();
 </script>
 {% endif %}
 

@@ -14,19 +14,22 @@ let _blockedReason = null;
 let _isLeaving = false;
 let _blockedPollTimer = null;
 
+async function checkBannedStatus() {
+  if (!_isBlocked || _blockedReason !== "banned" || !STATUS_URL) return;
+  try {
+    const r = await fetch(STATUS_URL);
+    const d = await r.json();
+    if (_isBlocked && _blockedReason === "banned" && d.student_status === "active") {
+      stopBlockedPolling();
+      handleStudentUnbanned();
+    }
+  } catch (_) {}
+}
+
 function startBlockedPolling() {
   if (_blockedPollTimer || !STATUS_URL) return;
-  _blockedPollTimer = setInterval(async () => {
-    try {
-      const r = await fetch(STATUS_URL);
-      const d = await r.json();
-      if (_isBlocked && _blockedReason === "banned" && d.student_status === "active") {
-        clearInterval(_blockedPollTimer);
-        _blockedPollTimer = null;
-        handleStudentUnbanned();
-      }
-    } catch (_) {}
-  }, 4000);
+  const delay = document.hidden ? 10000 : 4500;
+  _blockedPollTimer = setInterval(checkBannedStatus, delay);
 }
 
 function stopBlockedPolling() {
@@ -35,6 +38,14 @@ function stopBlockedPolling() {
     _blockedPollTimer = null;
   }
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && _isBlocked && _blockedReason === "banned") {
+    checkBannedStatus();
+    stopBlockedPolling();
+    startBlockedPolling();
+  }
+});
 
 function handleStudentBlocked(reasonType) {
   const isBanned = reasonType === "banned";

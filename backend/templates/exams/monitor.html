@@ -434,8 +434,20 @@
     }
   });
 
+  function scheduleMonitorPoll() {
+    if (pollInterval) clearInterval(pollInterval);
+    var delay = document.hidden ? 25000 : 12000;
+    pollInterval = setInterval(pollSubmissions, delay);
+  }
+
   if (isExamActive) {
-    pollInterval = setInterval(pollSubmissions, 10000);
+    scheduleMonitorPoll();
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) {
+        pollSubmissions();
+      }
+      scheduleMonitorPoll();
+    });
   }
 
   window.openStudentModal = function (participantId, roll, name) {

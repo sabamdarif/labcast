@@ -792,20 +792,60 @@ class ClassQuestionResultsAPI(TeacherRequiredMixin, View):
     def get(self, request, code, pk):  # type: ignore[override]
         cls = _teacher_class(request, code)
         q = get_object_or_404(ClassQuestion, lab_class=cls, pk=pk)
+
+        target_roll = request.GET.get("roll", "").strip()
+        if target_roll:
+            submission = (
+                q.submissions.select_related("attendance")
+                .filter(attendance__roll_number=target_roll)
+                .first()
+            )
+            if not submission:
+                return JsonResponse(
+                    {"status": "error", "message": "Submission not found"}, status=404
+                )
+            return JsonResponse(
+                {
+                    "status": "ok",
+                    "roll_number": submission.attendance.roll_number,
+                    "name": submission.attendance.name,
+                    "passed": submission.passed,
+                    "language": submission.language,
+                    "code": submission.code,
+                    "test_results": submission.test_results,
+                    "submitted_at": submission.submitted_at.strftime("%H:%M:%S"),
+                }
+            )
+
+        is_summary = request.GET.get("summary") == "1"
         joined_count = cls.attendance.filter(left_at__isnull=True).count()
         submissions = q.submissions.select_related("attendance")
-        sub_list = [
-            {
-                "roll_number": s.attendance.roll_number,
-                "name": s.attendance.name,
-                "passed": s.passed,
-                "language": s.language,
-                "code": s.code,
-                "test_results": s.test_results,
-                "submitted_at": s.submitted_at.strftime("%H:%M:%S"),
-            }
-            for s in submissions
-        ]
+
+        if is_summary:
+            sub_list = [
+                {
+                    "roll_number": s.attendance.roll_number,
+                    "name": s.attendance.name,
+                    "passed": s.passed,
+                    "language": s.language,
+                    "submitted_at": s.submitted_at.strftime("%H:%M:%S"),
+                }
+                for s in submissions
+            ]
+        else:
+            sub_list = [
+                {
+                    "roll_number": s.attendance.roll_number,
+                    "name": s.attendance.name,
+                    "passed": s.passed,
+                    "language": s.language,
+                    "code": s.code,
+                    "test_results": s.test_results,
+                    "submitted_at": s.submitted_at.strftime("%H:%M:%S"),
+                }
+                for s in submissions
+            ]
+
         return JsonResponse(
             {
                 "status": "ok",

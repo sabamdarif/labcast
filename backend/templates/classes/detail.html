@@ -448,6 +448,13 @@
     return '<span class="text-muted text-xs">-</span>';
   }
 
+  let _rosterDebounceTimer = null;
+  function triggerRosterUpdate(delay = 500) {
+    if (_rosterDebounceTimer) clearTimeout(_rosterDebounceTimer);
+    _rosterDebounceTimer = setTimeout(fetchRoster, delay);
+  }
+  window.triggerRosterUpdate = triggerRosterUpdate;
+
   function fetchRoster() {
     if (!CODE) return;
     fetch("/classes/" + CODE + "/roster/")
@@ -625,8 +632,21 @@
     }
   });
 
+  let rosterInterval = null;
+  function scheduleRosterInterval() {
+    if (rosterInterval) clearInterval(rosterInterval);
+    const delay = document.hidden ? 30000 : 20000;
+    rosterInterval = setInterval(fetchRoster, delay);
+  }
+
   if (IS_ACTIVE) {
-    setInterval(fetchRoster, 10000);
+    scheduleRosterInterval();
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        fetchRoster();
+      }
+      scheduleRosterInterval();
+    });
   }
 </script>
 {% endblock %}

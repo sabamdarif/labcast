@@ -37,8 +37,23 @@ async function startBroadcast() {
     const ve = viewerEl();
     if (ve) ve.textContent = _room.remoteParticipants.size;
   };
-  _room.on(RoomEvent.ParticipantConnected, updateCount);
-  _room.on(RoomEvent.ParticipantDisconnected, updateCount);
+  _room.on(RoomEvent.ParticipantConnected, () => {
+    updateCount();
+    if (typeof window.triggerRosterUpdate === "function") {
+      window.triggerRosterUpdate(500);
+    }
+  });
+  _room.on(RoomEvent.ParticipantDisconnected, () => {
+    updateCount();
+    if (typeof window.triggerRosterUpdate === "function") {
+      window.triggerRosterUpdate(1500);
+      setTimeout(() => {
+        if (typeof window.triggerRosterUpdate === "function") {
+          window.triggerRosterUpdate(0);
+        }
+      }, 11000);
+    }
+  });
 
   _room.on(RoomEvent.Disconnected, () => {
     setStatus("Disconnected", false);

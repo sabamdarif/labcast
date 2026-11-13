@@ -1017,13 +1017,39 @@
     });
   }
 
+  let resultsPollTimer = null;
+  let resultsPollCount = 0;
+  let lastSubmissionCount = -1;
+
+  function scheduleNextResultsPoll(qId) {
+    if (resultsPollTimer) clearTimeout(resultsPollTimer);
+    const activeQ = getActiveQuestion();
+    if (!activeQ || activeQ.id !== qId) {
+      resultsPollTimer = null;
+      return;
+    }
+
+    let delay;
+    if (document.hidden) {
+      delay = 20000;
+    } else if (resultsPollCount < 4) {
+      delay = 3500;
+    } else {
+      delay = 5500 * (0.8 + Math.random() * 0.4);
+    }
+
+    resultsPollTimer = setTimeout(() => {
+      pollResults(qId);
+    }, delay);
+  }
+
   function checkActiveQuestionBanner() {
     const activeQ = getActiveQuestion();
     if (!activeBanner) return;
 
     if (!activeQ) {
       activeBanner.style.display = "none";
-      clearInterval(resultsPollTimer);
+      if (resultsPollTimer) clearTimeout(resultsPollTimer);
       resultsPollTimer = null;
       return;
     }
@@ -1031,20 +1057,24 @@
     activeBanner.style.display = "block";
     if (activeTitleEl) activeTitleEl.textContent = activeQ.title;
 
+    resultsPollCount = 0;
     pollResults(activeQ.id);
-    if (!resultsPollTimer) {
-      resultsPollTimer = setInterval(() => {
-        const curActive = getActiveQuestion();
-        if (curActive) pollResults(curActive.id);
-      }, 4000);
-    }
   }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      const activeQ = getActiveQuestion();
+      if (activeQ) {
+        pollResults(activeQ.id);
+      }
+    }
+  });
 
   async function pollResults(qId) {
     if (!qId) return;
     try {
       const resp = await fetch(
-        `/classes/${classCode}/questions/${qId}/results/`,
+        `/classes/${classCode}/questions/${qId}/results/?summary=1`,
       );
       const data = await resp.json();
       if (data.status === "ok" && activeStatsEl) {
@@ -1053,15 +1083,30 @@
           &middot; <span class="text-success"><strong>${data.passed_count}</strong> Passed</span>
         `;
 
-        latestSubmissionsMap = {};
+        if (data.submitted_count !== lastSubmissionCount) {
+          lastSubmissionCount = data.submitted_count;
+          resultsPollCount = 0;
+        } else {
+          resultsPollCount++;
+        }
+
         if (Array.isArray(data.submissions)) {
           data.submissions.forEach((s) => {
+            const prev = latestSubmissionsMap[s.roll_number];
+            if (prev && typeof prev.code !== "undefined") {
+              s.code = prev.code;
+              s.test_results = prev.test_results;
+            }
             latestSubmissionsMap[s.roll_number] = s;
           });
         }
         updateRosterChallengeBadges();
       }
-    } catch (_) {}
+    } catch (_) {
+      resultsPollCount++;
+    } finally {
+      scheduleNextResultsPoll(qId);
+    }
   }
 
   window.getStudentChallengeStatusHtml = function (roll) {
@@ -1104,12 +1149,7 @@
     });
   }
 
-  window.viewStudentCode = function (roll) {
-    const sub = latestSubmissionsMap[roll];
-    if (!sub) {
-      alert("No submission found for " + roll);
-      return;
-    }
+  function renderStudentCodeModal(sub) {
     const modal = document.getElementById("student-code-modal");
     if (!modal) return;
 
@@ -1156,6 +1196,37 @@
     }
 
     modal.style.display = "flex";
+  }
+
+  window.viewStudentCode = async function (roll) {
+    const sub = latestSubmissionsMap[roll];
+    if (!sub) {
+      alert("No submission found for " + roll);
+      return;
+    }
+    const activeQ = getActiveQuestion();
+    if (!activeQ) return;
+
+    if (typeof sub.code !== "undefined") {
+      renderStudentCodeModal(sub);
+      return;
+    }
+
+    try {
+      const resp = await fetch(
+        `/classes/${classCode}/questions/${activeQ.id}/results/?roll=${encodeURIComponent(roll)}`,
+      );
+      const detail = await resp.json();
+      if (detail.status === "ok") {
+        sub.code = detail.code;
+        sub.test_results = detail.test_results;
+        renderStudentCodeModal(sub);
+      } else {
+        alert(detail.message || "Failed to load code.");
+      }
+    } catch (err) {
+      alert("Failed to load code: " + err);
+    }
   };
 
   window.closeStudentCodeModal = function () {

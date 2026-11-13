@@ -18,21 +18,55 @@
 
 <script>
   (function () {
-    var code = "{{ exam.code }}";
     var statusUrl = "{% url 'exams:status-api' exam.code %}";
+    var pollCount = 0;
+    var timerId = null;
+    var isReloading = false;
 
     function checkStatus() {
+      if (isReloading) return;
       fetch(statusUrl)
-        .then(function (res) {return res.json();})
+        .then(function (res) { return res.json(); })
         .then(function (data) {
           if (data.status === "ACTIVE") {
-            window.location.reload();
+            isReloading = true;
+            setTimeout(function () {
+              window.location.reload();
+            }, Math.random() * 1500);
+            return;
           }
+          pollCount++;
+          scheduleNext();
         })
-        .catch(function (_) { });
+        .catch(function (_) {
+          pollCount++;
+          scheduleNext();
+        });
     }
 
-    setInterval(checkStatus, 3000);
+    function scheduleNext() {
+      if (isReloading) return;
+      if (timerId) clearTimeout(timerId);
+
+      var delay;
+      if (document.hidden) {
+        delay = 15000;
+      } else if (pollCount < 3) {
+        delay = 3500;
+      } else {
+        delay = 5000 * (0.8 + Math.random() * 0.4);
+      }
+      timerId = setTimeout(checkStatus, delay);
+    }
+
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && !isReloading) {
+        if (timerId) clearTimeout(timerId);
+        checkStatus();
+      }
+    });
+
+    scheduleNext();
   })();
 </script>
 {% endblock %}

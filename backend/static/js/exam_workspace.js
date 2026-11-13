@@ -1256,10 +1256,23 @@
     startLockPolling();
   }
 
-  function startLockPolling() {
-    if (lockPollInterval || !data.sessionStatusUrl) return;
-    lockPollInterval = setInterval(checkSessionStatus, 4000);
+  function scheduleLockPoll() {
+    if (lockPollInterval) clearInterval(lockPollInterval);
+    const delay = document.hidden ? 10000 : 4500;
+    lockPollInterval = setInterval(checkSessionStatus, delay);
   }
+
+  function startLockPolling() {
+    if (!data.sessionStatusUrl) return;
+    scheduleLockPoll();
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (isSessionLocked && !document.hidden) {
+      checkSessionStatus();
+      scheduleLockPoll();
+    }
+  });
 
   function checkSessionStatus() {
     if (!data.sessionStatusUrl) return;

@@ -84,6 +84,20 @@ DATABASES = {
     }
 }
 
+_cache_path = Path(os.environ.get("CACHE_PATH", str(_db_path.parent / "cache")))
+_cache_path.mkdir(parents=True, exist_ok=True)
+
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": str(_cache_path),
+        "TIMEOUT": 172800,
+        "OPTIONS": {
+            "MAX_ENTRIES": 1000,
+        },
+    }
+}
+
 AUTH_USER_MODEL = "accounts.User"
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"

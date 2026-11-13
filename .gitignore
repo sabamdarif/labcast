@@ -23,6 +23,7 @@ node_modules/
 
 # Build artifacts
 backend/staticfiles/
+backend/data/cache/
 
 # Native (NO_DOCKER) runtime state: vendored binaries, logs, pid files
 .labcast/
