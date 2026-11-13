@@ -73,6 +73,9 @@ def _attendance_row(
     if is_left and attendance.left_at is not None:
         away_sec += max(int((now - attendance.left_at).total_seconds()), 0)
     away_display = format_away_duration(away_sec) if away_sec > 0 else ""
+    is_rejoined = not is_left and not is_banned and (
+        attendance.leave_count > 0 or attendance.total_away_seconds > 0
+    )
     return {
         "id": attendance.pk,
         "name": attendance.name,
@@ -82,6 +85,7 @@ def _attendance_row(
         "joined_at": attendance.joined_at.isoformat(),
         "is_banned": is_banned,
         "is_left": is_left,
+        "is_rejoined": is_rejoined,
         "total_away_seconds": away_sec,
         "away_display": away_display,
     }
@@ -171,6 +175,10 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
                 away_sec += max(int((now - att.left_at).total_seconds()), 0)
             setattr(att, "away_display", format_away_duration(away_sec) if away_sec > 0 else "")
             setattr(att, "total_away_seconds_display", away_sec)
+            is_rejoined = not is_left and not att.is_banned and (
+                att.leave_count > 0 or att.total_away_seconds > 0
+            )
+            setattr(att, "is_rejoined", is_rejoined)
             roster_rows.append(att)
 
         ctx["roster"] = roster_rows

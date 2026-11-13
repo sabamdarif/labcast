@@ -60,8 +60,14 @@
   --on-error: #ffffff;
   --error-container: #ffdad6;
   --on-error-container: #93000a;
+  --error-border: #fca5a5;
   --destructive: #ba1a1a;
   --destructive-foreground: #ffffff;
+
+  --warning: #d97706;
+  --warning-bg: #fffbeb;
+  --warning-border: #fde68a;
+  --warning-foreground: #92400e;
 
   
   --outline: #737686;
@@ -172,8 +178,14 @@
   --on-error: #450a0a;
   --error-container: #450a0a;
   --on-error-container: #fca5a5;
+  --error-border: #7f1d1d;
   --destructive: #f87171;
   --destructive-foreground: #ffffff;
+
+  --warning: #fbbf24;
+  --warning-bg: #2d1f04;
+  --warning-border: #78350f;
+  --warning-foreground: #fde68a;
 
   --border: #2b2c2f;
   --border-hover: #3e3e44;
@@ -270,13 +282,13 @@ main.container {
 .alert-danger {
   background: var(--error-container);
   color: var(--on-error-container);
-  border-color: #fca5a5;
+  border-color: var(--error-border);
 }
 
 .alert-warning {
-  background: var(--surface-container-high);
-  color: var(--foreground);
-  border-color: var(--border);
+  background: var(--warning-bg);
+  color: var(--warning-foreground);
+  border-color: var(--warning-border);
 }
 
 
@@ -1575,11 +1587,13 @@ form p input:focus {
   text-transform: capitalize;
   line-height: 1.4;
   border: 1px solid transparent;
+  white-space: nowrap;
 }
 
 .badge-active,
 .badge-approved,
-.badge-present {
+.badge-present,
+.badge-success {
   background: var(--success-bg);
   color: var(--success-foreground);
   border-color: var(--success-border);
@@ -1593,7 +1607,6 @@ form p input:focus {
 
 .badge-secondary,
 .badge-ended,
-.badge-left,
 .badge-rejected {
   background: var(--surface-container-low);
   color: var(--on-surface-variant);
@@ -1602,10 +1615,37 @@ form p input:focus {
 
 .badge-destructive,
 .badge-blocked,
-.badge-revoked {
+.badge-revoked,
+.badge-danger,
+.badge-left {
   background: var(--error-container);
   color: var(--on-error-container);
-  border-color: #fca5a5;
+  border-color: var(--error-border);
+}
+
+.badge-warning,
+.badge-rejoined {
+  background: var(--warning-bg);
+  color: var(--warning-foreground);
+  border-color: var(--warning-border);
+}
+
+.student-name-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  vertical-align: middle;
+  flex-wrap: nowrap;
+}
+
+.student-name-cell .student-name {
+  font-weight: 500;
+}
+
+.student-name-cell .badge {
+  font-size: 0.7rem;
+  padding: 0.15rem 0.5rem;
+  white-space: nowrap;
 }
 
 

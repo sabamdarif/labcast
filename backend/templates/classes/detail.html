@@ -247,7 +247,7 @@
             {% endif %}
             {% if row.away_display %}
             <span class="badge badge-warning" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;">
-              <i class="fa-solid fa-clock-rotate-left"></i> Left for {{ row.away_display }}
+              <i class="fa-solid fa-rotate"></i> Left for {{ row.away_display }}
             </span>
             {% endif %}
           </td>
@@ -283,20 +283,22 @@
         <tr data-roll="{{ row.roll_number }}" {% if row.is_banned or row.is_left %} class="text-muted" {% endif %}>
           <td class="mono font-semibold">{{ row.roll_number }}</td>
           <td>
-            {{ row.name }}
-            {% if row.is_banned %}
-            <span class="badge badge-blocked" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;">
-              <i class="fa-solid fa-shield-halved"></i> Banned
-            </span>
-            {% elif row.is_left %}
-            <span class="badge badge-danger" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;">
-              <i class="fa-solid fa-person-walking-arrow-right"></i> Left
-            </span>
-            {% elif row.away_display %}
-            <span class="badge badge-warning" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;">
-              <i class="fa-solid fa-clock-rotate-left"></i> Left for {{ row.away_display }}
-            </span>
-            {% endif %}
+            <div class="student-name-cell">
+              <span class="student-name">{{ row.name }}</span>
+              {% if row.is_banned %}
+              <span class="badge badge-blocked">
+                <i class="fa-solid fa-shield-halved"></i> Banned
+              </span>
+              {% elif row.is_left %}
+              <span class="badge badge-danger" title="Left class{% if row.away_display %} (away for {{ row.away_display }}){% endif %}">
+                <i class="fa-solid fa-right-from-bracket"></i> Left{% if row.away_display %} ({{ row.away_display }}){% endif %}
+              </span>
+              {% elif row.is_rejoined %}
+              <span class="badge badge-warning" title="Rejoined class (was away for {{ row.away_display }})">
+                <i class="fa-solid fa-rotate"></i> Rejoined{% if row.away_display %} (away {{ row.away_display }}){% endif %}
+              </span>
+              {% endif %}
+            </div>
           </td>
           <td class="text-sm text-muted">{{ row.joined_at|date:"H:i" }}</td>
           <td class="challenge-status-cell"><span class="text-muted text-xs">-</span></td>
@@ -458,18 +460,31 @@
         }
         if (!tbody || !data.students) return;
 
-        const currentSignature = data.students.map(s => `${s.id}:${s.roll_number}:${s.is_banned ? 1 : 0}:${s.is_left ? 1 : 0}:${s.away_display || ''}`).join(",");
+        const currentSignature = data.students.map(s => `${s.id}:${s.roll_number}:${s.is_banned ? 1 : 0}:${s.is_left ? 1 : 0}:${s.is_rejoined ? 1 : 0}:${s.away_display || ''}`).join(",");
         const csrf = (typeof CSRF !== "undefined" && CSRF) ? CSRF : "{{ csrf_token }}";
 
         if (currentSignature !== lastRosterSignature) {
           lastRosterSignature = currentSignature;
           tbody.innerHTML = data.students.length
-            ? data.students.map(s => `
+            ? data.students.map(s => {
+              let badgeHtml = "";
+              if (s.is_banned) {
+                badgeHtml = '<span class="badge badge-blocked"><i class="fa-solid fa-shield-halved"></i> Banned</span>';
+              } else if (s.is_left) {
+                const dur = s.away_display ? ` (${escapeHtml(s.away_display)})` : "";
+                badgeHtml = `<span class="badge badge-danger" title="Left class"><i class="fa-solid fa-right-from-bracket"></i> Left${dur}</span>`;
+              } else if (s.is_rejoined) {
+                const dur = s.away_display ? ` (away ${escapeHtml(s.away_display)})` : "";
+                badgeHtml = `<span class="badge badge-warning" title="Rejoined class"><i class="fa-solid fa-rotate"></i> Rejoined${dur}</span>`;
+              }
+              return `
             <tr data-roll="${escapeHtml(s.roll_number)}"${(s.is_banned || s.is_left) ? ' class="text-muted"' : ''}>
               <td class="mono font-semibold">${escapeHtml(s.roll_number)}</td>
               <td>
-                ${escapeHtml(s.name)}
-                ${s.is_banned ? '<span class="badge badge-blocked" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;"><i class="fa-solid fa-shield-halved"></i> Banned</span>' : (s.is_left ? '<span class="badge badge-danger" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;"><i class="fa-solid fa-person-walking-arrow-right"></i> Left</span>' : (s.away_display ? `<span class="badge badge-warning" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;"><i class="fa-solid fa-clock-rotate-left"></i> Left for ${escapeHtml(s.away_display)}</span>` : ''))}
+                <div class="student-name-cell">
+                  <span class="student-name">${escapeHtml(s.name)}</span>
+                  ${badgeHtml}
+                </div>
               </td>
               <td class="text-sm text-muted">${new Date(s.joined_at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</td>
               <td class="challenge-status-cell">${getChallengeStatusHtml(s.roll_number)}</td>
@@ -492,7 +507,8 @@
                   </form>
                 `}
               </td>
-            </tr>`).join("")
+            </tr>`;
+            }).join("")
             : '<tr id="empty-roster-row"><td colspan="5" class="text-center text-muted" style="padding: 2rem;">No students have joined yet.</td></tr>';
         } else {
           data.students.forEach(s => {
@@ -521,12 +537,13 @@
 
     if (action === "ban") {
       row.classList.add("text-muted");
-      if (nameCell && !nameCell.querySelector(".badge-blocked")) {
+      const nameWrap = nameCell ? (nameCell.querySelector(".student-name-cell") || nameCell) : null;
+      if (nameWrap && !nameWrap.querySelector(".badge-blocked")) {
+        nameWrap.querySelectorAll(".badge").forEach(b => b.remove());
         const badge = document.createElement("span");
         badge.className = "badge badge-blocked";
-        badge.style.cssText = "margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;";
         badge.innerHTML = '<i class="fa-solid fa-shield-halved"></i> Banned';
-        nameCell.appendChild(badge);
+        nameWrap.appendChild(badge);
       }
       if (actionsCell) {
         actionsCell.innerHTML = `
@@ -540,8 +557,9 @@
       }
     } else if (action === "unban") {
       row.classList.remove("text-muted");
-      if (nameCell) {
-        const badge = nameCell.querySelector(".badge-blocked");
+      const nameWrap = nameCell ? (nameCell.querySelector(".student-name-cell") || nameCell) : null;
+      if (nameWrap) {
+        const badge = nameWrap.querySelector(".badge-blocked");
         if (badge) badge.remove();
       }
       if (actionsCell) {

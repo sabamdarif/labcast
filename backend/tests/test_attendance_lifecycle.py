@@ -100,6 +100,66 @@ def test_beacon_rejects_mismatched_token(client: Client):
 
 
 @pytest.mark.django_db
+def test_roster_left_and_rejoined_indicators(client: Client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    cls = _class(teacher, batch)
+    cls.start()
+
+    s1 = _student(batch, "201", "Alice")
+    s2 = _student(batch, "202", "Bob")
+    s3 = _student(batch, "203", "Charlie")
+
+    Attendance.objects.create(
+        student=s1, lab_class=cls, name=s1.name, roll_number=s1.roll_number
+    )
+    Attendance.objects.create(
+        student=s2,
+        lab_class=cls,
+        name=s2.name,
+        roll_number=s2.roll_number,
+        left_at=timezone.now() - timedelta(seconds=20),
+    )
+    Attendance.objects.create(
+        student=s3,
+        lab_class=cls,
+        name=s3.name,
+        roll_number=s3.roll_number,
+        left_at=None,
+        total_away_seconds=45,
+        leave_count=1,
+    )
+
+    client.force_login(teacher)
+
+    roster_res = client.get(f"/classes/{cls.code}/roster/")
+    assert roster_res.status_code == 200
+    data = roster_res.json()
+    student_map = {s["roll_number"]: s for s in data["students"]}
+
+    assert student_map["201"]["is_left"] is False
+    assert student_map["201"]["is_rejoined"] is False
+
+    assert student_map["202"]["is_left"] is True
+    assert student_map["202"]["is_rejoined"] is False
+    assert student_map["202"]["away_display"] != ""
+
+    assert student_map["203"]["is_left"] is False
+    assert student_map["203"]["is_rejoined"] is True
+    assert student_map["203"]["away_display"] == "45s"
+
+    detail_res = client.get(f"/classes/{cls.code}/")
+    assert detail_res.status_code == 200
+    content = detail_res.content.decode("utf-8")
+
+    assert "student-name-cell" in content
+    assert "badge-danger" in content
+    assert "Left" in content
+    assert "badge-warning" in content
+    assert "Rejoined" in content
+
+
+@pytest.mark.django_db
 def test_rejoin_deduplication_constraint():
     teacher = _teacher()
     batch = _batch(teacher)

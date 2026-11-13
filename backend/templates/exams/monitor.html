@@ -216,14 +216,14 @@
             </span>
             {% elif p.is_left %}
             <span class="badge badge-danger">
-              <i class="fa-solid fa-person-walking-arrow-right"></i> Left
+              <i class="fa-solid fa-right-from-bracket"></i> Left
             </span>
             {% else %}
             <span class="badge badge-pending">In progress</span>
             {% endif %}
             {% if p.away_display %}
             <span class="badge badge-warning" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;">
-              <i class="fa-solid fa-clock-rotate-left"></i> Left for {{ p.away_display }}
+              <i class="fa-solid fa-rotate"></i> Left for {{ p.away_display }}
             </span>
             {% endif %}
           </td>
@@ -354,12 +354,12 @@
           } else if (p.is_locked) {
             statusBadge = '<span class="badge badge-danger" title="' + escapeHtml(p.lock_reason || 'Locked due to rule violation') + '"><i class="fa-solid fa-lock"></i> Locked</span>';
           } else if (p.is_left) {
-            statusBadge = '<span class="badge badge-danger"><i class="fa-solid fa-person-walking-arrow-right"></i> Left</span>';
+            statusBadge = '<span class="badge badge-danger"><i class="fa-solid fa-right-from-bracket"></i> Left</span>';
           } else {
             statusBadge = '<span class="badge badge-pending">In progress</span>';
           }
           if (p.away_display) {
-            statusBadge += ' <span class="badge badge-warning" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;"><i class="fa-solid fa-clock-rotate-left"></i> Left for ' + escapeHtml(p.away_display) + '</span>';
+            statusBadge += ' <span class="badge badge-warning" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;"><i class="fa-solid fa-rotate"></i> Left for ' + escapeHtml(p.away_display) + '</span>';
           }
 
           var flagHtml = p.infraction_count > 0
