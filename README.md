@@ -1,470 +1,311 @@
+<!--
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Overview, usage, and deployment instructions for LabCast.
+-->
+
 # LabCast
 
-A browser-only classroom screen-broadcasting system for a college LAN. A teacher
-shares a screen/window/tab, and student browsers watch it live via
-LiveKit WebRTC with Django as the control plane.
+LabCast is a browser app for college labs and classrooms. Teachers share a
+screen, window, or browser tab, run coding practice during class, and prepare
+coding exams. Students join as guests from the class roster using a private
+link or a room code and private passcode. Their display name comes from the
+roster.
 
-**Django = control, LiveKit = media.** Django never carries video.
+The landing page offers **Join a class or exam** and **Teacher Sign In**.
+Operators invite teachers by email. Teachers can verify their address and
+choose a password, or continue with Google when Google sign-in is configured.
+LabCast supports password resets, attendance records, roster CSV imports,
+and exam result exports.
 
-## Architecture
+## Choose a deployment
 
-```
-College LAN
-    │
-Central Switch
-    │
-┌───┴──────────────────────────┐
-│   Main Server (fixed IP)     │
-│  ┌──────┐ ┌──────┐ ┌──────┐  │
-│  │Caddy │ │Django│ │LiveKit│  │
-│  │HTTPS │ │Ctrl  │ │SFU   │  │
-│  └──┬───┘ └──┬───┘ └──┬───┘  │
-└─────┼────────┼────────┼──────┘
-      │        │        │
-   HTTPS    API      WebRTC
-      └────────┴────────┘
-         Student Browsers
-```
+| Mode                                                | Use it for                                        | What runs                                                                             |
+| --------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [Local Docker](#local-docker)                       | Development and classroom broadcast testing       | Caddy, Django, LiveKit, and SQLite                                                    |
+| [Local without Docker](#local-without-docker)       | Development with native processes                 | Caddy, Django, LiveKit, and a separate SQLite database                                |
+| [Production or staging](#production-or-staging)     | Public access and verified exams                  | Caddy, Django, LiveKit, PostgreSQL, Redis, and a worker connected to a private grader |
+| [Verified exams on a LAN](#verified-exams-on-a-lan) | Exams in classrooms with no internet during class | The production stack with local DNS, trusted HTTPS, and a LAN grader                  |
 
-## Prerequisites
+Caddy is the browser entry point for pages and LiveKit signaling at
+`/livekit`. Browsers exchange WebRTC media directly with LiveKit, with TURN
+relay when needed. Django manages accounts, admissions, attendance, and exams.
+The JavaScript, CSS, icons, and editor assets are served from LabCast.
 
-- Linux server with **wired 1 Gbps Ethernet**, static IP, sleep disabled
-- Either **Docker + Docker Compose** (default) or nothing but `uv` for the
-  native run mode, see [Running without Docker](#running-without-docker)
-- A central switch with all classrooms and the server home-run to it
-- Students and server on the same LAN, no NAT between them
-- Chrome/Edge/Firefox on teacher and student machines
+## Local Docker
 
-## Setup
+Use a Linux host with Docker and Docker Compose. For classroom viewing,
+give the server a stable LAN address, preferably on wired Ethernet.
 
-### 1. Clone and configure
+### Configure and start
 
-```bash
-git clone <your-repo-url> && cd labcast
+```sh
+git clone https://github.com/sabamdarif/labcast.git
+cd labcast
 cp .env.example .env
 ```
 
-Edit `.env` with your secrets and server IP. At minimum:
+Edit `.env` before starting.
 
-| Variable                                 | What to set                                                                                       |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `SECRET_KEY`                             | `python3 -c "import secrets; print(secrets.token_urlsafe(64))"`                                   |
-| `ALLOWED_HOSTS`                          | Add your server's LAN IP, e.g. `192.168.1.100,localhost,127.0.0.1`                                |
-| `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | Set strong random values in `.env` (`LIVEKIT_API_SECRET` must be at least 32 characters) |
-| `LIVEKIT_URL`                            | `ws://livekit:7880` (container-to-container, leave as-is)                                         |
-| `CADDY_EMAIL`                            | Your email for Let's Encrypt (only matters if you enable HTTPS later)                             |
+| Setting                                    | Local value                                                                                              |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `SECRET_KEY`                               | Generate a random value with `python3 -c 'import secrets; print(secrets.token_urlsafe(64))'`.            |
+| `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` | Generate both with the command below. The secret must be at least 32 bytes.                              |
+| `ALLOWED_HOSTS`                            | Include the hostnames you use to open LabCast, such as `localhost` and your LAN hostname.                |
+| `DEBUG`                                    | Set `True` for the local test account setup below.                                                       |
+| `SECURE_SSL_REDIRECT` and `SECURE_COOKIES` | Use `False` for loopback HTTP. Set both to `True` for an HTTPS-only local deployment with `DEBUG=False`. |
 
-**LiveKit node IP: two places, kept in sync by the script.** LiveKit does
-**not** expand environment variables inside `livekit/config/livekit.yaml`,
-so `node_ip: ${LIVEKIT_NODE_IP}` would be rejected as an invalid IP and the
-container crash-loops, so the literal there must also be mirrored in `.env`'s
-`LIVEKIT_NODE_IP`. You don't maintain that by hand: `./labcast check` (which
-`up` runs on every start) detects this machine's address, rewrites both
-files, and recreates the livekit container if it was running. So instead of
-the old "edit two files whenever DHCP moves the lease" ritual:
+For this self-hosted LiveKit server, generate both credentials locally.
 
-```bash
-./labcast up          # detects and syncs automatically
+```sh
+python3 -c 'import secrets; print("LIVEKIT_API_KEY=" + secrets.token_hex(16)); print("LIVEKIT_API_SECRET=" + secrets.token_hex(32))'
 ```
 
-Overrides:
+Replace the two existing lines in `.env` with the printed lines. Use the
+same credentials for Django and LiveKit, which the launcher configures
+from `.env`. Then start LabCast.
 
-- `NODE_IP=<ip> ./labcast up`: force a specific address once.
-- On a **public host**, set `LIVEKIT_NODE_IP=<public-ip>` in `.env`: a
-  public declaration is honoured and never replaced by the machine's
-  private interface address.
-
-### 2. Download the LiveKit browser client
-
-The LAN has no internet during class, so the JS SDK is vendored.
-
-```bash
-cd backend
-uv run python ../scripts/helpers/download_livekit_client.py
-cd ..
-```
-
-This downloads `backend/static/js/livekit-client.umd.min.js` (~1 MB). Run once
-with internet access before deploying.
-
-### 3. Build and start
-
-```bash
-docker compose up -d
-```
-
-Or, if you want the management script to run pre-flight checks and launch:
-
-```bash
+```sh
 ./labcast up
 ```
 
-See [Management commands](#management-commands) below.
+The launcher checks prerequisites, syncs LiveKit's advertised LAN address,
+applies migrations, prints the site URLs, and follows the logs. Press
+`Ctrl+C` to leave the log view. Docker keeps the services running. Use
+`NODE_IP=192.168.1.100 ./labcast up` to pin the media address when needed.
 
-### 4. Create your first teacher account
+The LiveKit browser bundle and Monaco editor are included in the checkout.
+See the [asset instructions](scripts/README.md) if you need to refresh them.
 
-```bash
-./labcast add-teacher --username saba --password 1234
+### Create a local test teacher
+
+Run the following in a second terminal with the server running and `DEBUG=True`.
+
+```sh
+./labcast add-teacher --username teacher --email teacher@example.test --password 'local-test-password'
 ```
 
-That is the only way teacher accounts are created; there is no admin panel.
+Open [the local portal](http://localhost/accounts/login/), choose
+**Teacher Sign In**, and enter `teacher@example.test` and the test password.
+Use a separate browser profile or private window to test student guest access.
+The default local stack supports broadcasts, practice, and exam authoring.
+Starting an exam requires the [verified deployment](#production-or-staging).
 
-The server is now running. Three services:
+### Use LabCast from another device
 
-| Service | Port            | Purpose                          |
-| ------- | --------------- | -------------------------------- |
-| Caddy   | 80 (LAN)        | Reverse proxy, HTTPS termination |
-| Django  | 8000 (internal) | Control plane                    |
-| LiveKit | 7880-7883       | WebRTC media                     |
+Use a hostname that resolves to the server on the LAN and include it in
+`ALLOWED_HOSTS`. For example, to use `labcast.home.arpa`, change the HTTPS
+site label in [the local Caddyfile](caddy/Caddyfile) to
+`https://labcast.home.arpa:{$LABCAST_HTTPS_PORT:443}` and keep `tls internal`.
+After creating the test teacher, set `DEBUG=False`, `SECURE_SSL_REDIRECT=True`,
+and `SECURE_COOKIES=True` in `.env`, then run
+`DOMAIN=labcast.home.arpa ./labcast up` again. Install the Caddy root CA
+certificate on classroom devices and open the same HTTPS origin on each
+device. Share guest links generated on that origin. Screen sharing requires
+a secure browser context. During loopback development, the teacher can
+share from localhost over HTTP.
+[Caddy local HTTPS](https://caddyserver.com/docs/automatic-https#local-https) ·
+[Screen Capture specification](https://www.w3.org/TR/screen-capture/#dom-mediadevices-getdisplaymedia)
 
-## Management commands
+In Docker, copy the public root certificate after Caddy has started.
 
-`./labcast` wraps operations with pre-flight checks and a URL cheat sheet. Run these from the repo root.
-
-### Recommended sequence
-
-```bash
-./labcast up        # typical start: checks, launch, URLs, logs
-./labcast down      # stop the server (containers removed, data volume kept)
-./labcast restart   # down then up, for config/.env changes
-./labcast logs      # follow live logs while the server runs
-./labcast check     # re-run the pre-flight checks anytime
-./labcast urls      # re-print the accessible URLs whenever you need them
+```sh
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./labcast-local-root.crt
 ```
 
-| Command             | What it does                                                                                                                                                                                           |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `./labcast up`      | Runs everything needed for a first start: **check → start → URLs → live logs**. Press `Ctrl+C` to stop viewing logs; services keep running.                                                           |
-| `./labcast check`   | Pre-flight: Docker installed & running, Compose available, ports free, `.env` present with a real `SECRET_KEY`, LiveKit JS bundle downloaded, config files exist. Exits non-zero if anything is wrong. |
-| `./labcast urls`    | Prints every URL you can reach: HTTP/HTTPS, IP-based and domain-based, LiveKit dashboard.                                                                                                              |
-| `./labcast down`    | Stops and removes containers. The `data` volume (SQLite DB) is **kept**.                                                                                                                               |
-| `./labcast restart` | `down` then `up`, use after editing `.env` or `docker-compose.yml`. `caddy/Caddyfile` and `livekit/config/livekit.yaml` are handled by `up` itself (see below).                                       |
-| `./labcast logs`    | `docker compose logs -f`: live output of all three services.                                                                                                                                          |
+Allow the browsers to reach LiveKit on TCP 7881 and UDP 7882. If the page
+opens but video fails, check the advertised `LIVEKIT_NODE_IP`, network
+isolation between clients, and the host firewall.
 
-An optional domain is configurable:
+### Stop and troubleshoot
 
-```bash
-DOMAIN=myclass.local ./labcast up
-```
+| Command               | Purpose                                                                         |
+| --------------------- | ------------------------------------------------------------------------------- |
+| `./labcast check`     | Check Docker, settings, assets, and ports. Sync the LAN media address.          |
+| `./labcast urls`      | Print the site addresses.                                                       |
+| `./labcast logs`      | Follow service logs.                                                            |
+| `docker compose stop` | Stop the local containers and keep their volumes. Run `./labcast up` to resume. |
 
-Crash recovery is handled by Docker itself: every service runs with
-`restart: unless-stopped`, so a crashed container comes back automatically
-(and the Django container's health check gates it). No manual babysitting.
+**The local Docker commands `./labcast down`, `./labcast restart`, and
+`./labcast clean` remove the SQLite data volume.** Use `docker compose stop`
+when you want to keep local data. SQLite lives at `/data/labcast.db` in the
+Django container.
 
-### Editing mounted config files
+After editing `caddy/Caddyfile` or `livekit/config/livekit.yaml`, rerun
+`./labcast up` so it can recreate affected containers if the editor replaced
+a mounted file. If a service fails to start, inspect it with
+`docker compose logs django` or `docker compose logs livekit`.
 
-`caddy/Caddyfile` and `livekit/config/livekit.yaml` are single-file bind mounts,
-and Docker pins a bind mount to the file's **inode**. Editors that save by
-writing a temp file and renaming it leave a new inode on the host while the
-container keeps reading the old one, so the edit appears to do nothing, even
-after `caddy reload`. `./labcast up` / `./labcast check` compare the host and
-container inodes and recreate the affected service when they differ, so just
-edit the file and re-run `./labcast up`.
+## Local without Docker
 
-### First start gotcha
+Use the same `.env` setup. On the first start, the script checks for `uv`,
+Caddy, and `livekit-server`, and offers to install missing dependencies.
+Prepare the dependencies while the host has internet access.
 
-Services report healthy only after their health checks pass (~30-60 s). If
-`make up` reports a service stuck unhealthy, check its logs:
-
-```bash
-docker compose logs <service>
-```
-
-The two historical culprits on a fresh install: LiveKit API key/secret must be
-set in `.env` (`LIVEKIT_API_SECRET` must be at least 32 characters), and the
-LiveKit browser client must have been downloaded (`scripts/helpers/download_livekit_client.py`).
-
-## Running without Docker
-
-`NO_DOCKER=1` runs Caddy, LiveKit, and Django as ordinary processes on this
-machine. You do not need to install anything first: `up` checks for each
-dependency and installs what is missing after asking.
-
-```bash
+```sh
 NO_DOCKER=1 ./labcast up
 ```
 
-What it looks for, and what it does when a tool is absent:
+Open [the native portal](http://localhost:8080/accounts/login/). Run
+`NO_DOCKER=1 ./labcast add-teacher` in another terminal with the same
+`--username`, `--email`, and `--password` arguments shown above.
+Use `NO_DOCKER=1 ./labcast logs` for service logs. Press `Ctrl+C` in the
+terminal running `up` to stop the processes.
 
-| Dependency       | Used for                                  | If missing                                                                   |
-| ---------------- | ----------------------------------------- | ---------------------------------------------------------------------------- |
-| `uv`             | installs the Python deps from `uv.lock`   | installs via the standalone installer, then the OS package manager           |
-| `caddy`          | TLS + proxies `/livekit` to LiveKit       | OS package manager, else downloads the official release into `.labcast/bin/` |
-| `livekit-server` | screen-share media + signaling            | downloads the pinned release into `.labcast/bin/`                            |
+| Listener                   | Default | Override            |
+| -------------------------- | ------- | ------------------- |
+| Caddy HTTP                 | 8080    | `HOST_HTTP_PORT`    |
+| Caddy HTTPS                | 8443    | `HOST_HTTPS_PORT`   |
+| Caddy tunnel               | 8081    | `HOST_TUNNEL_PORT`  |
+| Django upstream            | 8000    | `HOST_DJANGO_PORT`  |
+| LiveKit signaling upstream | 7880    | `HOST_LIVEKIT_PORT` |
 
-Every check is idempotent: a tool already on `PATH`, or already vendored in
-`.labcast/bin/`, is used as-is and nothing is re-downloaded. A vendored
-`livekit-server` is version-pinned, so an older copy is replaced.
+Native mode keeps its tools, logs, configuration, and Python environment in
+`.labcast/`. It stores SQLite in `backend/data/labcast.db`. The Docker and
+native databases are separate. Stop the database writer before copying
+SQLite files.
 
-Answers to the prompts can be pre-granted for unattended setup:
+## Production or staging
 
-```bash
-NO_DOCKER=1 ASSUME_YES=1 ./labcast up
+Use a Linux VM with Docker Compose, a stable public address, and a DNS name
+for LabCast. Deploy the grader on a private Linux VM with Docker and the
+gVisor `runsc` runtime. Set up SMTP for invitations, verification, and
+password resets. If you enable Google sign-in, register this OAuth callback
+for each deployment hostname.
+
+```text
+https://<host>/accounts/auth/google/login/callback/
 ```
 
-**Ports.** Binding `:80`/`:443` needs root, so the native run uses ports above 1024. Override any of them:
+Copy `.env.example` to a protected file and fill in the deployment settings.
 
-| What            | Default | Variable            |
-| --------------- | ------- | ------------------- |
-| HTTP            | 8080    | `HOST_HTTP_PORT`    |
-| HTTPS           | 8443    | `HOST_HTTPS_PORT`   |
-| Tunnel listener | 8081    | `HOST_TUNNEL_PORT`  |
-| Django          | 8000    | `HOST_DJANGO_PORT`  |
-| LiveKit         | 7880    | `HOST_LIVEKIT_PORT` |
+| Setting                                                                                    | What to configure                                                                  |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| `LABCAST_PUBLIC_HOST`, `LIVEKIT_NODE_IP`                                                   | The DNS hostname without a scheme or port, and the IP that browsers use for media. |
+| `SECRET_KEY`, `POSTGRES_PASSWORD`                                                          | Separate random secrets for Django and PostgreSQL.                                 |
+| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`                                                    | Generate a fresh pair for each deployment using the [command above](#configure-and-start). |
+| `GRADER_URL`, `GRADER_KEY`                                                                 | The private grader URL and the secret shared with the grader service.              |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL` | Your SMTP server and sender settings.                                              |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                                                 | Credentials for Google sign-in.                                                    |
+| `TURN_SECRET`                                                                              | The secret shared with the separately deployed coturn relay.                       |
 
-```bash
-NO_DOCKER=1 HOST_HTTP_PORT=9000 ./labcast up
+```sh
+export LABCAST_ENV_FILE=/secure/location/labcast.env
+./labcast production config --quiet
+./labcast production up -d --build
+./labcast production ps
+./labcast production exec django /opt/labcast/bin/python manage.py check --deploy
+./labcast production exec django /opt/labcast/bin/python manage.py bootstrap_operator --email operator@example.edu
 ```
 
-**Native layout.** Everything the run generates lives in `.labcast/`
-(gitignored): vendored binaries in `bin/`, its own Python venv in `venv/`, pid
-files in `run/`, and logs in `log/`. The venv is deliberately separate from
-`backend/.venv`: Docker populates that one as root, so sharing it would break
-whichever mode ran second. `./labcast logs` tails the native logs;
-`Ctrl+C` stops everything.
+The production launcher uses [compose.production.yml](compose.production.yml).
+A one-off service applies migrations before Django and the worker start.
+Caddy uses TCP 80 for HTTP and TCP 443 for HTTPS. LiveKit accepts media on TCP
+7881 and UDP 7882. For TURN fallback, configure coturn with trusted TLS on
+TCP 5349 on the same hostname. Keep Django, LiveKit signaling, PostgreSQL,
+and Redis on the private Compose network. Allow access to the grader's
+TCP 8090 only from the application host.
 
-**The database is not shared with Docker.** Docker keeps SQLite on the `data`
-volume at `/data/labcast.db`; the native run uses `backend/data/labcast.db`.
-Two SQLite writers on one file corrupt it, so each mode has its own. To move
-data across, copy the file while the other mode is stopped.
+Check `/ready/` over HTTPS to confirm Django can reach PostgreSQL and Redis.
+Verify the private grader separately. Sign in with the operator email once
+bootstrap completes and use **Teacher invitations** in the account menu.
+Enter a legacy teacher's username when inviting that account to preserve
+its batches, classes, and exams.
 
-**`SECURE_SSL_REDIRECT` / `SECURE_COOKIES`** are honoured from `.env` in both
-modes. They already default to `False` in `.env.example`, which is what keeps
-the plain-http port usable; set them to `True` when the site is only reachable
-over HTTPS.
+Keep the deployment private until you have verified SMTP and configured
+OAuth, screen sharing and TURN, sandbox grading in all four languages, backup
+and restore, and the launch load and usability targets. Follow the
+[production runbook](docs/production.md) for grader setup, ports, migration,
+rollback, monitoring, and release tests.
 
-## First-time configuration
+## Verified exams on a LAN
 
-Create teacher accounts from the server:
+Run the production stack and grader on the LAN. Point the LabCast hostname
+to the LAN server in local DNS and set `LIVEKIT_NODE_IP` to its reachable LAN
+address. Use Caddy's internal CA and install the root certificate on
+classroom devices. The [verified LAN procedure](docs/production.md#staging-infrastructure)
+covers the Caddy configuration override and certificate setup.
 
-```bash
-./labcast add-teacher --username saba --password 1234
-```
+Build or preload the images before taking the network offline. Previously
+verified teachers can sign in with email and password offline. Google
+sign-in and email delivery depend on access to those services.
 
-Each teacher then signs in at `/accounts/login/`, creates a batch (their cohort,
-e.g. `2025-29`), and uploads that batch's student list as a CSV of two columns:
+## Using the site
 
-```csv
-roll,name
-21CS014,Saba Khan
-21CS022,Ali Raza
-```
+1. **Set up a batch.** Sign in as a teacher. Create a batch for the cohort
+   and add students or upload a roster CSV. Uploading the same roll number
+   again updates the student's name.
 
-A header row is optional. Rows missing a roll or name are skipped and reported,
-and re-uploading a corrected file updates names without creating duplicates.
-
-## Usage
-
-### Teacher flow
-
-1. **Log in** at `http://<server-ip>/accounts/login/` (teacher tab).
-2. **Create a batch** at `http://<server-ip>/dashboard/batches/`, one per cohort,
-   with its student list uploaded once.
-3. **Create a class** from the batch page. Each class gets a fresh 6-digit code.
-4. **Start the class** to broadcast and manage at `/classes/<code>/`. The page
-   prompts for screen-sharing permission, displays projector details, and shows
-   the live roster with kick and ban controls. Only the teacher publishes.
-5. **Stop the class**. Afterwards the class page shows who attended, on what
-   date, and who was absent.
-
-### Student flow
-
-1. **Open** `http://<server-ip>/` and enter the class code plus your roll number.
-2. The roll must be on that batch's roster. The name is read from the roster,
-   so students never type their own identity, so it cannot be faked.
-3. **Watch**: the browser connects to the LiveKit room and shows the teacher's
-   screen.
-4. **Leave** with the "Leave class" button.
-
-A roll that is not on the roster is refused, and a teacher can ban a roll from
-a batch to keep it out.
-
-### Attendance
-
-Open any past class from its batch. The teacher sees every student on the
-roster marked present or absent, the class date, and the present/total count.
-
-## Route reference
-
-| Path                                | Who     | What                                             |
-| ----------------------------------- | ------- | ------------------------------------------------ |
-| `/health/`                          | Any     | Health check → `{"status":"ok"}`                 |
-| `/accounts/login/`                  | Anyone  | Unified portal: student code+roll, teacher login |
-| `/accounts/logout/`                 | Teacher | Logout                                           |
-| `/dashboard/`                       | Teacher | Batches, live class, class history               |
-| `/dashboard/batches/`               | Teacher | Batch list; create batch + upload roster CSV     |
-| `/dashboard/batches/<pk>/`          | Teacher | Batch roster, classes, bans; create a class      |
-| `/dashboard/batches/<pk>/roster/`   | Teacher | Upload/replace the roster CSV                    |
-| `/dashboard/batches/<pk>/ban/`      | Teacher | Ban a roll number                                |
-| `/classes/<code>/`                  | Teacher | Unified class broadcast, live roster, attendance |
-| `/classes/<code>/start/`            | Teacher | Start a class                                    |
-| `/classes/<code>/stop/`             | Teacher | Stop a class                                     |
-| `/classes/<code>/roster/`           | Teacher | Live roster (JSON)                               |
-| `/classes/<code>/joined/<pk>/kick/` | Teacher | Remove a student                                 |
-| `/classes/<code>/joined/<pk>/ban/`  | Teacher | Ban and remove a student                         |
-| `/broadcast/<code>/teach/`          | Teacher | Screen share redirect (to `/classes/<code>/`)    |
-| `/<code>/`                          | Student | Join/watch a class                               |
-| `/join/`                            | Student | Enter class code + roll number                   |
-| `/class/<code>/leave/`              | Student | Leave a class                                    |
-
-## Multi-device testing (Cloudflare Tunnel + TURN)
-
-The normal deployment is LAN-only. To test from a device on a different
-network (server on home wifi, phone on cellular), put a Cloudflare quick
-tunnel in front of Caddy and give browsers a TURN relay for the media.
-
-Signaling and control need nothing special: Caddy already proxies `/livekit`
-and the browser derives the WebSocket URL from the request's `Host` header.
-Media is the hard part: LiveKit advertises the LAN `rtc.node_ip` for the UDP
-stream, and a Cloudflare tunnel carries only HTTP/WS/TCP, not arbitrary UDP.
-Off-LAN clients therefore need a TURN relay.
-
-### 1. Create a Cloudflare TURN key (one-time)
-
-1. Create a free Cloudflare account.
-2. Go to <https://dash.cloudflare.com/?to=/:account/calls>.
-3. Create a TURN key.
-4. Put its ID and API token in `.env`:
-
-    ```bash
-    CLOUDFLARE_TURN_KEY_ID=your-key-id
-    CLOUDFLARE_TURN_API_TOKEN=your-api-token
+    ```csv
+    roll,name
+    21CS014,Saba Khan
+    21CS022,Ali Raza
     ```
 
-5. Restart the server so the new settings load.
+2. **Give students access.** Open **Private student access** from the class
+   page or exam builder. Download credentials for roster entries without a
+   link, or generate one for a single student. Send each credential
+   privately to the named student. Generating a replacement invalidates
+   the previous admission.
+3. **Run a class.** Start it from the batch and select **Share Screen**.
+   Students who open their private link or enter their room code and
+   passcode can wait for the class to start. The class page shows the live
+   roster and attendance. In-class coding practice is checked in the
+   student's browser.
+4. **Run an exam.** Choose **Create Exam**, enter the details, and add
+   questions with a prompt and at least one visible sample case. Add
+   hidden tests as needed. Use **Review and start** to preview the student
+   view before locking the questions and opening the exam.
+5. **Turn in and review.** Students can run samples, save drafts in Python,
+   C, C++, or Java, and turn in their latest saved work. The grader
+   evaluates submissions and the teacher can check progress, review
+   results, and export grades. Historical browser grades are marked
+   unverified.
 
-If those two variables are empty, the backend returns no extra ICE servers and
-everything behaves exactly as before; LAN-only is unaffected.
+| Page                             | Path                                                    |
+| -------------------------------- | ------------------------------------------------------- |
+| Guest access and teacher sign-in | `/accounts/login/`                                      |
+| Teacher dashboard and batches    | `/dashboard/`, `/dashboard/batches/`                    |
+| Teacher invitations              | `/accounts/invitations/`                                |
+| Class controls and attendance    | `/classes/<code>/`                                      |
+| Exam builder and monitor         | `/dashboard/exams/<pk>/edit/`, `/dashboard/exams/<pk>/` |
+| Student class and exam pages     | `/<code>/`, `/exam/<code>/`                             |
+| Liveness and readiness checks    | `/health/`, `/ready/`                                   |
 
-### 2. Start the tunnel
+## Test from another network
 
-```bash
-./labcast tunnel
-```
+For a temporary multi-device test, install `cloudflared` and configure
+`CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_API_TOKEN` in `.env`. Create
+the test teacher first, then set `DEBUG=False` and `SECURE_COOKIES=True`.
+Rerun `./labcast up` and start `./labcast tunnel` in a second terminal. The
+script adds the HTTPS origin to the app settings. For the native stack,
+prefix both commands with `NO_DOCKER=1`. Use `./labcast tunnel-stop` to stop
+the tunnel.
 
-This starts `cloudflared`, prints a public URL like
-`https://abc123.trycloudflare.com`, writes that origin into
-`CSRF_TRUSTED_ORIGINS` in `.env`, and restarts Django so the setting loads.
-Open the printed teacher/student links on any device, on any network (phone on
-cellular, laptop on another wifi, all joining the one server you launched).
-
-Stop it with `./labcast tunnel-stop` (or `Ctrl+C`). Run it again for a fresh
-URL; the command rewrites `.env` each time, so you never hand-edit it.
-
-For a stable hostname instead of a random quick-tunnel URL, create a named
-tunnel in the Cloudflare dashboard and pass its token:
-
-```bash
-TUNNEL_TOKEN=<your-token> ./labcast tunnel
-```
-
-`cloudflared` is pointed at `http://localhost:8080`, Caddy's tunnel listener,
-published to the host's loopback only. That listener is the one place
-`X-Forwarded-*` headers are believed, so `cloudflared`'s
-`X-Forwarded-Proto: https` reaches Django intact and `SECURE_SSL_REDIRECT`
-doesn't bounce the tunnel back to plain HTTP. The LAN-facing ports (80/443)
-trust no proxy headers at all. Override the port with
-`TUNNEL_PORT=<n> ./labcast tunnel` if you moved it.
-
-`./scripts/tunnel.sh` remains available as the raw, unwrapped wrapper around
-`cloudflared` if you want to manage the `.env` step yourself.
-
-### 3. Allow the tunnel origin (automatic)
-
-`./labcast tunnel` does this for you. If you started `cloudflared` manually,
-add the tunnel URL to `.env` and restart:
-
-```bash
-CSRF_TRUSTED_ORIGINS=https://abc123.trycloudflare.com
-```
-
-There is no wildcard for `*.trycloudflare.com`; add each URL you get.
-
-### 4. Open it on your devices
-
-- Teacher: `https://abc123.trycloudflare.com/accounts/login/`
-- Student: `https://abc123.trycloudflare.com/join/`
-
-### What to check
-
-- DevTools → Network → WS: a `wss://<tunnel-host>/livekit` connection opens.
-- ICE candidates include a `relay` candidate when TURN is in use.
-- With the TURN variables removed, signaling still works but video may fail if
-  NAT blocks the direct UDP path; that confirms TURN is doing its job.
+Open the printed origin as the teacher and generate the private student
+link there. Check that the browser opens a WebSocket under `/livekit` and
+that media plays on a device outside the LAN. Use the production stack for a
+stable public deployment.
 
 ## Development
 
-### Run checks before every commit
+Run the project checks from the repository root.
 
-```bash
+```sh
 ./check-before-commit.py
 ```
 
-Runs ruff, pyright, mypy, and pytest in order. All four must pass.
+For backend tests and migrations, run the following from `backend/` with
+`uv`.
 
-### Tests
-
-```bash
-cd backend
+```sh
+uv sync --locked
 uv run pytest
+uv run manage.py makemigrations
 ```
 
-### Add a dependency
-
-```bash
-cd backend
-uv add <package>
-```
-
-### Migrations
-
-Applied automatically on container start. To create new ones:
-
-```bash
-docker compose exec django uv run manage.py makemigrations
-```
-
-### Key settings
-
-- **Python:** 3.13+, managed with `uv`
-- **Django:** 6.1, SQLite WAL mode
-- **LiveKit:** WebRTC SFU, token-based room access
-- **Identity:** Django sessions for teachers and students; no device tokens
-
-## Project layout
-
-```
-labcast/
-├── backend/
-│   ├── config/         : Django settings, URLs, WSGI
-│   ├── accounts/       : User model, auth, dashboard
-│   ├── classes/        : Batches, rosters, class CRUD, join/leave
-│   ├── attendance/     : Join/leave events, duration records
-│   ├── security/       : Roll-number bans, security events
-│   ├── broadcast/      : LiveKit token generation, teacher view
-│   ├── templates/      : HTML templates
-│   ├── static/         : CSS, JS (vendored), fonts
-│   └── Dockerfile
-├── caddy/Caddyfile
-├── livekit/config/livekit.yaml
-├── docker-compose.yml
-├── scripts/            : Download helpers (LiveKit client, icons)
-├── data/               : SQLite database (local SSD only)
-└── labcast             : Management script (check, start, tunnel, accounts)
-```
-
-## Security model
-
-Authorization: **teacher login → class membership → LiveKit token → WebRTC**.
-
-- Students are identified by a Django session plus a roll number that must
-  exist on the class's batch roster. The display name is read from the roster,
-  so a student cannot claim someone else's identity.
-- Publishing requires a teacher login and `is_teacher`. There is no separate
-  device credential.
-- Bans are per-batch and keyed on roll number, so one cohort's ban cannot
-  affect another teacher's batch.
-- Security events are logged for bans and unbans.
+Django code lives in `backend/`, proxy settings in `caddy/`, media settings
+in `livekit/`, and the isolated grading service in `grader/`.
 
 ## License
 
