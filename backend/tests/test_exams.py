@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """Tests for the coding exams feature."""
 
@@ -641,3 +642,35 @@ def test_exam_end_auto_submits_unsubmitted_students(client, teacher, batch):
     assert p2_locked.status == ParticipantStatus.SUBMITTED
     assert not p1.submissions.exists()
     assert not p2_locked.submissions.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_sqlite_queue_grade_spawns_thread(batch, monkeypatch, settings):
+    import time
+
+    from exams.grading import queue_grade
+    from exams.models import Exam, ExamParticipant, ExamQuestion, ExamStatus
+
+    settings.GRADER_URL = "http://grader.local"
+    settings.GRADER_KEY = "test"
+    exam = Exam.objects.create(
+        teacher=batch.teacher, batch=batch, title="Thread Exam", status=ExamStatus.ACTIVE,
+    )
+    question = ExamQuestion.objects.create(exam=exam, title="Q1", function_name="main")
+    student = batch.students.create(roll_number="21BCS099", name="Test Student")
+    participant = ExamParticipant.objects.create(
+        exam=exam, student=student, roll_number=student.roll_number, name=student.name,
+    )
+    called = []
+
+    def fake_grade(attempt_id):
+        called.append(attempt_id)
+
+    monkeypatch.setattr("exams.grading.grade", fake_grade)
+    attempt, created = queue_grade(participant, question, "python", "print(1)")
+    assert created
+    for _ in range(50):
+        if called:
+            break
+        time.sleep(0.02)
+    assert called == [attempt.pk]

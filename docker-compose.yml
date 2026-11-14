@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+# Local Docker Compose services for classroom LAN testing.
 services:
   caddy:
     image: caddy:2.11.9-alpine
@@ -41,6 +44,8 @@ services:
       - CLOUDFLARE_TURN_API_TOKEN=${CLOUDFLARE_TURN_API_TOKEN:-}
       - SECURE_SSL_REDIRECT=${SECURE_SSL_REDIRECT:-True}
       - SECURE_COOKIES=${SECURE_COOKIES:-True}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
     volumes:
       - ./backend:/app
       - data:/data

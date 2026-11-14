@@ -9,6 +9,7 @@ Runs em dash checks, Ruff, Pyright, Mypy, and Pytest against the project,
 stopping and exiting with a non-zero status if any check fails.
 """
 
+import os
 import re
 import subprocess
 import sys
@@ -99,7 +100,15 @@ def check_no_em_dash() -> None:
 def run_check(name: str, *command: str) -> None:
     """Run a check command and print its status, exiting on failure."""
     print(f"\n{BLUE}Running {name}...{NC}")
-    result = subprocess.run(command, cwd=BACKEND_DIR, check=False)
+    env = os.environ.copy()
+    env.setdefault("SECRET_KEY", "test-secret-key-at-least-32-chars-long-for-testing")
+    env.setdefault("LIVEKIT_API_KEY", "devkey")
+    env.setdefault("LIVEKIT_API_SECRET", "devsecret_labcast_jwt_secret_key_32b")
+    env.setdefault("ALLOWED_HOSTS", "localhost,127.0.0.1")
+    env.setdefault("LIVEKIT_URL", "ws://127.0.0.1:7880")
+    if not (ROOT_DIR / ".env").is_file() and (ROOT_DIR / ".env.local").is_file():
+        env.setdefault("LOCAL_TESTING", "1")
+    result = subprocess.run(command, cwd=BACKEND_DIR, env=env, check=False)
     if result.returncode == 0:
         print(f"{GREEN}\u2713 {name} passed!{NC}")
     else:

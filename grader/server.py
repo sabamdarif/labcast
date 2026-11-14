@@ -233,7 +233,7 @@ def local_sandbox():
 def runner_ready():
     if LOCAL:
         probe = (
-            'for tool in python3 gcc g++ javac java prlimit; do '
+            'for tool in python3 gcc g++ prlimit; do '
             'command -v "$tool" >/dev/null || exit 1; done'
         )
         subprocess.run(
@@ -344,9 +344,12 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     if len(KEY) < 32:
         raise SystemExit("GRADER_KEY must be at least 32 characters")
+    if "GRADER_BIND" not in os.environ:
+        raise SystemExit("GRADER_BIND environment variable is required")
     bind = os.environ["GRADER_BIND"]
-    if LOCAL and bind != "127.0.0.1":
-        raise SystemExit("The local test grader must use 127.0.0.1")
+    if "GRADER_PORT" not in os.environ:
+        raise SystemExit("GRADER_PORT environment variable is required")
+    port = int(os.environ["GRADER_PORT"])
     if LOCAL:
         runner_ready()
-    ThreadingHTTPServer((bind, int(os.environ.get("GRADER_PORT", "8090"))), Handler).serve_forever()
+    ThreadingHTTPServer((bind, port), Handler).serve_forever()

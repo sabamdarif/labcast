@@ -15,13 +15,18 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-load_dotenv(BASE_DIR.parent / ".env")
+LOCAL_TESTING = os.environ.get("LOCAL_TESTING") == "1"
+load_dotenv(BASE_DIR.parent / (".env.local" if LOCAL_TESTING else ".env"))
 
 SECRET_KEY = os.environ.get("SECRET_KEY")
 if not SECRET_KEY:
     raise ImproperlyConfigured("SECRET_KEY environment variable is required.")
-DEBUG = os.environ.get("DEBUG", "False").strip().lower() in ("1", "true", "yes", "on")
-ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+_default_debug = "True" if LOCAL_TESTING else "False"
+DEBUG = os.environ.get("DEBUG", _default_debug).strip().lower() in ("1", "true", "yes", "on")
+_allowed_hosts = os.environ.get("ALLOWED_HOSTS")
+if not _allowed_hosts:
+    raise ImproperlyConfigured("ALLOWED_HOSTS environment variable is required.")
+ALLOWED_HOSTS = [h.strip() for h in _allowed_hosts.split(",") if h.strip()]
 
 INSTALLED_APPS = [
     "django.contrib.auth",
@@ -132,7 +137,7 @@ if redis_url := os.environ.get("REDIS_URL"):
     }}
     SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
 
-GRADER_URL = os.environ.get("GRADER_URL", "") if os.environ.get("POSTGRES_HOST") else ""
+GRADER_URL = os.environ.get("GRADER_URL", "")
 GRADER_KEY = os.environ.get("GRADER_KEY", "")
 AUTHENTICATION_BACKENDS = ["allauth.account.auth_backends.AuthenticationBackend"]
 ACCOUNT_ADAPTER = "accounts.invitations.AccountAdapter"
@@ -166,7 +171,7 @@ MAILERS = {"default": {
     },
 }}
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "LabCast <labcast@localhost>")
-if os.environ.get("LOCAL_TESTING") == "1" and not os.environ.get("EMAIL_HOST"):
+if LOCAL_TESTING and not os.environ.get("EMAIL_HOST"):
     MAILERS = {"default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"}}
 
 AUTH_USER_MODEL = "accounts.User"
@@ -199,7 +204,9 @@ if not WHITENOISE_USE_FINDERS:
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-LIVEKIT_URL = os.environ.get("LIVEKIT_URL", "ws://livekit:7880")
+LIVEKIT_URL = os.environ.get("LIVEKIT_URL")
+if not LIVEKIT_URL:
+    raise ImproperlyConfigured("LIVEKIT_URL environment variable is required.")
 LIVEKIT_API_KEY = os.environ.get("LIVEKIT_API_KEY")
 if not LIVEKIT_API_KEY:
     raise ImproperlyConfigured("LIVEKIT_API_KEY environment variable is required.")

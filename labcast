@@ -1,16 +1,25 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-# LabCast management script: system check, start, URLs, logs
+# Configure and run LabCast in production and local testing.
 
 set -euo pipefail
 
 DOMAIN="${DOMAIN:-}"
 COMPOSE="${COMPOSE:-docker compose}"
+read -r -a COMPOSE_COMMAND <<< "$COMPOSE"
 LOCAL_TESTING="${LOCAL_TESTING:-${NO_DOCKER:-0}}"
+[ "$LOCAL_TESTING" = 1 ] || LOCAL_TESTING=0
 
 SCRIPT_NAME="$(basename "$0")"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+ENV_FILE=.env
+if [ "$LOCAL_TESTING" = 1 ]; then
+    ENV_FILE=.env.local
+fi
+PRODUCTION_ENV_FILE="${LABCAST_ENV_FILE:-.env}"
 
 HOST_HTTP_PORT="${HOST_HTTP_PORT:-8080}"
 HOST_HTTPS_PORT="${HOST_HTTPS_PORT:-8443}"
@@ -59,9 +68,10 @@ Usage:  ${SCRIPT_NAME} [OPTIONS] COMMAND
 LabCast management script for development and deployment
 
 Commands:
-  up          Check, start services, print URLs, follow logs
-  down        Stop all services and clean volumes and images
-  clean       Full cleanup including all cached build layers
+  setup       Configure LabCast with dialog and check dependencies
+  up          Start the configured services and print URLs
+  down        Stop services (Docker LAN also removes its data volume)
+  clean       Remove local runtime state or Docker LAN volumes and images
   restart     Stop then start (down followed by up)
   logs        Follow live service logs
   check       Run pre-flight checks and sync LiveKit node_ip to this host
@@ -73,9 +83,10 @@ Commands:
   tunnel-stop Stop the tunnel started by 'tunnel'
 
 Run modes:
-  Default          Docker Compose: Caddy on :80/:443, services on a private net.
+  Default          Production Docker Compose, managed by labcast.service.
+                   Use 'setup --lan' for the local Docker stack instead.
   LOCAL_TESTING=1  Run detached local processes as the current user.
-                   Add 'up --grader' for verified exam testing.
+                   Add '--grader' to setup and up for verified exam testing.
                    Ports move above 1024 (no root needed):
                      http   ${HOST_HTTP_PORT}    https  ${HOST_HTTPS_PORT}
                      tunnel ${HOST_TUNNEL_PORT}  django ${HOST_DJANGO_PORT}  livekit ${HOST_LIVEKIT_PORT}
@@ -85,7 +96,6 @@ Options:
   DOMAIN=<host>       Additional domain for ALLOWED_HOSTS and URLs
   COMPOSE=<cmd>       Override compose command (default: docker compose)
   LOCAL_TESTING=1         Run detached local processes instead of Docker
-  ASSUME_YES=1        Answer yes to dependency installs (unattended setup)
   NODE_IP=<ip>        Force the LiveKit node_ip (default: auto-detect)
   TUNNEL_PORT=<n>     Port cloudflared points at (default: 8080 Docker,
                       8081 native)
@@ -96,18 +106,98 @@ Options:
   HOST_LIVEKIT_PORT=<n> Native LiveKit port (default 7880)
 
 Examples:
+  ${SCRIPT_NAME} setup
   ${SCRIPT_NAME} up
+  LOCAL_TESTING=1 ${SCRIPT_NAME} setup
   LOCAL_TESTING=1 ${SCRIPT_NAME} up
-  LOCAL_TESTING=1 ASSUME_YES=1 ${SCRIPT_NAME} up   # install deps without prompts
   LOCAL_TESTING=1 HOST_HTTP_PORT=9000 ${SCRIPT_NAME} up
-  DOMAIN=myclass.local ${SCRIPT_NAME} up
-  COMPOSE=docker-compose ${SCRIPT_NAME} up
-  NODE_IP=203.0.113.9 ${SCRIPT_NAME} up   # pin a public server address
+  ${SCRIPT_NAME} setup --lan
   ${SCRIPT_NAME} tunnel
   TUNNEL_TOKEN=<tok> ${SCRIPT_NAME} tunnel
   ${SCRIPT_NAME} add-teacher --username alice --email alice@example.test --password s3cr3t
   ${SCRIPT_NAME} add-teacher --help
 EOF
+}
+
+_env_get() {
+    local key="$1" file="${2:-$ENV_FILE}"
+    if [ -f "$file" ]; then
+        awk -v key="$key" '
+            $0 ~ "^[[:space:]]*(export[[:space:]]+)?" key "[[:space:]]*=" {
+                sub(/^[^=]*=[[:space:]]*/, ""); value = $0
+            }
+            END { print value }
+        ' "$file"
+    fi
+}
+
+_env_put() (
+    local key="$1" value="$2" file="${3:-$ENV_FILE}" tmp
+    file="$(realpath -m -- "$file")" || return 1
+    tmp="$(mktemp -- "${file}.tmp.XXXXXXXX")" || return 1
+    trap 'rm -f -- "$tmp"' EXIT
+    awk -v key="$key" '$0 !~ "^[[:space:]]*(export[[:space:]]+)?" key "[[:space:]]*="' \
+        "$file" >"$tmp" || return 1
+    printf '%s=%s\n' "$key" "$value" >>"$tmp" || return 1
+    mv -fT -- "$tmp" "$file"
+)
+
+_setup_mode() {
+    if [ -f "$1" ]; then
+        sed -n '/^# LabCast setup: /{s///;p;q;}' "$1"
+    fi
+}
+
+_production_mode() {
+    [ "$LOCAL_TESTING" != 1 ] && [ "$(_setup_mode "$PRODUCTION_ENV_FILE")" = production ]
+}
+
+_require_setup() {
+    local mode command
+    if [ "$LOCAL_TESTING" = 1 ]; then
+        mode="$(_setup_mode "$ENV_FILE")"
+        command="LOCAL_TESTING=1 ./labcast setup"
+        [ "$mode" = local ] && return 0
+    else
+        mode="$(_setup_mode "$PRODUCTION_ENV_FILE")"
+        command="./labcast setup"
+        [[ "$mode" == production || ( "$mode" == lan && -z "${LABCAST_ENV_FILE:-}" ) ]] && return 0
+    fi
+    _err "Run $command before starting LabCast."
+    return 1
+}
+
+_compose_production() {
+    if [ "$(_setup_mode "$PRODUCTION_ENV_FILE")" = production ]; then
+        _as_root "${COMPOSE_COMMAND[@]}" --env-file "$PRODUCTION_ENV_FILE" -f compose.production.yml "$@"
+    else
+        "${COMPOSE_COMMAND[@]}" --env-file "$PRODUCTION_ENV_FILE" -f compose.production.yml "$@"
+    fi
+}
+
+_as_root() {
+    if [ "$EUID" = 0 ]; then
+        "$@"
+    else
+        sudo -- "$@"
+    fi
+}
+
+_production_service() {
+    local workdir
+    workdir="$(systemctl show labcast.service --property=WorkingDirectory --value)" || return 1
+    if [ "$workdir" != "$SCRIPT_DIR" ]; then
+        _err 'Run ./labcast setup to register labcast.service for this checkout.'
+        return 1
+    fi
+    if ! _as_root systemctl "$1" labcast.service; then
+        _err 'Check the service with journalctl -u labcast.service.'
+        return 1
+    fi
+    if [ "$1" != stop ] && ! systemctl is-active --quiet labcast.service; then
+        _err 'LabCast did not start. Check the service with journalctl -u labcast.service.'
+        return 1
+    fi
 }
 
 
@@ -126,26 +216,14 @@ _is_ipv4() {
 }
 
 _env_livekit_node_ip() {
-    if [ -f .env ]; then
-        grep -E '^LIVEKIT_NODE_IP=' .env 2>/dev/null | head -n1 | cut -d= -f2- | tr -d '[:space:]' || true
-    fi
+    _env_get LIVEKIT_NODE_IP
 }
 
 _env_set_node_ip() {
     local ip="$1"
-    if [ ! -f .env ]; then
-        echo "    ~ .env missing: copy .env.example to .env; LIVEKIT_NODE_IP belongs there."
-        return 0
-    fi
-    if grep -qE '^LIVEKIT_NODE_IP=' .env; then
-        awk -v val="$ip" '
-            !done && /^LIVEKIT_NODE_IP=/ { print "LIVEKIT_NODE_IP=" val; done=1; next }
-            { print }
-        ' .env >.env.tmp && mv .env.tmp .env
-    else
-        printf '\nLIVEKIT_NODE_IP=%s\n' "$ip" >>.env
-    fi
-    echo "    + LIVEKIT_NODE_IP in .env -> ${ip}"
+    [ -f "$ENV_FILE" ] || return 0
+    _env_put LIVEKIT_NODE_IP "$ip" || return 1
+    echo "    + LIVEKIT_NODE_IP in $ENV_FILE -> ${ip}"
 }
 
 _yaml_set_node_ip() {
@@ -209,9 +287,9 @@ _sync_node_ip() {
 
     if [ "$LOCAL_TESTING" = 1 ]; then
         echo "    LOCAL_TESTING: restart your LiveKit server to load the new node_ip."
-    elif [ -n "$($COMPOSE ps -q livekit 2>/dev/null)" ]; then
+    elif [ -n "$("${COMPOSE_COMMAND[@]}" ps -q livekit 2>/dev/null)" ]; then
         echo "    Recreating the livekit container to pick it up..."
-        $COMPOSE up -d --force-recreate livekit >/dev/null 2>&1 ||
+        "${COMPOSE_COMMAND[@]}" up -d --force-recreate livekit >/dev/null 2>&1 ||
             echo "    ! Could not recreate livekit; restart it manually."
     else
         echo "    LiveKit is not running yet; it will pick the value up on start."
@@ -232,16 +310,16 @@ _sync_bind_mounts() {
         target="${pair#*:}"
 
         [ -f "$host_file" ] || continue
-        $COMPOSE ps -q "$svc" 2>/dev/null | grep -q . || continue
+        "${COMPOSE_COMMAND[@]}" ps -q "$svc" 2>/dev/null | grep -q . || continue
 
         host_id="$(stat -c '%i' "$host_file" 2>/dev/null)" || continue
-        ctr_id="$(docker exec "$($COMPOSE ps -q "$svc" 2>/dev/null | head -n1)" \
+        ctr_id="$(docker exec "$("${COMPOSE_COMMAND[@]}" ps -q "$svc" 2>/dev/null | head -n1)" \
             stat -c '%i' "$target" 2>/dev/null)" || continue
         [ "$host_id" = "$ctr_id" ] && continue
 
         echo "  ~ ${host_file} changed since ${svc} started (bind mount holds the old inode)"
         echo "    Recreating ${svc} so it reads the current config..."
-        $COMPOSE up -d --force-recreate "$svc" >/dev/null 2>&1 ||
+        "${COMPOSE_COMMAND[@]}" up -d --force-recreate "$svc" >/dev/null 2>&1 ||
             echo "    ! Could not recreate ${svc}; restart it manually."
     done
 }
@@ -249,23 +327,16 @@ _sync_bind_mounts() {
 _env_set_allowed_hosts() {
     local deduped
     deduped="$(printf '%s' "$1" | tr ',' '\n' | awk 'NF && !seen[$0]++' | paste -sd, -)"
-    if grep -qE '^ALLOWED_HOSTS=' .env; then
-        awk -v val="$deduped" '
-            !done && /^ALLOWED_HOSTS=/ { print "ALLOWED_HOSTS=" val; done=1; next }
-            { print }
-        ' .env >.env.tmp && mv .env.tmp .env
-    else
-        printf '\nALLOWED_HOSTS=%s\n' "$deduped" >>.env
-    fi
+    _env_put ALLOWED_HOSTS "$deduped"
 }
 
 _sync_allowed_hosts() {
-    [ -f .env ] || return 0
+    [ -f "$ENV_FILE" ] || return 0
 
     local ip current
     ip="$(ip route get 1 2>/dev/null | awk '{print $7; exit}')" || true
     [ -z "$ip" ] && return 0
-    current="$(grep -E '^ALLOWED_HOSTS=' .env 2>/dev/null | head -n1 | cut -d= -f2- || true)"
+    current="$(_env_get ALLOWED_HOSTS)"
 
     local want=()
     want+=("$ip")
@@ -347,7 +418,7 @@ _release_arch() {
     esac
 }
 
-_fetch_binary() {
+_fetch_binary() (
     local name="$1" url="$2" want_version="$3" version_flag="$4"
     local dest="${NATIVE_BIN_DIR}/${name}"
 
@@ -371,7 +442,7 @@ _fetch_binary() {
     _info "Downloading ${name} ${want_version}..."
     local tmp
     tmp="$(mktemp -d)" || return 1
-    trap "rm -rf '$tmp'" RETURN
+    trap 'rm -rf -- "$tmp"' EXIT
 
     if ! curl -fL --progress-bar -o "${tmp}/${name}.tar.gz" "$url"; then
         _err "Download failed: ${url}"
@@ -394,32 +465,39 @@ _fetch_binary() {
     mkdir -p "$NATIVE_BIN_DIR"
     install -m 0755 "$found" "$dest"
     _ok "Installed ${dest}"
-}
+)
 
 _native_deps() {
     local arch
     arch="$(_release_arch)"
     mkdir -p "$NATIVE_BIN_DIR"
-    export PATH="$NATIVE_BIN_DIR:$PATH"
 
     if ! command -v uv >/dev/null 2>&1; then
-        _confirm "Download uv into $NATIVE_BIN_DIR?" || return 1
-        UV_UNMANAGED_INSTALL="$NATIVE_BIN_DIR" sh -c 'curl -fsSL https://astral.sh/uv/install.sh | sh' ||
-            return 1
-        command -v uv >/dev/null 2>&1 || return 1
+        curl -fsSL https://astral.sh/uv/install.sh |
+            UV_UNMANAGED_INSTALL="$NATIVE_BIN_DIR" sh || return 1
     fi
 
     if ! command -v caddy >/dev/null 2>&1; then
-        [ -n "$arch" ] && _confirm "Download Caddy into $NATIVE_BIN_DIR?" || return 1
         _fetch_binary caddy \
             "https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_linux_${arch}.tar.gz" \
             2.11.9 version || return 1
     fi
     if ! command -v livekit-server >/dev/null 2>&1; then
-        [ -n "$arch" ] && _confirm "Download LiveKit into $NATIVE_BIN_DIR?" || return 1
         _fetch_binary livekit-server \
             "https://github.com/livekit/livekit/releases/download/v${LIVEKIT_VERSION}/livekit_${LIVEKIT_VERSION}_linux_${arch}.tar.gz" \
             "$LIVEKIT_VERSION" --version || return 1
+    fi
+}
+
+_native_check_deps() {
+    export PATH="$NATIVE_BIN_DIR:$PATH"
+    local tool missing=()
+    for tool in uv caddy livekit-server ip curl timeout setsid; do
+        command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+    done
+    if [ "${#missing[@]}" -gt 0 ]; then
+        _err "Missing programs: ${missing[*]}. Run LOCAL_TESTING=1 ./labcast setup."
+        return 1
     fi
 }
 
@@ -442,10 +520,6 @@ _write_native_caddyfile() {
     sed '/^[[:space:]]*auto_https off$/a\
     skip_install_trust\
     admin off' "${SCRIPT_DIR}/caddy/Caddyfile" > "$NATIVE_CADDYFILE"
-    if [ "${1:-0}" = 1 ]; then
-        sed -i '/^[[:space:]]*admin off$/a\
-    default_bind 127.0.0.1' "$NATIVE_CADDYFILE"
-    fi
     _ok "Caddy config: ${NATIVE_CADDYFILE}"
     _info "  LAN  http  -> :${HOST_HTTP_PORT} / https -> :${HOST_HTTPS_PORT}"
     _info "  Tunnel     -> 127.0.0.1:${HOST_TUNNEL_PORT}"
@@ -455,16 +529,27 @@ _caddy_env() {
     export LABCAST_HTTP_PORT="$HOST_HTTP_PORT"
     export LABCAST_HTTPS_PORT="$HOST_HTTPS_PORT"
     export LABCAST_TUNNEL_PORT="$HOST_TUNNEL_PORT"
-    export LABCAST_DJANGO_UPSTREAM="127.0.0.1:${HOST_DJANGO_PORT}"
-    export LABCAST_LIVEKIT_UPSTREAM="127.0.0.1:${HOST_LIVEKIT_PORT}"
+    local django_bind="${DJANGO_BIND:-$(_env_get DJANGO_BIND "$ENV_FILE" 2>/dev/null || true)}"
+    local livekit_bind="${LIVEKIT_BIND:-$(_env_get LIVEKIT_BIND "$ENV_FILE" 2>/dev/null || true)}"
+    if [ -z "$django_bind" ]; then
+        _err "DJANGO_BIND environment variable is required in $ENV_FILE."
+        return 1
+    fi
+    if [ -z "$livekit_bind" ]; then
+        _err "LIVEKIT_BIND environment variable is required in $ENV_FILE."
+        return 1
+    fi
+    export LABCAST_DJANGO_UPSTREAM="${django_bind}:${HOST_DJANGO_PORT}"
+    export LABCAST_LIVEKIT_UPSTREAM="${livekit_bind}:${HOST_LIVEKIT_PORT}"
 }
 
 _write_native_livekit_config() {
     mkdir -p "$LABCAST_STATE_DIR"
-    local node_ip="${LIVEKIT_NODE_IP:-}"
-    [ -z "$node_ip" ] && node_ip="$(_env_livekit_node_ip)"
-    [ -z "$node_ip" ] && node_ip="$(ip route get 1 2>/dev/null | awk '{print $7; exit}')"
-    [ -z "$node_ip" ] && node_ip="127.0.0.1"
+    local node_ip="${LIVEKIT_NODE_IP:-$(_env_get LIVEKIT_NODE_IP "$ENV_FILE" 2>/dev/null || true)}"
+    if [ -z "$node_ip" ]; then
+        _err "LIVEKIT_NODE_IP environment variable is required in $ENV_FILE."
+        return 1
+    fi
 
     awk -v tcp="$HOST_RTC_TCP_PORT" -v udp="$HOST_RTC_UDP_PORT" -v ip="$node_ip" '
         /^[[:space:]]*node_ip:/  { sub(/node_ip:.*/,  "node_ip: " ip);  print; next }
@@ -477,30 +562,35 @@ _write_native_livekit_config() {
 }
 
 _native_django_env() {
-    local var
-    for var in SECRET_KEY DEBUG ALLOWED_HOSTS CSRF_TRUSTED_ORIGINS \
-        LIVEKIT_URL LIVEKIT_PUBLIC_URL LIVEKIT_API_KEY LIVEKIT_API_SECRET \
-        CLOUDFLARE_TURN_KEY_ID CLOUDFLARE_TURN_API_TOKEN \
-        SECURE_SSL_REDIRECT SECURE_COOKIES; do
-        if [ -f "${SCRIPT_DIR}/.env" ]; then
-            local value
-            value="$(grep -E "^${var}=" "${SCRIPT_DIR}/.env" 2>/dev/null | head -n1 | cut -d= -f2- || true)"
-            if [ -n "$value" ]; then
-                export "${var}=${value}"
-            fi
-        fi
-    done
-    export LIVEKIT_URL="ws://127.0.0.1:${HOST_LIVEKIT_PORT}"
+    local livekit_url="${LIVEKIT_URL:-$(_env_get LIVEKIT_URL "$ENV_FILE" 2>/dev/null || true)}"
+    if [ -z "$livekit_url" ]; then
+        _err "LIVEKIT_URL environment variable is required in $ENV_FILE."
+        return 1
+    fi
+    export LIVEKIT_URL="$livekit_url"
     mkdir -p "${SCRIPT_DIR}/backend/data"
     export DB_PATH="${DB_PATH:-${SCRIPT_DIR}/backend/data/labcast.db}"
     export DJANGO_SETTINGS_MODULE="config.settings"
     export LOCAL_TESTING=1
-    if [ -f "$NATIVE_RUN_DIR/postgres.pid" ]; then
-        export POSTGRES_HOST="$NATIVE_PG_SOCKET" POSTGRES_PORT=5432
-        export POSTGRES_USER=labcast POSTGRES_DB=labcast POSTGRES_PASSWORD=
-        export GRADER_URL="http://127.0.0.1:$HOST_GRADER_PORT"
-        export GRADER_KEY="$(cat "$LABCAST_STATE_DIR/grader.key")"
+    local env_debug
+    env_debug="$(_env_get DEBUG "$ENV_FILE" 2>/dev/null || true)"
+    export DEBUG="${DEBUG:-${env_debug:-True}}"
+    local grader_url="${GRADER_URL:-$(_env_get GRADER_URL "$ENV_FILE" 2>/dev/null || true)}"
+    if [ -z "$grader_url" ]; then
+        _err "GRADER_URL environment variable is required in $ENV_FILE."
+        return 1
     fi
+    export GRADER_URL="$grader_url"
+    if [ -s "$LABCAST_STATE_DIR/grader.key" ]; then
+        GRADER_KEY="$(cat "$LABCAST_STATE_DIR/grader.key")" || return 1
+    else
+        GRADER_KEY="$(_env_get GRADER_KEY "$ENV_FILE" 2>/dev/null || true)"
+    fi
+    if [ -z "$GRADER_KEY" ]; then
+        _err "GRADER_KEY environment variable is required in $ENV_FILE."
+        return 1
+    fi
+    export GRADER_KEY
 }
 
 _native_stop() {
@@ -538,46 +628,47 @@ _native_launch() {
     awk '{print $22}' "/proc/$pid/stat" >"${NATIVE_RUN_DIR}/${svc}.pid.start" 2>/dev/null || true
 }
 
-_native_grader() {
-    local pg_bin tool
-    if command -v pg_config >/dev/null 2>&1; then
-        pg_bin="$(pg_config --bindir)"
-        export PATH="$pg_bin:$PATH"
-    fi
-    for tool in bwrap prlimit postgres initdb pg_isready createdb gcc g++ java javac; do
-        if ! command -v "$tool" >/dev/null 2>&1; then
-            _err "Verified exam testing requires $tool. See the local setup in README.md."
-            return 1
-        fi
+_native_grader_deps() {
+    local tool missing=()
+    for tool in bwrap prlimit gcc g++; do
+        command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
     done
-    mkdir -m 0700 -p "$NATIVE_PG_SOCKET"
-    chmod 0700 "$NATIVE_PG_SOCKET"
-    if [ ! -f "$NATIVE_POSTGRES/PG_VERSION" ]; then
-        initdb -D "$NATIVE_POSTGRES" -U labcast --auth-local=trust --auth-host=reject || return 1
-    fi
-    if [ ! -s "$LABCAST_STATE_DIR/grader.key" ]; then
-        (umask 077; "$NATIVE_VENV/bin/python" -c 'import secrets; print(secrets.token_hex(32))' \
-            >"$LABCAST_STATE_DIR/grader.key") || return 1
-    fi
-    _native_launch postgres postgres -D "$NATIVE_POSTGRES" -k "$NATIVE_PG_SOCKET" \
-        -p 5432 -c listen_addresses=
-    _native_django_env
-    local i
-    for ((i = 0; i < 30; i++)); do
-        if pg_isready -q -h "$NATIVE_PG_SOCKET"; then
-            break
+    if [ "${#missing[@]}" -gt 0 ]; then
+        if [ "${1:-}" = install ]; then
+            _setup_grader_packages "${missing[@]}" || return 1
+            _native_grader_deps
+            return
         fi
-        sleep 1
-    done
-    if [ "$i" -eq 30 ]; then
-        _err "PostgreSQL did not start. See $NATIVE_LOG_DIR/postgres.log."
+        _err "Install these programs for local exam grading: ${missing[*]}. See README.md."
         return 1
     fi
-    if ! "$NATIVE_VENV/bin/python" -c 'import os, psycopg; psycopg.connect(host=os.environ["POSTGRES_HOST"], user="labcast", dbname="labcast").close()' 2>/dev/null; then
-        createdb -h "$NATIVE_PG_SOCKET" -U labcast labcast || return 1
+}
+
+_native_grader() {
+    _native_grader_deps || return 1
+    if [ ! -s "$LABCAST_STATE_DIR/grader.key" ]; then
+        local env_grader_key
+        env_grader_key="$(_env_get GRADER_KEY "$ENV_FILE" 2>/dev/null || true)"
+        if [ -n "$env_grader_key" ]; then
+            (umask 077; printf '%s' "$env_grader_key" >"$LABCAST_STATE_DIR/grader.key") || return 1
+        else
+            (umask 077; "$NATIVE_VENV/bin/python" -c 'import secrets; print(secrets.token_hex(32))' \
+                >"$LABCAST_STATE_DIR/grader.key") || return 1
+        fi
     fi
-    _native_launch grader env GRADER_LOCAL=1 GRADER_BIND=127.0.0.1 GRADER_PORT="$HOST_GRADER_PORT" \
-        GRADER_CONCURRENCY=2 "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/grader/server.py"
+    _native_django_env
+    local grader_bind="${GRADER_BIND:-$(_env_get GRADER_BIND "$ENV_FILE" 2>/dev/null || true)}"
+    if [ -z "$grader_bind" ]; then
+        _err "GRADER_BIND environment variable is required in $ENV_FILE."
+        return 1
+    fi
+    local grader_port="${GRADER_PORT:-$(_env_get GRADER_PORT "$ENV_FILE" 2>/dev/null || true)}"
+    if [ -z "$grader_port" ]; then
+        _err "GRADER_PORT environment variable is required in $ENV_FILE."
+        return 1
+    fi
+    _native_launch grader env GRADER_LOCAL=1 GRADER_BIND="$grader_bind" GRADER_PORT="$grader_port" \
+        GRADER_CONCURRENCY=2 GRADER_KEY="$GRADER_KEY" "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/grader/server.py"
     _native_wait_http grader "$GRADER_URL/ready" 8 || {
         _err "The local sandbox did not start. See $NATIVE_LOG_DIR/grader.log."
         return 1
@@ -608,10 +699,13 @@ _native_wait_http() {
 
 cmd_check() {
     echo "========== LabCast Pre-flight Checks =========="
-    errors=0
+    local errors=0
 
     if [ "$LOCAL_TESTING" = 1 ]; then
-        _native_deps
+        _native_check_deps
+        return
+    elif _production_mode; then
+        _compose_production config --quiet
         return
     fi
 
@@ -628,7 +722,7 @@ cmd_check() {
         errors=$((errors + 1))
     fi
 
-    if $COMPOSE version >/dev/null 2>&1; then
+    if "${COMPOSE_COMMAND[@]}" version >/dev/null 2>&1; then
         echo "  + Docker Compose available"
     else
         echo "  ! Docker Compose NOT found"
@@ -637,17 +731,19 @@ cmd_check() {
 
     _sync_allowed_hosts
 
-    if [ -f .env ]; then
-        echo "  + .env file exists"
-        if grep -q "CHANGEME" .env 2>/dev/null; then
-            echo "  ! SECRET_KEY still has default value: generate one with: openssl rand -base64 48"
+    if [ -f "$ENV_FILE" ]; then
+        echo "  + $ENV_FILE file exists"
+        local secret
+        secret="$(_env_get SECRET_KEY)"
+        if [[ -z "$secret" || "$secret" == CHANGEME* ]]; then
+            echo "  ! SECRET_KEY missing or unset. Run ./labcast setup --lan."
             errors=$((errors + 1))
         else
             echo "  + SECRET_KEY looks set"
         fi
         local lk_k lk_s
-        lk_k="$(grep -E '^LIVEKIT_API_KEY=' .env 2>/dev/null | head -n1 | cut -d= -f2- || true)"
-        lk_s="$(grep -E '^LIVEKIT_API_SECRET=' .env 2>/dev/null | head -n1 | cut -d= -f2- || true)"
+        lk_k="$(_env_get LIVEKIT_API_KEY)"
+        lk_s="$(_env_get LIVEKIT_API_SECRET)"
         if [ -z "$lk_k" ] || [ -z "$lk_s" ]; then
             echo "  ! LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be set in .env"
             errors=$((errors + 1))
@@ -658,7 +754,7 @@ cmd_check() {
             echo "  + LiveKit keys look set"
         fi
     else
-        echo "  ! .env file missing: copy .env.example to .env and configure it"
+        echo "  ! $ENV_FILE file missing. Run ./labcast setup --lan."
         errors=$((errors + 1))
     fi
 
@@ -668,21 +764,14 @@ cmd_check() {
         echo "  ~ livekit-client JS bundle missing: run: cd backend && uv run python ../scripts/helpers/download_livekit_client.py"
     fi
 
-    local ports
-    if [ "$LOCAL_TESTING" = 1 ]; then
-        ports=("$HOST_HTTP_PORT" "$HOST_HTTPS_PORT" "$HOST_TUNNEL_PORT"
-            "$HOST_DJANGO_PORT" "$HOST_LIVEKIT_PORT" "$HOST_RTC_TCP_PORT")
-    else
-        ports=(80 443 8443 7880 7881 7882 7883)
-    fi
+    local port ports=(80 443 8443 7880 7881 7882 7883)
     for port in "${ports[@]}"; do
         if ss -tlnp 2>/dev/null | grep -q ":${port} "; then
             echo "  ~ Port ${port} already in use (may be previous LabCast instance)"
         fi
     done
 
-    local config_files=(caddy/Caddyfile livekit/config/livekit.yaml)
-    [ "$LOCAL_TESTING" != 1 ] && config_files+=(docker-compose.yml)
+    local f config_files=(caddy/Caddyfile livekit/config/livekit.yaml docker-compose.yml)
     for f in "${config_files[@]}"; do
         if [ -f "$f" ]; then
             echo "  + ${f} exists"
@@ -696,11 +785,7 @@ cmd_check() {
         errors=$((errors + 1))
     fi
 
-    if [ "$LOCAL_TESTING" != 1 ]; then
-        _sync_bind_mounts
-    else
-        _native_deps || errors=$((errors + 1))
-    fi
+    _sync_bind_mounts
 
     echo ""
     if [ "$errors" -gt 0 ]; then
@@ -715,7 +800,7 @@ cmd_check() {
 
 
 _compose_up() {
-    $COMPOSE up -d --build
+    "${COMPOSE_COMMAND[@]}" up -d --build
 }
 
 _wait_healthy() {
@@ -725,7 +810,7 @@ _wait_healthy() {
         status=""
         i=0
         while [ "$i" -lt 60 ]; do
-            status=$($COMPOSE ps --format '{{.Status}}' "$svc" 2>/dev/null || true)
+            status=$("${COMPOSE_COMMAND[@]}" ps --format '{{.Status}}' "$svc" 2>/dev/null || true)
             case "$status" in
             *unhealthy*)
                 printf "!\n"
@@ -749,6 +834,10 @@ _wait_healthy() {
 
 
 cmd_urls() {
+    if _production_mode; then
+        printf 'LabCast: https://%s\n' "$(_env_get LABCAST_PUBLIC_HOST "$PRODUCTION_ENV_FILE")"
+        return
+    fi
     IP=$(ip route get 1 2>/dev/null | awk '{print $7; exit}') || true
     [ -z "$IP" ] && IP="<your-ip>"
 
@@ -811,8 +900,10 @@ cmd_logs() {
         else
             echo "~ No native logs yet: start LabCast with: LOCAL_TESTING=1 ${SCRIPT_NAME} up"
         fi
+    elif _production_mode; then
+        _compose_production logs -f
     else
-        $COMPOSE logs -f
+        "${COMPOSE_COMMAND[@]}" logs -f
     fi
 }
 
@@ -821,8 +912,10 @@ _manage() {
     if [ "$LOCAL_TESTING" = 1 ]; then
         _native_django_env
         "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/backend/manage.py" "$@"
-    elif [ -n "$($COMPOSE ps -q django 2>/dev/null)" ]; then
-        $COMPOSE exec -T django /opt/labcast/bin/python manage.py "$@"
+    elif _production_mode; then
+        _compose_production exec django /opt/labcast/bin/python manage.py "$@"
+    elif [ -n "$("${COMPOSE_COMMAND[@]}" ps -q django 2>/dev/null)" ]; then
+        "${COMPOSE_COMMAND[@]}" exec -T django /opt/labcast/bin/python manage.py "$@"
     else
         echo "! LabCast (django) is not running."
         echo "  Run '${SCRIPT_NAME} up' first, then retry. Or use LOCAL_TESTING=1 to run locally."
@@ -842,13 +935,10 @@ TUNNEL_PID_FILE="${TUNNEL_PID_FILE:-/tmp/labcast-tunnel.pid}"
 
 _env_set_csrf_origin() {
     local origin="$1"
-    if [ ! -f .env ]; then
-        echo "! .env not found: copy .env.example to .env first"
-        return 1
-    fi
+    _require_setup || return 1
 
     local current
-    current="$(grep -E '^CSRF_TRUSTED_ORIGINS=' .env | head -n1 | cut -d= -f2- || true)"
+    current="$(_env_get CSRF_TRUSTED_ORIGINS)"
     case ",${current}," in
     *",${origin},"*)
         echo "+ ${origin} already in CSRF_TRUSTED_ORIGINS"
@@ -863,16 +953,9 @@ _env_set_csrf_origin() {
         updated="${origin}"
     fi
 
-    if grep -qE '^CSRF_TRUSTED_ORIGINS=' .env; then
-        awk -v val="$updated" '
-            !done && /^CSRF_TRUSTED_ORIGINS=/ { print "CSRF_TRUSTED_ORIGINS=" val; done=1; next }
-            { print }
-        ' .env >.env.tmp && mv .env.tmp .env
-    else
-        printf '\nCSRF_TRUSTED_ORIGINS=%s\n' "$updated" >>.env
-    fi
+    _env_put CSRF_TRUSTED_ORIGINS "$updated" || return 1
 
-    echo "+ CSRF_TRUSTED_ORIGINS updated in .env -> ${updated}"
+    echo "+ CSRF_TRUSTED_ORIGINS updated in $ENV_FILE -> ${updated}"
 }
 
 cmd_tunnel_stop() {
@@ -892,8 +975,9 @@ cmd_tunnel_stop() {
 }
 
 cmd_tunnel() {
-    if [ "$LOCAL_TESTING" = 1 ] && [ -f "$NATIVE_RUN_DIR/grader.pid" ]; then
-        _err "The local test grader is intended for loopback browser testing."
+    _require_setup || return 1
+    if _production_mode; then
+        _err "The quick tunnel uses the local Caddy listener. Use a local testing setup."
         return 1
     fi
     if ! command -v cloudflared >/dev/null 2>&1; then
@@ -997,9 +1081,8 @@ EOF
 }
 
 _turn_hint() {
-    if [ -f .env ] &&
-        grep -qE '^CLOUDFLARE_TURN_KEY_ID=.+' .env &&
-        grep -qE '^CLOUDFLARE_TURN_API_TOKEN=.+' .env; then
+    if [ -n "$(_env_get CLOUDFLARE_TURN_KEY_ID)" ] &&
+        [ -n "$(_env_get CLOUDFLARE_TURN_API_TOKEN)" ]; then
         echo "+ Cloudflare TURN is configured: off-LAN media will relay."
     else
         cat <<'HINT'
@@ -1018,10 +1101,10 @@ _restart_django_for_origin() {
     if [ "$LOCAL_TESTING" = 1 ]; then
         echo "~ .env updated. Restart the native run to load the new origin:"
         echo "    LOCAL_TESTING=1 ${SCRIPT_NAME} restart"
-    elif [ -n "$($COMPOSE ps -q django 2>/dev/null)" ]; then
+    elif [ -n "$("${COMPOSE_COMMAND[@]}" ps -q django 2>/dev/null)" ]; then
         echo "Restarting django to load the new origin..."
         echo "  ~ this drops every active WebSocket: LAN clients reconnect, remote ones reload."
-        $COMPOSE up -d django >/dev/null 2>&1 || true
+        "${COMPOSE_COMMAND[@]}" up -d django >/dev/null 2>&1 || true
     else
         echo "~ django container not running; start LabCast with '${SCRIPT_NAME} up' to pick up the origin."
     fi
@@ -1034,8 +1117,12 @@ cmd_down() {
         echo "+ Stopped: processes cleaned."
         return 0
     fi
+    if _production_mode; then
+        _production_service stop
+        return
+    fi
     echo "Stopping LabCast..."
-    $COMPOSE down -v --rmi local --remove-orphans 2>/dev/null || true
+    "${COMPOSE_COMMAND[@]}" down -v --rmi local --remove-orphans 2>/dev/null || true
     echo "+ Stopped: containers, volumes, and images cleaned."
 }
 
@@ -1045,72 +1132,73 @@ cmd_clean() {
         _native_stop
         rm -rf "$LABCAST_STATE_DIR"
         echo "+ Stopped and logs wiped."
-        echo "  Vendored binaries in ${NATIVE_BIN_DIR} are gone; they re-download on next 'up'."
+        echo "  Run LOCAL_TESTING=1 ./labcast setup to reinstall the local tools."
         echo "  The SQLite database is kept. The local grader's PostgreSQL data was removed."
         return 0
     fi
+    if _production_mode; then
+        _err "Use ./labcast down to stop the production service and keep its data."
+        return 1
+    fi
     echo "Full cleanup..."
-    $COMPOSE down -v --rmi all --remove-orphans 2>/dev/null || true
+    "${COMPOSE_COMMAND[@]}" down -v --rmi all --remove-orphans 2>/dev/null || true
     echo "+ All cleaned. Next '${SCRIPT_NAME} up' will be a fresh build."
 }
 
 
 cmd_up_native() {
     echo "Starting LabCast directly (LOCAL_TESTING)..."
-    local grading=0
     case "${1:-}" in
-        "") ;;
-        --grader) grading=1 ;;
+        ""|--grader) ;;
         *) _err "Usage: LOCAL_TESTING=1 ./labcast up [--grader]"; return 1 ;;
     esac
 
-    if [ ! -f "$SCRIPT_DIR/.env" ]; then
-        (
-            umask 077
-            secret="$(openssl rand -hex 48)" && key="$(openssl rand -hex 16)" &&
-                livekit_secret="$(openssl rand -hex 32)" || exit 1
-            sed -e "s/^SECRET_KEY=.*/SECRET_KEY=$secret/" \
-                -e "s/^LIVEKIT_API_KEY=.*/LIVEKIT_API_KEY=$key/" \
-                -e "s/^LIVEKIT_API_SECRET=.*/LIVEKIT_API_SECRET=$livekit_secret/" \
-                -e 's/^DEBUG=.*/DEBUG=True/' "$SCRIPT_DIR/.env.example" > "$SCRIPT_DIR/.env"
-        ) || return 1
-    fi
-
-    _native_deps || return 1
-
-    if ! _native_python_env; then
-        _err "Python environment is not usable; cannot start."
+    _native_check_deps || return 1
+    _native_grader_deps || return 1
+    if [ ! -x "$NATIVE_VENV/bin/python" ]; then
+        _err "Python environment missing. Run LOCAL_TESTING=1 ./labcast setup."
         return 1
     fi
 
     local local_ip
     local_ip="$(ip route get 1 2>/dev/null | awk '{print $7; exit}' || true)"
 
-    _write_native_caddyfile "$grading"
+    LIVEKIT_NODE_IP="${NODE_IP:-$(_env_livekit_node_ip)}"
+    if [ -n "$LIVEKIT_NODE_IP" ] && ! _is_ipv4 "$LIVEKIT_NODE_IP"; then
+        _err "LiveKit needs an IPv4 address in NODE_IP or LIVEKIT_NODE_IP."
+        return 1
+    fi
+
+    local LIVEKIT_API_KEY LIVEKIT_API_SECRET
+    LIVEKIT_API_KEY="$(_env_get LIVEKIT_API_KEY)"
+    LIVEKIT_API_SECRET="$(_env_get LIVEKIT_API_SECRET)"
+    if [ -z "${LIVEKIT_API_KEY:-}" ] || [ -z "${LIVEKIT_API_SECRET:-}" ]; then
+        _err "LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be set in $ENV_FILE"
+        return 1
+    fi
+    if [ "${#LIVEKIT_API_SECRET}" -lt 32 ]; then
+        _err "LIVEKIT_API_SECRET must be at least 32 characters in $ENV_FILE"
+        return 1
+    fi
+    _write_native_caddyfile
     _write_native_livekit_config
     _caddy_env
     _native_stop
     _native_django_env
-    export ALLOWED_HOSTS="${ALLOWED_HOSTS:-localhost,127.0.0.1},localhost,127.0.0.1${local_ip:+,$local_ip}${DOMAIN:+,$DOMAIN}"
+    local allowed_hosts
+    allowed_hosts="$(_env_get ALLOWED_HOSTS)"
+    export ALLOWED_HOSTS="${allowed_hosts:+$allowed_hosts,}localhost,127.0.0.1${local_ip:+,$local_ip}${DOMAIN:+,$DOMAIN}"
 
-    echo ""
-    echo "  Starting livekit-server..."
-    if [ -z "${LIVEKIT_API_KEY:-}" ] || [ -z "${LIVEKIT_API_SECRET:-}" ]; then
-        _err "LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be set in .env"
-        return 1
-    fi
-    if [ "${#LIVEKIT_API_SECRET}" -lt 32 ]; then
-        _err "LIVEKIT_API_SECRET must be at least 32 characters in .env"
-        return 1
-    fi
-    local lk_cmd="livekit-server"
-    command -v livekit-server >/dev/null 2>&1 || lk_cmd="${NATIVE_BIN_DIR}/livekit-server"
     export LIVEKIT_KEYS="${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
-    if [ "$grading" = 1 ]; then
-        _native_grader || { _native_stop; return 1; }
+    _native_grader || { _native_stop; return 1; }
+    _native_launch livekit livekit-server --config "${LABCAST_STATE_DIR}/livekit.yaml"
+    local livekit_bind="${LIVEKIT_BIND:-$(_env_get LIVEKIT_BIND "$ENV_FILE" 2>/dev/null || true)}"
+    if [ -z "$livekit_bind" ]; then
+        _err "LIVEKIT_BIND environment variable is required in $ENV_FILE."
+        _native_stop
+        return 1
     fi
-    _native_launch livekit "$lk_cmd" --config "${LABCAST_STATE_DIR}/livekit.yaml"
-    _native_wait_http "livekit" "http://127.0.0.1:${HOST_LIVEKIT_PORT}/" || {
+    _native_wait_http "livekit" "http://${livekit_bind}:${HOST_LIVEKIT_PORT}/" || {
         _err "LiveKit failed to start. Log:"
         tail -n 20 "${NATIVE_LOG_DIR}/livekit.log" >&2 || true
         _native_stop
@@ -1123,14 +1211,16 @@ cmd_up_native() {
         _native_stop
         return 1
     }
-    if [ "$grading" = 1 ]; then
-        _native_launch worker "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/backend/manage.py" \
-            procrastinate worker --queues grading,maintenance --concurrency 2
-    fi
 
+    local django_bind="${DJANGO_BIND:-$(_env_get DJANGO_BIND "$ENV_FILE" 2>/dev/null || true)}"
+    if [ -z "$django_bind" ]; then
+        _err "DJANGO_BIND environment variable is required in $ENV_FILE."
+        _native_stop
+        return 1
+    fi
     _native_launch django "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/backend/manage.py" \
-        runserver "127.0.0.1:${HOST_DJANGO_PORT}" --noreload
-    _native_wait_http django "http://127.0.0.1:${HOST_DJANGO_PORT}/ready/" || {
+        runserver "${django_bind}:${HOST_DJANGO_PORT}" --noreload
+    _native_wait_http django "http://${django_bind}:${HOST_DJANGO_PORT}/ready/" || {
         _native_stop
         return 1
     }
@@ -1149,8 +1239,18 @@ cmd_up_native() {
 
 
 cmd_up() {
+    _require_setup
     if [ "$LOCAL_TESTING" = 1 ]; then
         cmd_up_native "$@"
+        return
+    fi
+    if _production_mode; then
+        if [ "$#" != 0 ]; then
+            _err 'Use ./labcast up for production or LOCAL_TESTING=1 ./labcast up --grader.'
+            return 1
+        fi
+        _production_service start
+        cmd_urls
         return
     fi
     cmd_check
@@ -1162,17 +1262,36 @@ cmd_up() {
     cmd_logs
 }
 
+_resolve_compose() {
+    if [ "$COMPOSE" = 'docker compose' ] && command -v docker-compose >/dev/null 2>&1 &&
+        ! docker compose version >/dev/null 2>&1; then
+        COMPOSE=docker-compose
+        COMPOSE_COMMAND=(docker-compose)
+    fi
+}
+
+if [ "$LOCAL_TESTING" != 1 ]; then
+    _resolve_compose
+fi
 
 COMMAND="${1:-}"
 
 case "$COMMAND" in
+setup)
+    shift
+    # shellcheck source=scripts/setup.sh
+    source "$SCRIPT_DIR/scripts/setup.sh"
+    cmd_setup "$@"
+    ;;
 up) shift; cmd_up "$@" ;;
 down) cmd_down ;;
 clean) cmd_clean ;;
 restart)
     shift
-    if [ "$LOCAL_TESTING" = 1 ] && [ "$#" -eq 0 ] && [ -f "$NATIVE_RUN_DIR/postgres.pid" ]; then
-        set -- --grader
+    _require_setup
+    if _production_mode; then
+        _production_service restart
+        exit
     fi
     cmd_down
     cmd_up "$@"
@@ -1187,8 +1306,13 @@ add-teacher)
     ;;
 production)
     shift
-    cd "$SCRIPT_DIR"
-    $COMPOSE --env-file "${LABCAST_ENV_FILE:-.env}" -f compose.production.yml "$@"
+    if [ "${1:-}" = up ]; then
+        if [ "$(_setup_mode "$PRODUCTION_ENV_FILE")" != production ]; then
+            _err "Run ./labcast setup for production before starting LabCast."
+            exit 1
+        fi
+    fi
+    _compose_production "$@"
     ;;
 tunnel) cmd_tunnel ;;
 tunnel-stop) cmd_tunnel_stop ;;

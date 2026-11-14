@@ -19,6 +19,7 @@ htmlcov/
 *.swo
 *~
 .env.local
+.env.bak
 node_modules/
 
 # Build artifacts
@@ -27,3 +28,4 @@ backend/data/cache/
 
 # Native (NO_DOCKER) runtime state: vendored binaries, logs, pid files
 .labcast/
+/django-allauth-reference

@@ -8,7 +8,7 @@ Production deployment and cutover procedures.
 
 ## Staging infrastructure
 
-Use a Linux VM with Docker Compose, a public IPv4 address, and a DNS record for
+Use a Linux VM with systemd, a public IPv4 address, and a DNS record for
 the LabCast hostname. Use a dedicated private Linux grader VM. Keep PostgreSQL,
 Redis, gunicorn, and LiveKit signaling on the Compose network. Expose TCP
 80/443 for Caddy, TCP 7881 and UDP 7882 for LiveKit, and TCP 5349 for TURN/TLS.
@@ -44,20 +44,20 @@ certificate independently from the container filesystem. Force relay mode
 in a browser on an external network to verify that the configured peer and
 relay rules permit the real media path.
 
-Copy `.env.example` to a protected deployment env file and supply the domain,
-media IP, database password, Django secret, LiveKit keys, TURN secret, grader
-URL and key, SMTP sender credentials, and Google OAuth web application
-credentials. Use a separate Google client for staging and register the exact
+Run `./labcast setup` from an interactive terminal. It prompts for the domain,
+media IP, grader URL, key and concurrency, and optional SMTP, Google OAuth, and TURN
+settings. It generates the database password, Django secret, and LiveKit
+keys, then registers `labcast.service`. Run the wizard with access to `sudo`
+or as an administrator. Use a separate Google client for staging and register the exact
 callback `https://<host>/accounts/auth/google/login/callback/`. Deploy on a
 private staging network or restrict access at the firewall before DNS cutover.
 
 ```sh
-export LABCAST_ENV_FILE=/secure/location/labcast.env
-./labcast production config --quiet
-./labcast production up -d --build
+./labcast setup
+./labcast up
 ./labcast production ps
-./labcast production exec django /opt/labcast/bin/python manage.py check --deploy
-./labcast production exec django /opt/labcast/bin/python manage.py bootstrap_operator --email operator@example.edu
+./labcast manage check --deploy
+./labcast manage bootstrap_operator --email operator@example.edu
 ```
 
 Sign in with the operator email and open **Teacher invitations** from the
@@ -70,8 +70,9 @@ verifies their address without changing their account ID.
 For verified LAN exams, deploy the same PostgreSQL, Redis, worker, and grader
 on the LAN. Point the LabCast hostname at the LAN server in classroom DNS and
 set `LIVEKIT_NODE_IP` to the server's LAN address. Copy `caddy/Caddyfile.public`
-and put `tls internal` inside the site block, then set `LABCAST_CADDYFILE` to
-that copy and install the Caddy root CA on classroom browsers before class.
+and put `tls internal` inside the site block, then set `LABCAST_CADDYFILE` in
+the production env file to that copy and install the Caddy root CA on
+classroom browsers before class.
 Google and SMTP settings can be empty in this mode. A previously verified
 teacher can sign in with email and password without internet access.
 Load the app, grader, and service images before taking the network offline.

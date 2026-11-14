@@ -42,32 +42,16 @@ give the server a stable LAN address, preferably on wired Ethernet.
 ```sh
 git clone https://github.com/sabamdarif/labcast.git
 cd labcast
-cp .env.example .env
-```
-
-Edit `.env` before starting.
-
-| Setting                                    | Local value                                                                                              |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| `SECRET_KEY`                               | Generate a random value with `python3 -c 'import secrets; print(secrets.token_urlsafe(64))'`.            |
-| `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` | Generate both with the command below. The secret must be at least 32 bytes.                              |
-| `ALLOWED_HOSTS`                            | Include the hostnames you use to open LabCast, such as `localhost` and your LAN hostname.                |
-| `DEBUG`                                    | Set `True` for the local test account setup below.                                                       |
-| `SECURE_SSL_REDIRECT` and `SECURE_COOKIES` | Use `False` for loopback HTTP. Set both to `True` for an HTTPS-only local deployment with `DEBUG=False`. |
-
-For this self-hosted LiveKit server, generate both credentials locally.
-
-```sh
-python3 -c 'import secrets; print("LIVEKIT_API_KEY=" + secrets.token_hex(16)); print("LIVEKIT_API_SECRET=" + secrets.token_hex(32))'
-```
-
-Replace the two existing lines in `.env` with the printed lines. Use the
-same credentials for Django and LiveKit, which the launcher configures
-from `.env`. Then start LabCast.
-
-```sh
+./labcast setup --lan
 ./labcast up
 ```
+
+Run setup in an interactive terminal. The wizard uses `dialog`, offers to
+install missing packages on Debian, Ubuntu, and Arch-based hosts, and lists
+dependencies to install manually on other hosts. It asks for allowed hostnames,
+HTTP or HTTPS, and optional Cloudflare TURN credentials. It generates the Django and LiveKit
+secrets and saves the settings to `.env` with owner-only permissions.
+Rerun setup to configure an existing checkout. Setup keeps its existing secrets.
 
 The launcher checks prerequisites, syncs LiveKit's advertised LAN address,
 applies migrations, prints the site URLs, and follows the logs. Press
@@ -79,7 +63,8 @@ See the [asset instructions](scripts/README.md) if you need to refresh them.
 
 ### Create a local test teacher
 
-Run the following in a second terminal with the server running and `DEBUG=True`.
+Choose HTTP testing in the wizard and run the following in a second terminal
+with the server running.
 
 ```sh
 ./labcast add-teacher --username teacher --email teacher@example.test --password 'local-test-password'
@@ -89,7 +74,7 @@ Open [the local portal](http://localhost/accounts/login/), choose
 **Teacher Sign In**, and enter `teacher@example.test` and the test password.
 Use a separate browser profile or private window to test student guest access.
 The default local stack supports broadcasts, practice, and exam authoring.
-Starting an exam requires [local grader mode](#test-verified-exams-locally) or the [verified deployment](#production-or-staging).
+Starting an exam requires the [local background grader](#test-verified-exams-locally) or the [verified deployment](#production-or-staging).
 
 ### Use LabCast from another device
 
@@ -97,8 +82,8 @@ Use a hostname that resolves to the server on the LAN and include it in
 `ALLOWED_HOSTS`. For example, to use `labcast.home.arpa`, change the HTTPS
 site label in [the local Caddyfile](caddy/Caddyfile) to
 `https://labcast.home.arpa:{$LABCAST_HTTPS_PORT:443}` and keep `tls internal`.
-After creating the test teacher, set `DEBUG=False`, `SECURE_SSL_REDIRECT=True`,
-and `SECURE_COOKIES=True` in `.env`, then run
+After creating the test teacher, rerun `./labcast setup --lan` and select
+HTTPS, then run
 `DOMAIN=labcast.home.arpa ./labcast up` again. Install the Caddy root CA
 certificate on classroom devices and open the same HTTPS origin on each
 device. Share guest links generated on that origin. Screen sharing requires
@@ -141,23 +126,22 @@ a mounted file. If a service fails to start, inspect it with
 On Linux, run from the repository root as your regular user.
 
 ```sh
+LOCAL_TESTING=1 ./labcast setup
 LOCAL_TESTING=1 ./labcast up
 ```
 
-The launcher creates a local `.env` with random credentials if needed.
-Missing `uv`, Caddy, and LiveKit binaries can be downloaded into `.labcast/`.
-The first dependency sync needs internet and shows progress. If it exceeds
-five minutes, it exits with the dependency error. Restarting uses the local
-virtual environment again.
+Setup writes `.env.local` with its own credentials so the same checkout
+can also hold production settings. Setup offers to download missing `uv`,
+Caddy, and LiveKit binaries into `.labcast/` and prepares the Python virtual
+environment. The first dependency sync needs internet. If it exceeds five
+minutes, it exits with the dependency error. Run setup again after changing
+Python dependencies.
 
 Open [the native portal](http://127.0.0.1:8080/accounts/login/). With
 `DEBUG=True`, create a test teacher using the command above with
 `LOCAL_TESTING=1` in front. To test invitations and password resets, create
 an operator with `LOCAL_TESTING=1 ./labcast manage bootstrap_operator --email operator@example.test`.
-With `EMAIL_HOST` empty, email messages and their confirmation links go to
-the Django log. Google sign-in still requires OAuth credentials, and the
-callback for this origin is
-`http://127.0.0.1:8080/accounts/auth/google/login/callback/`.
+Email messages and their confirmation links go to the Django log by default.
 
 ```sh
 LOCAL_TESTING=1 ./labcast logs
@@ -178,15 +162,15 @@ directory available in PATH. For manual Bubblewrap setup, see the
 [Bubblewrap documentation](https://github.com/containers/bubblewrap).
 
 ```sh
-LOCAL_TESTING=1 ./labcast up --grader
+LOCAL_TESTING=1 ./labcast setup
+LOCAL_TESTING=1 ./labcast up
 ```
 
-This starts a checkout-specific PostgreSQL database, grading worker, and
-grader. Open the test portal at `http://127.0.0.1:8080` on the same machine.
+This starts the local grading service in the background alongside Caddy,
+LiveKit, and Django using SQLite. Open the test portal at `http://127.0.0.1:8080`.
 The launcher generates the shared key in `.labcast/grader.key` and configures
-the URL automatically. Create your test teacher or operator
-again for this database, then start an exam and submit a sample answer as a
-guest. The SQLite and PostgreSQL modes have separate accounts and data.
+the URL automatically. Start an exam and submit a sample answer as a
+guest.
 For real student submissions, use the production grader on a private host.
 
 | Listener                   | Default | Override            |
@@ -204,41 +188,38 @@ SQLite files.
 
 ## Production or staging
 
-Use a Linux VM with Docker Compose, a stable public address, and a DNS name
-for LabCast. Deploy the grader on a private Linux VM with Docker and the
-gVisor `runsc` runtime. Set up SMTP for invitations, verification, and
-password resets. If you enable Google sign-in, register this OAuth callback
-for each deployment hostname.
+Use a Linux VM with systemd, a stable public address, and a DNS name for
+LabCast. Setup needs administrator access to register and enable the system
+service. Deploy the grader on a private Linux VM with Docker and the gVisor
+`runsc` runtime. Set up SMTP for invitations, verification, and password resets.
+If you enable Google sign-in, register this OAuth callback for each deployment hostname.
 
 ```text
 https://<host>/accounts/auth/google/login/callback/
 ```
 
-Copy `.env.example` to a protected file and fill in the deployment settings.
-
-| Setting                                                                                    | What to configure                                                                  |
-| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| `LABCAST_PUBLIC_HOST`, `LIVEKIT_NODE_IP`                                                   | The DNS hostname without a scheme or port, and the IP that browsers use for media. |
-| `SECRET_KEY`, `POSTGRES_PASSWORD`                                                          | Separate random secrets for Django and PostgreSQL.                                 |
-| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`                                                    | Generate a fresh pair for each deployment using the [command above](#configure-and-start). |
-| `GRADER_URL`, `GRADER_KEY`                                                                 | The private grader URL and the secret shared with the grader service.              |
-| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL` | Your SMTP server and sender settings.                                              |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                                                 | Credentials for Google sign-in.                                                    |
-| `TURN_SECRET`                                                                              | The secret shared with the separately deployed coturn relay.                       |
-
 ```sh
-export LABCAST_ENV_FILE=/secure/location/labcast.env
-./labcast production config --quiet
-./labcast production up -d --build
+./labcast setup
+./labcast up
 ./labcast production ps
-./labcast production exec django /opt/labcast/bin/python manage.py check --deploy
-./labcast production exec django /opt/labcast/bin/python manage.py bootstrap_operator --email operator@example.edu
+./labcast manage check --deploy
+./labcast manage bootstrap_operator --email operator@example.edu
 ```
 
-The production launcher uses [compose.production.yml](compose.production.yml).
-A one-off service applies migrations before Django and the worker start.
-The launcher starts the worker. The private grader gateway must be set up
-on its own Linux host using the runbook.
+The wizard asks for the public hostname, IPv4 media address, private grader
+URL, and optional SMTP, Google OAuth, and coturn settings. It generates the
+Django, PostgreSQL, and LiveKit credentials and can generate a key for a new
+grader. Use the same `GRADER_KEY` on the grader host. The wizard writes a
+protected `.env`. If you already keep production settings elsewhere, export
+`LABCAST_ENV_FILE=/secure/location/labcast.env` before running the commands.
+
+Setup enables `labcast.service` for future boots. `./labcast up` starts it
+using [compose.production.yml](compose.production.yml). A one-off service
+applies migrations before Django and the worker start. `./labcast logs`
+follows the container logs, and `./labcast down` stops the service and keeps
+its volumes. After rerunning setup on a running deployment, use
+`./labcast restart` to apply the settings.
+
 Caddy uses TCP 80 for HTTP and TCP 443 for HTTPS. LiveKit accepts media on TCP
 7881 and UDP 7882. For TURN fallback, configure coturn with trusted TLS on
 TCP 5349 on the same hostname. Keep Django, LiveKit signaling, PostgreSQL,

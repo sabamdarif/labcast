@@ -26,6 +26,9 @@ works:
   Fonts; it degrades to system fonts offline.
 - **High student concurrency.** Any per-student periodic HTTP work has to
   survive large concurrent cohorts (roster polling, TURN credential fetch).
+- **No hardcoded environment fallbacks.** Never hardcode fallback values (such as
+  `127.0.0.1` or default URLs) for configuration. Always read from the
+  environment or fail fast with a clear error when a required variable is missing.
 
 ## How to Work Here
 
@@ -263,14 +266,14 @@ Django issues LiveKit JWTs and closes attendance rows; LiveKit never calls back
 into Django (no webhooks). A class stops when a teacher presses Stop, and that
 view disconnects every student through the LiveKit API.
 
-### Two run modes, one config surface
+### Launcher configuration
 
-`./labcast` is the only entry point. `docker-compose.yml` is the default;
-`NO_DOCKER=1 ./labcast up` installs missing tools and runs caddy,
-livekit-server and `runserver` as plain processes. Both modes read the same
-`.env`, the same `caddy/Caddyfile` (every listener and upstream is a
-`{$LABCAST_*}` variable with Docker-compatible defaults) and the same
-`livekit/config/livekit.yaml`.
+`scripts/setup.sh` writes the setup marker into the env file after dependency
+checks and production service registration succeed. Production uses
+`compose.production.yml` under `labcast.service`. Docker LAN testing uses
+`docker-compose.yml`. Native testing uses `.env.local` and runs Caddy,
+LiveKit, and Django as detached processes. Keep local and production env
+files independent so a native run cannot load production credentials.
 
 - `caddy/Caddyfile`: three listeners (LAN http, LAN https, tunnel). Only the
   tunnel listener sets `trusted_proxies`, because on the LAN a student could
@@ -279,9 +282,9 @@ livekit-server and `runserver` as plain processes. Both modes read the same
   WebSocket handshake.
 - `livekit/config/livekit.yaml`: `rtc.node_ip` is the address clients use for
   media and LiveKit does not expand env vars in this file, so `./labcast check`
-  (run by `up`) rewrites both this literal and `LIVEKIT_NODE_IP` in `.env` from
-  the detected interface. `NODE_IP=<ip>` pins it; a public IP declared in
-  `.env` is never overwritten by a private one.
+  rewrites this literal and `LIVEKIT_NODE_IP` in `.env` from the detected
+  interface in Docker LAN mode. `NODE_IP=<ip>` pins it. Native mode generates
+  its own copy under `.labcast/`. Production passes the IP through Compose.
 - Both files are single-file bind mounts Docker pins to an inode, so an editor
   that writes-and-renames leaves the container on the old copy. `./labcast up`
   compares host and container inodes and recreates the affected service.
