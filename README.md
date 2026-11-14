@@ -89,7 +89,7 @@ Open [the local portal](http://localhost/accounts/login/), choose
 **Teacher Sign In**, and enter `teacher@example.test` and the test password.
 Use a separate browser profile or private window to test student guest access.
 The default local stack supports broadcasts, practice, and exam authoring.
-Starting an exam requires the [verified deployment](#production-or-staging).
+Starting an exam requires [local grader mode](#test-verified-exams-locally) or the [verified deployment](#production-or-staging).
 
 ### Use LabCast from another device
 
@@ -138,19 +138,56 @@ a mounted file. If a service fails to start, inspect it with
 
 ## Local without Docker
 
-Use the same `.env` setup. On the first start, the script checks for `uv`,
-Caddy, and `livekit-server`, and offers to install missing dependencies.
-Prepare the dependencies while the host has internet access.
+On Linux, run from the repository root as your regular user.
 
 ```sh
-NO_DOCKER=1 ./labcast up
+LOCAL_TESTING=1 ./labcast up
 ```
 
-Open [the native portal](http://localhost:8080/accounts/login/). Run
-`NO_DOCKER=1 ./labcast add-teacher` in another terminal with the same
-`--username`, `--email`, and `--password` arguments shown above.
-Use `NO_DOCKER=1 ./labcast logs` for service logs. Press `Ctrl+C` in the
-terminal running `up` to stop the processes.
+The launcher creates a local `.env` with random credentials if needed.
+Missing `uv`, Caddy, and LiveKit binaries can be downloaded into `.labcast/`.
+The first dependency sync needs internet and shows progress. If it exceeds
+five minutes, it exits with the dependency error. Restarting uses the local
+virtual environment again.
+
+Open [the native portal](http://127.0.0.1:8080/accounts/login/). With
+`DEBUG=True`, create a test teacher using the command above with
+`LOCAL_TESTING=1` in front. To test invitations and password resets, create
+an operator with `LOCAL_TESTING=1 ./labcast manage bootstrap_operator --email operator@example.test`.
+With `EMAIL_HOST` empty, email messages and their confirmation links go to
+the Django log. Google sign-in still requires OAuth credentials, and the
+callback for this origin is
+`http://127.0.0.1:8080/accounts/auth/google/login/callback/`.
+
+```sh
+LOCAL_TESTING=1 ./labcast logs
+LOCAL_TESTING=1 ./labcast restart
+LOCAL_TESTING=1 ./labcast down
+```
+
+The app continues running when the start command exits or you leave the log
+view. The launcher manages its processes directly and keeps service files
+inside the checkout. `NO_DOCKER=1` remains an alias.
+
+### Test verified exams locally
+
+Have the PostgreSQL server tools, Bubblewrap with unprivileged user namespace
+support, `prlimit`, GCC, G++, and a JDK available on your Linux host. If
+the PostgreSQL tools are installed outside your PATH, make their binary
+directory available in PATH. For manual Bubblewrap setup, see the
+[Bubblewrap documentation](https://github.com/containers/bubblewrap).
+
+```sh
+LOCAL_TESTING=1 ./labcast up --grader
+```
+
+This starts a checkout-specific PostgreSQL database, grading worker, and
+grader. Open the test portal at `http://127.0.0.1:8080` on the same machine.
+The launcher generates the shared key in `.labcast/grader.key` and configures
+the URL automatically. Create your test teacher or operator
+again for this database, then start an exam and submit a sample answer as a
+guest. The SQLite and PostgreSQL modes have separate accounts and data.
+For real student submissions, use the production grader on a private host.
 
 | Listener                   | Default | Override            |
 | -------------------------- | ------- | ------------------- |
@@ -200,6 +237,8 @@ export LABCAST_ENV_FILE=/secure/location/labcast.env
 
 The production launcher uses [compose.production.yml](compose.production.yml).
 A one-off service applies migrations before Django and the worker start.
+The launcher starts the worker. The private grader gateway must be set up
+on its own Linux host using the runbook.
 Caddy uses TCP 80 for HTTP and TCP 443 for HTTPS. LiveKit accepts media on TCP
 7881 and UDP 7882. For TURN fallback, configure coturn with trusted TLS on
 TCP 5349 on the same hostname. Keep Django, LiveKit signaling, PostgreSQL,
@@ -279,7 +318,7 @@ For a temporary multi-device test, install `cloudflared` and configure
 the test teacher first, then set `DEBUG=False` and `SECURE_COOKIES=True`.
 Rerun `./labcast up` and start `./labcast tunnel` in a second terminal. The
 script adds the HTTPS origin to the app settings. For the native stack,
-prefix both commands with `NO_DOCKER=1`. Use `./labcast tunnel-stop` to stop
+prefix both commands with `LOCAL_TESTING=1`. Use `./labcast tunnel-stop` to stop
 the tunnel.
 
 Open the printed origin as the teacher and generate the private student

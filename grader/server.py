@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-"""Private grading gateway. Expected output never enters a student sandbox."""
+"""Private grading gateway for the Linux test sandbox and production runner."""
 
 import base64
 import hmac
@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 KEY = os.environ["GRADER_KEY"]
 IMAGE = os.environ.get("GRADER_IMAGE", "labcast-runner")
+LOCAL = os.environ.get("GRADER_LOCAL") == "1"
 SLOTS = threading.BoundedSemaphore(int(os.environ.get("GRADER_CONCURRENCY", "16")))
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z_0-9]{0,99}")
 TYPES = {
@@ -64,9 +65,10 @@ def run_case(command, payload, name):
                     failure = "Time limit exceeded"
             if failure:
                 process.kill()
-                subprocess.run(
-                    ["docker", "rm", "-f", name], capture_output=True, timeout=5, check=False,
-                )
+                if not LOCAL:
+                    subprocess.run(
+                        ["docker", "rm", "-f", name], capture_output=True, timeout=5, check=False,
+                    )
                 return 1, "", failure
             return process.returncode, *(data.decode(errors="replace") for data in outputs)
 
@@ -209,6 +211,47 @@ template<class T> void labcast_print(const vector<T>& v) {
     ), ""
 
 
+def local_sandbox():
+    command = [
+        "bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent",
+        "--new-session", "--clearenv", "--setenv", "PATH", "/usr/bin:/bin",
+        "--setenv", "HOME", "/work", "--ro-bind", "/usr", "/usr",
+        "--dev", "/dev", "--proc", "/proc", "--size", "67108864",
+        "--tmpfs", "/work", "--size", "16777216", "--tmpfs", "/tmp",
+        "--ro-bind", os.path.join(os.path.dirname(os.path.abspath(__file__)), "entrypoint.sh"),
+        "/entrypoint.sh",
+    ]
+    for directory in ("/bin", "/lib", "/lib64"):
+        if os.path.exists(directory):
+            command.extend(["--ro-bind", directory, directory])
+    for directory in ("/etc/java-17-openjdk", "/etc/java-21-openjdk", "/etc/java-25-openjdk"):
+        if os.path.isdir(directory):
+            command.extend(["--ro-bind", directory, directory])
+    return command
+
+
+def runner_ready():
+    if LOCAL:
+        probe = (
+            'for tool in python3 gcc g++ javac java prlimit; do '
+            'command -v "$tool" >/dev/null || exit 1; done'
+        )
+        subprocess.run(
+            [*local_sandbox(), "/bin/sh", "-c", probe], timeout=5,
+            capture_output=True, check=True,
+        )
+        return
+    info = subprocess.run(
+        ["docker", "info", "--format", "{{json .Runtimes}}"],
+        capture_output=True, timeout=3, check=True,
+    )
+    subprocess.run(
+        ["docker", "image", "inspect", IMAGE], capture_output=True, timeout=3, check=True,
+    )
+    if "runsc" not in json.loads(info.stdout):
+        raise RuntimeError("Docker runner is unavailable")
+
+
 def evaluate(data):
     cases = data["cases"]
     if not 1 <= len(cases) <= 20 or data["language"] not in {"python", "c", "cpp", "java"}:
@@ -225,6 +268,11 @@ def evaluate(data):
             "--tmpfs=/tmp:rw,noexec,size=16m", "--user=65534:65534",
             IMAGE, data["language"],
         ]
+        if LOCAL:
+            command = [
+                *local_sandbox(), "prlimit", "--as=2147483648", "--cpu=6",
+                "--nproc=256", "--nofile=128", "--", "/bin/sh", "/entrypoint.sh", data["language"],
+            ]
         payload = f"{base64.b64encode(source.encode()).decode()}\n{stdin}".encode()
         status, actual, error = run_case(command, payload, name)
         if status in {125, 126, 127}:
@@ -254,16 +302,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         try:
-            info = subprocess.run(
-                ["docker", "info", "--format", "{{json .Runtimes}}"],
-                capture_output=True, timeout=3, check=True,
-            )
-            image = subprocess.run(
-                ["docker", "image", "inspect", IMAGE],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, check=False,
-            )
-            if image.returncode or "runsc" not in json.loads(info.stdout):
-                raise RuntimeError("Docker runner is unavailable")
+            runner_ready()
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
             self.send_error(503)
             return
@@ -305,4 +344,9 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     if len(KEY) < 32:
         raise SystemExit("GRADER_KEY must be at least 32 characters")
-    ThreadingHTTPServer((os.environ["GRADER_BIND"], 8090), Handler).serve_forever()
+    bind = os.environ["GRADER_BIND"]
+    if LOCAL and bind != "127.0.0.1":
+        raise SystemExit("The local test grader must use 127.0.0.1")
+    if LOCAL:
+        runner_ready()
+    ThreadingHTTPServer((bind, int(os.environ.get("GRADER_PORT", "8090"))), Handler).serve_forever()

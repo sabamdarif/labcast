@@ -166,6 +166,8 @@ MAILERS = {"default": {
     },
 }}
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "LabCast <labcast@localhost>")
+if os.environ.get("LOCAL_TESTING") == "1" and not os.environ.get("EMAIL_HOST"):
+    MAILERS = {"default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"}}
 
 AUTH_USER_MODEL = "accounts.User"
 LOGIN_URL = "/accounts/login/"

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 # LabCast management script: system check, start, URLs, logs
 
@@ -6,7 +7,7 @@ set -euo pipefail
 
 DOMAIN="${DOMAIN:-}"
 COMPOSE="${COMPOSE:-docker compose}"
-NO_DOCKER="${NO_DOCKER:-}"
+LOCAL_TESTING="${LOCAL_TESTING:-${NO_DOCKER:-0}}"
 
 SCRIPT_NAME="$(basename "$0")"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,6 +25,9 @@ NATIVE_BIN_DIR="${LABCAST_STATE_DIR}/bin"
 NATIVE_RUN_DIR="${LABCAST_STATE_DIR}/run"
 NATIVE_LOG_DIR="${LABCAST_STATE_DIR}/log"
 NATIVE_VENV="${LABCAST_STATE_DIR}/venv"
+NATIVE_POSTGRES="${LABCAST_STATE_DIR}/postgres"
+NATIVE_PG_SOCKET="${LABCAST_STATE_DIR}/pg-socket"
+HOST_GRADER_PORT="${HOST_GRADER_PORT:-8090}"
 
 LIVEKIT_VERSION="${LIVEKIT_VERSION:-1.13.11}"
 
@@ -63,15 +67,15 @@ Commands:
   check       Run pre-flight checks and sync LiveKit node_ip to this host
   urls        Print all accessible URLs
   add-teacher Create a local test account
+  manage      Run a Django management command in the selected mode
   production  Run Docker Compose for the verified deployment
   tunnel      Start a Cloudflare quick tunnel and wire CSRF_TRUSTED_ORIGINS
   tunnel-stop Stop the tunnel started by 'tunnel'
 
 Run modes:
   Default          Docker Compose: Caddy on :80/:443, services on a private net.
-  NO_DOCKER=1      Everything on this machine: it installs the missing pieces
-                   (uv, caddy, livekit-server) after asking, then runs
-                   caddy + livekit-server + runserver as local processes.
+  LOCAL_TESTING=1  Run detached local processes as the current user.
+                   Add 'up --grader' for verified exam testing.
                    Ports move above 1024 (no root needed):
                      http   ${HOST_HTTP_PORT}    https  ${HOST_HTTPS_PORT}
                      tunnel ${HOST_TUNNEL_PORT}  django ${HOST_DJANGO_PORT}  livekit ${HOST_LIVEKIT_PORT}
@@ -80,7 +84,7 @@ Run modes:
 Options:
   DOMAIN=<host>       Additional domain for ALLOWED_HOSTS and URLs
   COMPOSE=<cmd>       Override compose command (default: docker compose)
-  NO_DOCKER=1         Run on the host instead of Docker
+  LOCAL_TESTING=1         Run detached local processes instead of Docker
   ASSUME_YES=1        Answer yes to dependency installs (unattended setup)
   NODE_IP=<ip>        Force the LiveKit node_ip (default: auto-detect)
   TUNNEL_PORT=<n>     Port cloudflared points at (default: 8080 Docker,
@@ -93,9 +97,9 @@ Options:
 
 Examples:
   ${SCRIPT_NAME} up
-  NO_DOCKER=1 ${SCRIPT_NAME} up
-  NO_DOCKER=1 ASSUME_YES=1 ${SCRIPT_NAME} up   # install deps without prompts
-  NO_DOCKER=1 HOST_HTTP_PORT=9000 ${SCRIPT_NAME} up
+  LOCAL_TESTING=1 ${SCRIPT_NAME} up
+  LOCAL_TESTING=1 ASSUME_YES=1 ${SCRIPT_NAME} up   # install deps without prompts
+  LOCAL_TESTING=1 HOST_HTTP_PORT=9000 ${SCRIPT_NAME} up
   DOMAIN=myclass.local ${SCRIPT_NAME} up
   COMPOSE=docker-compose ${SCRIPT_NAME} up
   NODE_IP=203.0.113.9 ${SCRIPT_NAME} up   # pin a public server address
@@ -203,8 +207,8 @@ _sync_node_ip() {
     fi
     echo "  ~ LiveKit node_ip updated (was yaml=${yaml_ip:-unset}, .env=${env_ip:-unset})"
 
-    if [ -n "$NO_DOCKER" ]; then
-        echo "    NO_DOCKER: restart your LiveKit server to load the new node_ip."
+    if [ "$LOCAL_TESTING" = 1 ]; then
+        echo "    LOCAL_TESTING: restart your LiveKit server to load the new node_ip."
     elif [ -n "$($COMPOSE ps -q livekit 2>/dev/null)" ]; then
         echo "    Recreating the livekit container to pick it up..."
         $COMPOSE up -d --force-recreate livekit >/dev/null 2>&1 ||
@@ -216,7 +220,7 @@ _sync_node_ip() {
 
 
 _sync_bind_mounts() {
-    [ -n "$NO_DOCKER" ] && return 0
+    [ "$LOCAL_TESTING" = 1 ] && return 0
     command -v docker >/dev/null 2>&1 || return 0
 
     local svc host_file target host_id ctr_id
@@ -267,7 +271,7 @@ _sync_allowed_hosts() {
     want+=("$ip")
     want+=("localhost" "127.0.0.1")
     [ -n "$DOMAIN" ] && want+=("$DOMAIN")
-    if [ -n "$NO_DOCKER" ]; then
+    if [ "$LOCAL_TESTING" = 1 ]; then
         want+=("${ip}:${HOST_HTTP_PORT}")
         want+=("localhost:${HOST_HTTP_PORT}" "127.0.0.1:${HOST_HTTP_PORT}")
     fi
@@ -334,64 +338,6 @@ _sync_allowed_hosts() {
 }
 
 
-_pkg_manager() {
-    for pm in pacman apt-get dnf zypper apk brew; do
-        command -v "$pm" >/dev/null 2>&1 && {
-            echo "$pm"
-            return 0
-        }
-    done
-    echo ""
-}
-
-_sudo_cached=""
-_can_root() {
-    [ "$(id -u)" -eq 0 ] && return 0
-    if [ -z "$_sudo_cached" ]; then
-        if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
-            _sudo_cached="yes"
-        else
-            _sudo_cached="no"
-        fi
-    fi
-    [ "$_sudo_cached" = "yes" ]
-}
-
-_run_root() {
-    if [ "$(id -u)" -eq 0 ]; then
-        "$@"
-    elif _can_root; then
-        sudo -n "$@"
-    else
-        _err "Needs root, and sudo is not available without a password prompt."
-        _info "Run this step yourself:  sudo $*"
-        return 1
-    fi
-}
-
-_pkg_install() {
-    local pm="$1"
-    shift
-    case "$pm" in
-    pacman) _run_root pacman -S --needed --noconfirm "$@" ;;
-    apt-get) _run_root apt-get update -qq &&
-        _run_root env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@" ;;
-    dnf) _run_root dnf install -y "$@" ;;
-    zypper) _run_root zypper --non-interactive install "$@" ;;
-    apk) _run_root apk add --no-cache "$@" ;;
-    brew) brew install "$@" ;;
-    *) return 1 ;;
-    esac
-}
-
-_pkg_name() {
-    local pm="$1" generic="$2" arch="$3"
-    case "$pm" in
-    pacman) echo "$arch" ;;
-    *) echo "$generic" ;;
-    esac
-}
-
 _release_arch() {
     case "$(uname -m)" in
     x86_64 | amd64) echo "amd64" ;;
@@ -451,160 +397,55 @@ _fetch_binary() {
 }
 
 _native_deps() {
-    echo "========== Native Run Dependencies =========="
-    local missing=0 pm arch
-    pm="$(_pkg_manager)"
+    local arch
     arch="$(_release_arch)"
+    mkdir -p "$NATIVE_BIN_DIR"
+    export PATH="$NATIVE_BIN_DIR:$PATH"
 
-    if command -v uv >/dev/null 2>&1; then
-        _ok "uv $(uv --version 2>/dev/null | awk '{print $2}')"
-    else
-        _warn "uv not found (it installs the Python dependencies)"
-        if _confirm "Install uv now?"; then
-            if command -v curl >/dev/null 2>&1 &&
-                curl -fsSL https://astral.sh/uv/install.sh | sh; then
-                export PATH="${HOME}/.local/bin:${PATH}"
-                _ok "uv installed"
-            elif [ -n "$pm" ]; then
-                _pkg_install "$pm" "$(_pkg_name "$pm" uv uv)" && _ok "uv installed"
-            fi
-        fi
-        command -v uv >/dev/null 2>&1 || missing=$((missing + 1))
+    if ! command -v uv >/dev/null 2>&1; then
+        _confirm "Download uv into $NATIVE_BIN_DIR?" || return 1
+        UV_UNMANAGED_INSTALL="$NATIVE_BIN_DIR" sh -c 'curl -fsSL https://astral.sh/uv/install.sh | sh' ||
+            return 1
+        command -v uv >/dev/null 2>&1 || return 1
     fi
 
-    local caddy_bin=""
-    if command -v caddy >/dev/null 2>&1; then
-        caddy_bin="$(command -v caddy)"
-        _ok "caddy $("$caddy_bin" version 2>/dev/null | awk '{print $1}')"
-    elif [ -x "${NATIVE_BIN_DIR}/caddy" ]; then
-        caddy_bin="${NATIVE_BIN_DIR}/caddy"
-        _ok "caddy $("$caddy_bin" version 2>/dev/null | awk '{print $1}') (vendored)"
-    else
-        _warn "caddy not found (it serves the LAN and tunnel listeners)"
-        if [ -n "$pm" ] && _can_root &&
-            _confirm "Install Caddy with ${pm}?" &&
-            _pkg_install "$pm" "$(_pkg_name "$pm" caddy caddy)"; then
-            caddy_bin="$(command -v caddy || true)"
-            [ -n "$caddy_bin" ] && _ok "caddy installed"
-        fi
-        if [ -z "$caddy_bin" ]; then
-            if [ -z "$arch" ]; then
-                _err "Unsupported architecture ($(uname -m)); install caddy manually"
-                missing=$((missing + 1))
-            elif ! _confirm "Download caddy into ${NATIVE_BIN_DIR}?"; then
-                _warn "caddy unavailable: the LAN and tunnel listeners cannot start"
-                missing=$((missing + 1))
-            else
-                local caddy_version
-                caddy_version="$(curl -fsSL https://api.github.com/repos/caddyserver/caddy/releases/latest 2>/dev/null |
-                    sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -n1)"
-                if [ -z "$caddy_version" ]; then
-                    _err "Could not determine the latest caddy release"
-                    missing=$((missing + 1))
-                elif _fetch_binary caddy \
-                    "https://github.com/caddyserver/caddy/releases/download/v${caddy_version}/caddy_${caddy_version}_linux_${arch}.tar.gz" \
-                    "$caddy_version" version; then
-                    _ok "caddy vendored"
-                else
-                    missing=$((missing + 1))
-                fi
-            fi
-        fi
+    if ! command -v caddy >/dev/null 2>&1; then
+        [ -n "$arch" ] && _confirm "Download Caddy into $NATIVE_BIN_DIR?" || return 1
+        _fetch_binary caddy \
+            "https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_linux_${arch}.tar.gz" \
+            2.11.9 version || return 1
     fi
-
-    local lk_bin=""
-    if command -v livekit-server >/dev/null 2>&1; then
-        lk_bin="$(command -v livekit-server)"
-        _ok "livekit-server $("$lk_bin" --version 2>/dev/null | awk '{print $3}')"
-    elif [ -x "${NATIVE_BIN_DIR}/livekit-server" ]; then
-        local have_lk
-        have_lk="$("${NATIVE_BIN_DIR}/livekit-server" --version 2>/dev/null | awk '{print $3}')"
-        if [ "$have_lk" = "$LIVEKIT_VERSION" ]; then
-            lk_bin="${NATIVE_BIN_DIR}/livekit-server"
-            _ok "livekit-server ${have_lk} (vendored)"
-        else
-            _warn "vendored livekit-server is ${have_lk:-unknown}, want ${LIVEKIT_VERSION}, refreshing"
-        fi
+    if ! command -v livekit-server >/dev/null 2>&1; then
+        [ -n "$arch" ] && _confirm "Download LiveKit into $NATIVE_BIN_DIR?" || return 1
+        _fetch_binary livekit-server \
+            "https://github.com/livekit/livekit/releases/download/v${LIVEKIT_VERSION}/livekit_${LIVEKIT_VERSION}_linux_${arch}.tar.gz" \
+            "$LIVEKIT_VERSION" --version || return 1
     fi
-    if [ -z "$lk_bin" ]; then
-        _warn "livekit-server not found (it serves screen share)"
-        if [ "$pm" = "pacman" ] && _can_root &&
-            _confirm "Install livekit-server with pacman?" &&
-            _pkg_install pacman livekit; then
-            lk_bin="$(command -v livekit-server || true)"
-            [ -n "$lk_bin" ] && _ok "livekit-server installed"
-        fi
-        if [ -z "$lk_bin" ]; then
-            if [ -z "$arch" ]; then
-                _err "Unsupported architecture: $(uname -m)"
-                missing=$((missing + 1))
-            elif ! _confirm "Download livekit-server ${LIVEKIT_VERSION} into ${NATIVE_BIN_DIR}?"; then
-                _warn "livekit-server unavailable: screen share will not work"
-                missing=$((missing + 1))
-            elif _fetch_binary livekit-server \
-                "https://github.com/livekit/livekit/releases/download/v${LIVEKIT_VERSION}/livekit_${LIVEKIT_VERSION}_linux_${arch}.tar.gz" \
-                "$LIVEKIT_VERSION" --version; then
-                _ok "livekit-server vendored"
-            else
-                missing=$((missing + 1))
-            fi
-        fi
-    fi
-
-    if ! command -v cloudflared >/dev/null 2>&1; then
-        _warn "cloudflared not found: only '${SCRIPT_NAME} tunnel' needs it (optional)"
-    fi
-
-    echo ""
-    if [ "$missing" -gt 0 ]; then
-        _err "${missing} required program(s) still missing."
-        _info "Re-run with ASSUME_YES=1 to install without prompts, or install them:"
-        case "$pm" in
-        pacman) _info "  sudo pacman -S --needed uv caddy livekit-server" ;;
-        apt-get) _info "  sudo apt install uv caddy   (livekit-server: see docs)" ;;
-        dnf) _info "  sudo dnf install uv caddy" ;;
-        *) _info "  https://docs.astral.sh/uv/ , https://caddyserver.com/docs/install" ;;
-        esac
-        return 1
-    fi
-    _ok "All native dependencies present."
 }
 
 _native_python_env() {
-    mkdir -p "$LABCAST_STATE_DIR" || return 1
-
-    if [ -d "$NATIVE_VENV" ] && [ ! -w "$NATIVE_VENV" ]; then
-        local owner
-        owner="$(stat -c '%U' "$NATIVE_VENV" 2>/dev/null || echo "another user")"
-        _warn "${NATIVE_VENV} is owned by ${owner}"
-        if _confirm "Recreate the native venv (safe: it only holds packages)?"; then
-            rm -rf "$NATIVE_VENV" 2>/dev/null ||
-                _run_root rm -rf "$NATIVE_VENV" ||
-                {
-                    _err "Could not remove ${NATIVE_VENV}"
-                    return 1
-                }
-        else
-            _err "Native run needs a writable venv at ${NATIVE_VENV}"
-            return 1
-        fi
-    fi
-
-    _info "Syncing Python dependencies (backend/uv.lock)..."
-    if ! (cd "$SCRIPT_DIR/backend" && UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" \
-        uv sync --frozen >/dev/null 2>&1); then
-        _warn "uv.lock was out of date with pyproject.toml, resyncing"
-        (cd "$SCRIPT_DIR/backend" && UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" uv sync) || return 1
-    fi
-    _ok "Python dependencies ready (${NATIVE_VENV})"
-    return 0
+    _info "Syncing Python dependencies from backend/uv.lock..."
+    (
+        cd "$SCRIPT_DIR/backend" || return 1
+        export UV_PROJECT_ENVIRONMENT="$NATIVE_VENV"
+        export UV_CACHE_DIR="$LABCAST_STATE_DIR/uv-cache"
+        export UV_PYTHON_INSTALL_DIR="$LABCAST_STATE_DIR/python"
+        uv sync --locked --offline --check 2>/dev/null ||
+            timeout "${UV_SYNC_TIMEOUT:-300}" uv sync --locked
+    )
 }
 
 NATIVE_CADDYFILE="${LABCAST_STATE_DIR}/Caddyfile"
 
 _write_native_caddyfile() {
     mkdir -p "$LABCAST_STATE_DIR"
-    cp "${SCRIPT_DIR}/caddy/Caddyfile" "$NATIVE_CADDYFILE"
+    sed '/^[[:space:]]*auto_https off$/a\
+    skip_install_trust\
+    admin off' "${SCRIPT_DIR}/caddy/Caddyfile" > "$NATIVE_CADDYFILE"
+    if [ "${1:-0}" = 1 ]; then
+        sed -i '/^[[:space:]]*admin off$/a\
+    default_bind 127.0.0.1' "$NATIVE_CADDYFILE"
+    fi
     _ok "Caddy config: ${NATIVE_CADDYFILE}"
     _info "  LAN  http  -> :${HOST_HTTP_PORT} / https -> :${HOST_HTTPS_PORT}"
     _info "  Tunnel     -> 127.0.0.1:${HOST_TUNNEL_PORT}"
@@ -630,7 +471,8 @@ _write_native_livekit_config() {
         /^[[:space:]]*tcp_port:/ { sub(/tcp_port:.*/, "tcp_port: " tcp); print; next }
         /^[[:space:]]*udp_port:/ { sub(/udp_port:.*/, "udp_port: " udp); print; next }
         { print }
-    ' "${SCRIPT_DIR}/livekit/config/livekit.yaml" >"${LABCAST_STATE_DIR}/livekit.yaml"
+    ' "${SCRIPT_DIR}/livekit/config/livekit.yaml" |
+        sed "s/^port: .*/port: $HOST_LIVEKIT_PORT/" >"${LABCAST_STATE_DIR}/livekit.yaml"
     _ok "LiveKit config: ${LABCAST_STATE_DIR}/livekit.yaml (node_ip ${node_ip})"
 }
 
@@ -650,21 +492,39 @@ _native_django_env() {
     done
     export LIVEKIT_URL="ws://127.0.0.1:${HOST_LIVEKIT_PORT}"
     mkdir -p "${SCRIPT_DIR}/backend/data"
-    export DB_PATH="${SCRIPT_DIR}/backend/data/labcast.db"
+    export DB_PATH="${DB_PATH:-${SCRIPT_DIR}/backend/data/labcast.db}"
     export DJANGO_SETTINGS_MODULE="config.settings"
+    export LOCAL_TESTING=1
+    if [ -f "$NATIVE_RUN_DIR/postgres.pid" ]; then
+        export POSTGRES_HOST="$NATIVE_PG_SOCKET" POSTGRES_PORT=5432
+        export POSTGRES_USER=labcast POSTGRES_DB=labcast POSTGRES_PASSWORD=
+        export GRADER_URL="http://127.0.0.1:$HOST_GRADER_PORT"
+        export GRADER_KEY="$(cat "$LABCAST_STATE_DIR/grader.key")"
+    fi
 }
 
 _native_stop() {
-    local svc pid_file pid
-    for svc in livekit caddy; do
+    local svc pid_file pid n
+    for svc in caddy django worker grader postgres livekit; do
         pid_file="${NATIVE_RUN_DIR}/${svc}.pid"
         [ -f "$pid_file" ] || continue
         pid="$(cat "$pid_file" 2>/dev/null || true)"
-        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-            kill "$pid" 2>/dev/null || true
-            echo -n "."
+        if [[ "$pid" =~ ^[0-9]+$ ]] && [ "$pid" -gt 1 ] &&
+            [ -s "$pid_file.start" ] &&
+            [ "$(awk '{print $22}' "/proc/$pid/stat" 2>/dev/null || true)" = "$(cat "$pid_file.start")" ]; then
+            if [ "$svc" = postgres ]; then
+                kill -INT "$pid" 2>/dev/null || true
+            else
+                kill "$pid" 2>/dev/null || true
+            fi
+            for ((n = 0; n < 50; n++)); do
+                case "$(ps -p "$pid" -o stat= 2>/dev/null)" in
+                    ""|Z*) break ;;
+                esac
+                sleep 0.1
+            done
         fi
-        rm -f "$pid_file"
+        rm -f "$pid_file" "$pid_file.start"
     done
 }
 
@@ -672,14 +532,70 @@ _native_launch() {
     local svc="$1"
     shift
     mkdir -p "$NATIVE_RUN_DIR" "$NATIVE_LOG_DIR"
-    "$@" >"${NATIVE_LOG_DIR}/${svc}.log" 2>&1 &
-    echo $! >"${NATIVE_RUN_DIR}/${svc}.pid"
+    nohup setsid "$@" </dev/null >"${NATIVE_LOG_DIR}/${svc}.log" 2>&1 &
+    local pid=$!
+    echo "$pid" >"${NATIVE_RUN_DIR}/${svc}.pid"
+    awk '{print $22}' "/proc/$pid/stat" >"${NATIVE_RUN_DIR}/${svc}.pid.start" 2>/dev/null || true
+}
+
+_native_grader() {
+    local pg_bin tool
+    if command -v pg_config >/dev/null 2>&1; then
+        pg_bin="$(pg_config --bindir)"
+        export PATH="$pg_bin:$PATH"
+    fi
+    for tool in bwrap prlimit postgres initdb pg_isready createdb gcc g++ java javac; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            _err "Verified exam testing requires $tool. See the local setup in README.md."
+            return 1
+        fi
+    done
+    mkdir -m 0700 -p "$NATIVE_PG_SOCKET"
+    chmod 0700 "$NATIVE_PG_SOCKET"
+    if [ ! -f "$NATIVE_POSTGRES/PG_VERSION" ]; then
+        initdb -D "$NATIVE_POSTGRES" -U labcast --auth-local=trust --auth-host=reject || return 1
+    fi
+    if [ ! -s "$LABCAST_STATE_DIR/grader.key" ]; then
+        (umask 077; "$NATIVE_VENV/bin/python" -c 'import secrets; print(secrets.token_hex(32))' \
+            >"$LABCAST_STATE_DIR/grader.key") || return 1
+    fi
+    _native_launch postgres postgres -D "$NATIVE_POSTGRES" -k "$NATIVE_PG_SOCKET" \
+        -p 5432 -c listen_addresses=
+    _native_django_env
+    local i
+    for ((i = 0; i < 30; i++)); do
+        if pg_isready -q -h "$NATIVE_PG_SOCKET"; then
+            break
+        fi
+        sleep 1
+    done
+    if [ "$i" -eq 30 ]; then
+        _err "PostgreSQL did not start. See $NATIVE_LOG_DIR/postgres.log."
+        return 1
+    fi
+    if ! "$NATIVE_VENV/bin/python" -c 'import os, psycopg; psycopg.connect(host=os.environ["POSTGRES_HOST"], user="labcast", dbname="labcast").close()' 2>/dev/null; then
+        createdb -h "$NATIVE_PG_SOCKET" -U labcast labcast || return 1
+    fi
+    _native_launch grader env GRADER_LOCAL=1 GRADER_BIND=127.0.0.1 GRADER_PORT="$HOST_GRADER_PORT" \
+        GRADER_CONCURRENCY=2 "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/grader/server.py"
+    _native_wait_http grader "$GRADER_URL/ready" 8 || {
+        _err "The local sandbox did not start. See $NATIVE_LOG_DIR/grader.log."
+        return 1
+    }
 }
 
 _native_wait_http() {
     local name="$1" url="$2" tries="${3:-30}" i=0
+    local code
+    local headers=()
+    case "$name" in
+        grader) headers=(-H @-) ;;
+        django) headers=(-H "X-Forwarded-Proto: https") ;;
+    esac
     while [ "$i" -lt "$tries" ]; do
-        if curl -s -o /dev/null -m 2 "$url" 2>/dev/null; then
+        code="$(curl -fsS -o /dev/null -w '%{http_code}' -m 7 "${headers[@]}" "$url" \
+            2>/dev/null <<< "Authorization: Bearer ${GRADER_KEY:-}" || true)"
+        if [[ "$code" == 2?? || ( "$name" == caddy && "$code" == 301 ) ]]; then
             _ok "${name} is up"
             return 0
         fi
@@ -693,6 +609,11 @@ _native_wait_http() {
 cmd_check() {
     echo "========== LabCast Pre-flight Checks =========="
     errors=0
+
+    if [ "$LOCAL_TESTING" = 1 ]; then
+        _native_deps
+        return
+    fi
 
     if command -v docker >/dev/null 2>&1; then
         echo "  + Docker found"
@@ -748,7 +669,7 @@ cmd_check() {
     fi
 
     local ports
-    if [ -n "$NO_DOCKER" ]; then
+    if [ "$LOCAL_TESTING" = 1 ]; then
         ports=("$HOST_HTTP_PORT" "$HOST_HTTPS_PORT" "$HOST_TUNNEL_PORT"
             "$HOST_DJANGO_PORT" "$HOST_LIVEKIT_PORT" "$HOST_RTC_TCP_PORT")
     else
@@ -761,7 +682,7 @@ cmd_check() {
     done
 
     local config_files=(caddy/Caddyfile livekit/config/livekit.yaml)
-    [ -z "$NO_DOCKER" ] && config_files+=(docker-compose.yml)
+    [ "$LOCAL_TESTING" != 1 ] && config_files+=(docker-compose.yml)
     for f in "${config_files[@]}"; do
         if [ -f "$f" ]; then
             echo "  + ${f} exists"
@@ -775,7 +696,7 @@ cmd_check() {
         errors=$((errors + 1))
     fi
 
-    if [ -z "$NO_DOCKER" ]; then
+    if [ "$LOCAL_TESTING" != 1 ]; then
         _sync_bind_mounts
     else
         _native_deps || errors=$((errors + 1))
@@ -832,7 +753,7 @@ cmd_urls() {
     [ -z "$IP" ] && IP="<your-ip>"
 
     local hp="" sp=""
-    if [ -n "$NO_DOCKER" ]; then
+    if [ "$LOCAL_TESTING" = 1 ]; then
         hp=":${HOST_HTTP_PORT}"
         sp=":${HOST_HTTPS_PORT}"
     fi
@@ -870,7 +791,7 @@ ${domain_https}
   /broadcast/<code>/teach/ : Share screen (LiveKit)
 
   Student pages
-  /join/                   : Enter class code and roll number
+  /accounts/login/         : Enter room code and private passcode
   /<code>/                 : Live class (waiting room or broadcast)
 
 Infrastructure
@@ -883,12 +804,12 @@ EOF
 
 
 cmd_logs() {
-    if [ -n "$NO_DOCKER" ]; then
+    if [ "$LOCAL_TESTING" = 1 ]; then
         if [ -d "$NATIVE_LOG_DIR" ] && [ -n "$(ls -A "$NATIVE_LOG_DIR" 2>/dev/null)" ]; then
             echo "+ Native logs (${NATIVE_LOG_DIR}): Ctrl+C to stop viewing:"
             tail -n 50 -F "$NATIVE_LOG_DIR"/*.log
         else
-            echo "~ No native logs yet: start LabCast with: NO_DOCKER=1 ${SCRIPT_NAME} up"
+            echo "~ No native logs yet: start LabCast with: LOCAL_TESTING=1 ${SCRIPT_NAME} up"
         fi
     else
         $COMPOSE logs -f
@@ -897,14 +818,14 @@ cmd_logs() {
 
 
 _manage() {
-    if [ -n "$NO_DOCKER" ]; then
+    if [ "$LOCAL_TESTING" = 1 ]; then
         _native_django_env
-        (cd backend && UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" uv run manage.py "$@")
+        "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/backend/manage.py" "$@"
     elif [ -n "$($COMPOSE ps -q django 2>/dev/null)" ]; then
         $COMPOSE exec -T django /opt/labcast/bin/python manage.py "$@"
     else
         echo "! LabCast (django) is not running."
-        echo "  Run '${SCRIPT_NAME} up' first, then retry. Or use NO_DOCKER=1 to run locally."
+        echo "  Run '${SCRIPT_NAME} up' first, then retry. Or use LOCAL_TESTING=1 to run locally."
         return 1
     fi
 }
@@ -971,6 +892,10 @@ cmd_tunnel_stop() {
 }
 
 cmd_tunnel() {
+    if [ "$LOCAL_TESTING" = 1 ] && [ -f "$NATIVE_RUN_DIR/grader.pid" ]; then
+        _err "The local test grader is intended for loopback browser testing."
+        return 1
+    fi
     if ! command -v cloudflared >/dev/null 2>&1; then
         echo "! cloudflared not found: install it, then re-run '${SCRIPT_NAME} tunnel':"
         echo "    Arch:    sudo pacman -S cloudflared"
@@ -1090,9 +1015,9 @@ HINT
 }
 
 _restart_django_for_origin() {
-    if [ -n "$NO_DOCKER" ]; then
+    if [ "$LOCAL_TESTING" = 1 ]; then
         echo "~ .env updated. Restart the native run to load the new origin:"
-        echo "    Ctrl+C, then: NO_DOCKER=1 ${SCRIPT_NAME} up"
+        echo "    LOCAL_TESTING=1 ${SCRIPT_NAME} restart"
     elif [ -n "$($COMPOSE ps -q django 2>/dev/null)" ]; then
         echo "Restarting django to load the new origin..."
         echo "  ~ this drops every active WebSocket: LAN clients reconnect, remote ones reload."
@@ -1103,7 +1028,7 @@ _restart_django_for_origin() {
 }
 
 cmd_down() {
-    if [ -n "$NO_DOCKER" ]; then
+    if [ "$LOCAL_TESTING" = 1 ]; then
         echo "Stopping native LabCast..."
         _native_stop
         echo "+ Stopped: processes cleaned."
@@ -1115,13 +1040,13 @@ cmd_down() {
 }
 
 cmd_clean() {
-    if [ -n "$NO_DOCKER" ]; then
+    if [ "$LOCAL_TESTING" = 1 ]; then
         echo "Full native cleanup..."
         _native_stop
         rm -rf "$LABCAST_STATE_DIR"
         echo "+ Stopped and logs wiped."
         echo "  Vendored binaries in ${NATIVE_BIN_DIR} are gone; they re-download on next 'up'."
-        echo "  The database is kept; delete .labcast/ as well to drop the venv."
+        echo "  The SQLite database is kept. The local grader's PostgreSQL data was removed."
         return 0
     fi
     echo "Full cleanup..."
@@ -1131,7 +1056,25 @@ cmd_clean() {
 
 
 cmd_up_native() {
-    echo "Starting LabCast directly (NO_DOCKER)..."
+    echo "Starting LabCast directly (LOCAL_TESTING)..."
+    local grading=0
+    case "${1:-}" in
+        "") ;;
+        --grader) grading=1 ;;
+        *) _err "Usage: LOCAL_TESTING=1 ./labcast up [--grader]"; return 1 ;;
+    esac
+
+    if [ ! -f "$SCRIPT_DIR/.env" ]; then
+        (
+            umask 077
+            secret="$(openssl rand -hex 48)" && key="$(openssl rand -hex 16)" &&
+                livekit_secret="$(openssl rand -hex 32)" || exit 1
+            sed -e "s/^SECRET_KEY=.*/SECRET_KEY=$secret/" \
+                -e "s/^LIVEKIT_API_KEY=.*/LIVEKIT_API_KEY=$key/" \
+                -e "s/^LIVEKIT_API_SECRET=.*/LIVEKIT_API_SECRET=$livekit_secret/" \
+                -e 's/^DEBUG=.*/DEBUG=True/' "$SCRIPT_DIR/.env.example" > "$SCRIPT_DIR/.env"
+        ) || return 1
+    fi
 
     _native_deps || return 1
 
@@ -1140,14 +1083,15 @@ cmd_up_native() {
         return 1
     fi
 
-    _sync_allowed_hosts
+    local local_ip
+    local_ip="$(ip route get 1 2>/dev/null | awk '{print $7; exit}' || true)"
 
-    _write_native_caddyfile
+    _write_native_caddyfile "$grading"
     _write_native_livekit_config
     _caddy_env
-    _native_django_env
-
     _native_stop
+    _native_django_env
+    export ALLOWED_HOSTS="${ALLOWED_HOSTS:-localhost,127.0.0.1},localhost,127.0.0.1${local_ip:+,$local_ip}${DOMAIN:+,$DOMAIN}"
 
     echo ""
     echo "  Starting livekit-server..."
@@ -1162,6 +1106,9 @@ cmd_up_native() {
     local lk_cmd="livekit-server"
     command -v livekit-server >/dev/null 2>&1 || lk_cmd="${NATIVE_BIN_DIR}/livekit-server"
     export LIVEKIT_KEYS="${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+    if [ "$grading" = 1 ]; then
+        _native_grader || { _native_stop; return 1; }
+    fi
     _native_launch livekit "$lk_cmd" --config "${LABCAST_STATE_DIR}/livekit.yaml"
     _native_wait_http "livekit" "http://127.0.0.1:${HOST_LIVEKIT_PORT}/" || {
         _err "LiveKit failed to start. Log:"
@@ -1171,52 +1118,39 @@ cmd_up_native() {
     }
 
     echo "  Preparing database and static files..."
-    (cd "$SCRIPT_DIR/backend" && UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" \
-        uv run manage.py migrate --noinput >/dev/null) || {
+    "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/backend/manage.py" migrate --noinput || {
         _err "migrate failed"
         _native_stop
         return 1
     }
-    (cd "$SCRIPT_DIR/backend" && UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" \
-        uv run manage.py collectstatic --noinput >/dev/null) || {
-        _err "collectstatic failed"
-        _native_stop
-        return 1
-    }
-
-    local caddy_bin="caddy"
-    [ ! -x "$(command -v caddy 2>/dev/null)" ] && caddy_bin="${NATIVE_BIN_DIR}/caddy"
-    echo "  Starting caddy..."
-    _native_launch caddy "$caddy_bin" run --config "$NATIVE_CADDYFILE" --adapter caddyfile
-    _native_wait_http "caddy" "http://127.0.0.1:${HOST_HTTP_PORT}/health/" || {
-        _err "Caddy failed to start. Log:"
-        tail -n 20 "${NATIVE_LOG_DIR}/caddy.log" >&2 || true
-        _native_stop
-        return 1
-    }
-
-    cmd_urls
-
-    echo "  Starting django..."
-    echo "  ! Note: Access LabCast via Caddy at http://127.0.0.1:${HOST_HTTP_PORT}/ (do not open Django port ${HOST_DJANGO_PORT} directly)."
-    echo ""
-    local runserver_flags="--noreload"
-    if [ "${DEBUG}" = "True" ] || [ "${DEBUG}" = "true" ] || [ "${DEBUG}" = "1" ]; then
-        runserver_flags=""
+    if [ "$grading" = 1 ]; then
+        _native_launch worker "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/backend/manage.py" \
+            procrastinate worker --queues grading,maintenance --concurrency 2
     fi
-    trap '_native_stop; exit 0' INT TERM
-    (cd "$SCRIPT_DIR/backend" && UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" \
-        uv run manage.py runserver "127.0.0.1:${HOST_DJANGO_PORT}" ${runserver_flags})
-    local rc=$?
-    trap - INT TERM
-    _native_stop
-    return "$rc"
+
+    _native_launch django "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/backend/manage.py" \
+        runserver "127.0.0.1:${HOST_DJANGO_PORT}" --noreload
+    _native_wait_http django "http://127.0.0.1:${HOST_DJANGO_PORT}/ready/" || {
+        _native_stop
+        return 1
+    }
+    _native_launch caddy env XDG_DATA_HOME="$LABCAST_STATE_DIR/caddy-data" \
+        XDG_CONFIG_HOME="$LABCAST_STATE_DIR/caddy-config" caddy run \
+        --config "$NATIVE_CADDYFILE" --adapter caddyfile
+    _native_wait_http "caddy" "http://127.0.0.1:${HOST_HTTP_PORT}/health/" || {
+        _native_stop
+        return 1
+    }
+    cmd_urls
+    _ok "LabCast is running in the background."
+    _info "Logs: LOCAL_TESTING=1 ./labcast logs"
+    _info "Stop: LOCAL_TESTING=1 ./labcast down"
 }
 
 
 cmd_up() {
-    if [ -n "$NO_DOCKER" ]; then
-        cmd_up_native
+    if [ "$LOCAL_TESTING" = 1 ]; then
+        cmd_up_native "$@"
         return
     fi
     cmd_check
@@ -1232,14 +1166,19 @@ cmd_up() {
 COMMAND="${1:-}"
 
 case "$COMMAND" in
-up) cmd_up ;;
+up) shift; cmd_up "$@" ;;
 down) cmd_down ;;
 clean) cmd_clean ;;
 restart)
+    shift
+    if [ "$LOCAL_TESTING" = 1 ] && [ "$#" -eq 0 ] && [ -f "$NATIVE_RUN_DIR/postgres.pid" ]; then
+        set -- --grader
+    fi
     cmd_down
-    cmd_up
+    cmd_up "$@"
     ;;
 logs) cmd_logs ;;
+manage) shift; _manage "$@" ;;
 check) cmd_check ;;
 urls) cmd_urls ;;
 add-teacher)
