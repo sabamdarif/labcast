@@ -17,7 +17,51 @@
     />
   </div>
 
-  
+
+  <section class="builder-section">
+    <div class="builder-section-header">
+      <label
+        class="form-label text-sm font-semibold mb-0"
+        for="question-markdown-input"
+        >Problem description (Markdown)</label
+      >
+      <div class="markdown-tabs">
+        <button
+          type="button"
+          class="markdown-tab-btn active"
+          id="tab-btn-write"
+        >
+          <i class="fa-solid fa-pen"></i> Write
+        </button>
+        <button type="button" class="markdown-tab-btn" id="tab-btn-preview">
+          <i class="fa-solid fa-eye"></i> Preview
+        </button>
+      </div>
+    </div>
+
+    <div id="markdown-container" class="markdown-container mode-write">
+      <div id="markdown-write-pane">
+        <textarea
+          id="question-markdown-input"
+          class="form-textarea font-mono"
+          rows="9"
+          placeholder="Write problem statement in Markdown... e.g.&#10;&#10;Given an array of integers `nums` and an integer `target`, return indices of the two numbers such that they add up to target.&#10;&#10;### Example 1:&#10;**Input:** nums = [2,7,11,15], target = 9&#10;**Output:** [0,1]"
+        ></textarea>
+        <p class="form-hint text-xs mt-1">
+          Supports headings, bold, code blocks, examples, and constraints.
+        </p>
+      </div>
+
+      <div
+        id="markdown-preview-pane"
+        class="markdown-preview-pane markdown-body"
+      >
+
+      </div>
+    </div>
+  </section>
+  <details class="mb-3">
+    <summary>Advanced question options</summary>
   <div class="mode-toggle-card mb-3">
     <label class="form-label text-xs font-semibold mb-2">Question Type</label>
     <div class="mode-toggle-group">
@@ -33,7 +77,7 @@
           <div class="flex items-center gap-1 mb-1">
             <i class="fa-solid fa-terminal text-primary"></i>
             <span class="font-semibold text-sm"
-              >Console Program (stdin / stdout)</span
+              >Input and expected output</span
             >
           </div>
           <p class="text-xs text-muted mb-0">
@@ -67,7 +111,7 @@
     </div>
   </div>
 
-  
+
   <div
     id="console-mode-notice"
     class="alert alert-info mb-3"
@@ -81,7 +125,7 @@
     >
   </div>
 
-  
+
   <section class="builder-section" id="function-signature-section">
     <div class="builder-section-header">
       <h3 class="builder-section-title">
@@ -90,7 +134,7 @@
       </h3>
     </div>
 
-    
+
     <div class="mb-3">
       <span class="text-xs font-semibold text-muted"
         >1-Click Starter Presets:</span
@@ -157,7 +201,7 @@
       </div>
     </div>
 
-    
+
     <div id="parameters-section">
       <div class="flex items-center justify-between mb-2">
         <div>
@@ -175,7 +219,7 @@
         </button>
       </div>
       <div id="parameters-container">
-        
+
       </div>
     </div>
 
@@ -185,7 +229,7 @@
     </div>
   </section>
 
-  
+
   <section class="builder-section">
     <div class="builder-section-header">
       <div>
@@ -202,7 +246,7 @@
 
     <div class="lang-tab-bar">
       <div class="lang-tab-list" id="starter-lang-tabs">
-        
+
       </div>
     </div>
     <textarea
@@ -212,52 +256,12 @@
       placeholder="Starter code boilerplate for selected language..."
     ></textarea>
   </section>
+  </details>
 
-  
-  <section class="builder-section">
-    <div class="builder-section-header">
-      <label
-        class="form-label text-sm font-semibold mb-0"
-        for="question-markdown-input"
-        >Problem description (Markdown)</label
-      >
-      <div class="markdown-tabs">
-        <button
-          type="button"
-          class="markdown-tab-btn active"
-          id="tab-btn-write"
-        >
-          <i class="fa-solid fa-pen"></i> Write
-        </button>
-        <button type="button" class="markdown-tab-btn" id="tab-btn-preview">
-          <i class="fa-solid fa-eye"></i> Preview
-        </button>
-      </div>
-    </div>
 
-    <div id="markdown-container" class="markdown-container mode-write">
-      <div id="markdown-write-pane">
-        <textarea
-          id="question-markdown-input"
-          class="form-textarea font-mono"
-          rows="9"
-          placeholder="Write problem statement in Markdown... e.g.&#10;&#10;Given an array of integers `nums` and an integer `target`, return indices of the two numbers such that they add up to target.&#10;&#10;### Example 1:&#10;**Input:** nums = [2,7,11,15], target = 9&#10;**Output:** [0,1]"
-        ></textarea>
-        <p class="form-hint text-xs mt-1">
-          Supports headings, bold, code blocks, examples, and constraints.
-        </p>
-      </div>
 
-      <div
-        id="markdown-preview-pane"
-        class="markdown-preview-pane markdown-body"
-      >
-        
-      </div>
-    </div>
-  </section>
 
-  
+
   <div class="mt-3">
     <div class="flex items-center justify-between mb-2">
       <div>
@@ -277,7 +281,7 @@
     </div>
 
     <div id="testcases-container">
-      
+
     </div>
   </div>
 

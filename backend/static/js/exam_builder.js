@@ -16,6 +16,8 @@
   let activeIndex = questions.length > 0 ? 0 : -1;
   let activeStarterLang = allowedLanguages[0] || "python";
   let autoSaveTimer = null;
+  let saveQueue = Promise.resolve();
+  const unsaved = new Set();
 
   const questionsListEl = document.getElementById("questions-list");
   const questionCountEl = document.getElementById("question-count");
@@ -455,29 +457,7 @@
   }
 
   function renderMarkdown(rawText) {
-    const raw = (rawText || "").trim();
-    if (!raw) {
-      return "<p class='text-muted'>Nothing to preview.</p>";
-    }
-    if (typeof window.marked !== "undefined") {
-      const parseFn =
-        typeof window.marked.parse === "function"
-          ? window.marked.parse
-          : typeof window.marked === "function"
-            ? window.marked
-            : null;
-      if (parseFn) {
-        try {
-          if (typeof window.marked.setOptions === "function") {
-            window.marked.setOptions({ gfm: true, breaks: true });
-          }
-          return parseFn(raw);
-        } catch (err) {
-          console.error("marked parsing error:", err);
-        }
-      }
-    }
-    return escapeHtml(raw);
+    return window.labcastMarkdown(rawText || "");
   }
 
   function updateMarkdownPreview() {
@@ -884,7 +864,7 @@
     }
     clearTimeout(autoSaveTimer);
     autoSaveTimer = setTimeout(() => {
-      saveActiveQuestion(true);
+      saveActiveQuestion(true).catch(() => {});
     }, 750);
   }
 
@@ -899,15 +879,15 @@
     syncCurrentTestCasesFromDOM();
 
     const title = titleInput.value.trim();
-    if (!title) {
-      if (saveStatusEl)
-        saveStatusEl.textContent = "Enter question title to auto-save";
-      return Promise.resolve(null);
-    }
-
     const currentQ = questions[activeIndex];
     currentQ.title = title;
     currentQ.description_markdown = markdownInput.value;
+    if (!title) {
+      unsaved.add(currentQ);
+      if (saveStatusEl)
+        saveStatusEl.textContent = "Enter question title to auto-save";
+      return Promise.reject(new Error("Enter a question title before starting."));
+    }
 
     const isConsole = isQuestionInConsoleMode(currentQ);
     if (isConsole) {
@@ -929,7 +909,9 @@
         '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
     }
 
-    return fetch(data.saveUrl, {
+    const snapshot = structuredClone(currentQ);
+    unsaved.add(currentQ);
+    const save = saveQueue.catch(() => {}).then(() => fetch(data.saveUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -937,21 +919,28 @@
       },
       body: JSON.stringify({
         id: currentQ.id || null,
-        title: currentQ.title,
-        description_markdown: currentQ.description_markdown,
-        function_name: currentQ.function_name,
-        return_type: currentQ.return_type,
-        takes_input: currentQ.takes_input,
-        parameters: currentQ.parameters || [],
-        starter_code: currentQ.starter_code || {},
-        test_cases: currentQ.test_cases || [],
+        client_key: currentQ.client_key,
+        revision: currentQ.revision || null,
+        title: snapshot.title,
+        description_markdown: snapshot.description_markdown,
+        function_name: snapshot.function_name,
+        return_type: snapshot.return_type,
+        takes_input: snapshot.takes_input,
+        parameters: snapshot.parameters || [],
+        starter_code: snapshot.starter_code || {},
+        test_cases: snapshot.test_cases || [],
       }),
     })
       .then((res) => res.json())
       .then((result) => {
         if (result.status === "ok" && result.question) {
-          questions[activeIndex] = result.question;
-          if (saveStatusEl) {
+          currentQ.id = result.question.id;
+          currentQ.revision = result.question.revision;
+          if (currentQ.title === snapshot.title &&
+              currentQ.description_markdown === snapshot.description_markdown) {
+            unsaved.delete(currentQ);
+          }
+          if (saveStatusEl && questions[activeIndex] === currentQ) {
             const timeStr = new Date().toLocaleTimeString([], {
               hour: "2-digit",
               minute: "2-digit",
@@ -968,10 +957,11 @@
         }
       })
       .catch((err) => {
-        if (saveStatusEl) saveStatusEl.textContent = "Network error";
-        if (!silent) alert("Error saving: " + err);
+        if (saveStatusEl) saveStatusEl.textContent = "Save failed. Retry to keep editing.";
         throw err;
-      });
+      }));
+    saveQueue = save;
+    return save;
   }
 
   function updateSidebarQuestionTitles() {
@@ -1036,8 +1026,8 @@
 
   function selectQuestion(idx) {
     if (idx === activeIndex) return;
-    if (activeIndex >= 0 && titleInput.value.trim()) {
-      saveActiveQuestion(true);
+    if (activeIndex >= 0) {
+      saveActiveQuestion(true).catch(() => {});
     }
     activeIndex = idx;
     window.switchMarkdownTab("write");
@@ -1270,17 +1260,10 @@
   });
 
   addQuestionBtn.addEventListener("click", () => {
-    if (activeIndex >= 0 && titleInput.value.trim()) {
-      saveActiveQuestion(true);
-    }
-    const currentMode =
-      activeIndex >= 0 &&
-      questions[activeIndex] &&
-      isQuestionInConsoleMode(questions[activeIndex])
-        ? "console"
-        : "function";
+    const currentMode = "console";
     const newQ = {
       id: null,
+      client_key: crypto.randomUUID?.(),
       title: "New Question",
       description_markdown: "",
       function_name: currentMode === "console" ? "main" : "solve",
@@ -1303,20 +1286,23 @@
     selectQuestion(questions.length - 1);
     titleInput.focus();
     titleInput.select();
-    scheduleAutoSave();
   });
 
   addTestcaseBtn.addEventListener("click", addTestCase);
 
-  deleteQuestionBtn.addEventListener("click", () => {
+  deleteQuestionBtn.addEventListener("click", async () => {
     if (activeIndex < 0) return;
     const q = questions[activeIndex];
     if (!confirm(`Delete "${q.title || "this question"}"?`)) return;
 
     clearTimeout(autoSaveTimer);
 
+    try { await saveQueue; } catch (_) {}
+    const index = questions.indexOf(q);
+    if (index < 0) return;
     if (!q.id) {
-      questions.splice(activeIndex, 1);
+      unsaved.delete(q);
+      questions.splice(index, 1);
       activeIndex = Math.max(0, activeIndex - 1);
       renderQuestionList();
       return;
@@ -1333,7 +1319,8 @@
       .then((res) => res.json())
       .then((result) => {
         if (result.status === "ok") {
-          questions.splice(activeIndex, 1);
+          unsaved.delete(q);
+          questions.splice(questions.indexOf(q), 1);
           activeIndex = Math.max(0, activeIndex - 1);
           renderQuestionList();
         } else {
@@ -1346,52 +1333,66 @@
   });
 
   if (publishForm) {
+    const review = document.getElementById("exam-review");
+    document.getElementById("exam-review-back").onclick = () => review.close();
+    document.getElementById("exam-review-start").onclick = () => {
+      HTMLFormElement.prototype.submit.call(publishForm);
+    };
     publishForm.addEventListener("submit", async (e) => {
       e.preventDefault();
 
-      const errors = [];
-      questions.forEach((q, i) => {
-        const qTitle = (q.title || "").trim();
-        if (!qTitle || qTitle === "New Question" || qTitle === "Untitled") {
-          errors.push(`Question ${i + 1} needs a descriptive title.`);
-        }
-        if (!q.test_cases || q.test_cases.length === 0) {
-          errors.push(
-            `Question ${i + 1} (${qTitle || "Untitled"}) has no test cases.`,
-          );
-        } else {
-          const hasEmptyOutput = q.test_cases.some(
-            (tc) => !(tc.expected_output || "").trim(),
-          );
-          if (hasEmptyOutput) {
-            errors.push(
-              `Question ${i + 1} (${qTitle || "Untitled"}) has test cases with empty expected output.`,
-            );
+      const errors = document.getElementById("publish-errors");
+      errors.replaceChildren();
+      try {
+        await saveActiveQuestion(true);
+        await saveQueue;
+        if (unsaved.size) throw new Error("Retry the failed question saves before starting.");
+        const issues = questions.flatMap((q, index) => {
+          const prefix = `Question ${index + 1}`;
+          const problems = [];
+          if (!q.id || !q.title.trim() || q.title === "New Question") {
+            problems.push(`${prefix} needs a title.`);
           }
+          if (!q.description_markdown.trim()) problems.push(`${prefix} needs a prompt.`);
+          if (!q.test_cases.some((item) => !item.is_hidden && item.expected_output.trim())) {
+            problems.push(`${prefix} needs a sample with expected output.`);
+          }
+          return problems;
+        });
+        if (!questions.length) issues.push("Add a question before starting.");
+        if (issues.length) {
+          for (const issue of issues) {
+            const item = document.createElement("li");
+            item.textContent = issue;
+            errors.append(item);
+          }
+          errors.focus();
+          return;
         }
-      });
-
-      if (errors.length > 0) {
-        alert("Cannot publish exam yet:\n\n" + errors.join("\n"));
-        return;
-      }
-
-      const confirmed = confirm(
-        "Publish and start this exam now? Students will immediately be able to join and code.",
-      );
-      if (!confirmed) return;
-
-      clearTimeout(autoSaveTimer);
-      if (activeIndex >= 0 && titleInput.value.trim()) {
-        if (saveStatusEl) {
-          saveStatusEl.innerHTML =
-            '<i class="fa-solid fa-spinner fa-spin"></i> Saving changes...';
+        const preview = document.getElementById("exam-review-questions");
+        preview.replaceChildren();
+        for (const [index, question] of questions.entries()) {
+          const section = document.createElement("section");
+          const title = document.createElement("h3");
+          const prompt = document.createElement("div");
+          title.textContent = `${index + 1}. ${question.title}`;
+          prompt.innerHTML = renderMarkdown(question.description_markdown);
+          section.append(title, prompt);
+          for (const sample of question.test_cases.filter((item) => !item.is_hidden)) {
+            const example = document.createElement("pre");
+            const input = sample.input_data || Object.values(sample.input_params || {}).join("\n");
+            example.textContent = `Sample input:\n${input}\nExpected output:\n${sample.expected_output}`;
+            section.append(example);
+          }
+          preview.append(section);
         }
-        try {
-          await saveActiveQuestion(true);
-        } catch (_) {}
+        review.showModal();
+      } catch (error) {
+        const item = document.createElement("li");
+        item.textContent = error.message;
+        errors.append(item);
+        errors.focus();
       }
-      publishForm.submit();
     });
   }
 
@@ -1404,6 +1405,21 @@
       .replace(/'/g, "&#039;");
   }
 
+  document.getElementById("retry-question-save").addEventListener("click", () => {
+    saveActiveQuestion().catch(() => {});
+  });
+  document.getElementById("add-example").addEventListener("click", () => {
+    const selected = questions[activeIndex];
+    if (!selected || selected.id || titleInput.value !== "New Question" || markdownInput.value) {
+      addQuestionBtn.click();
+    }
+    titleInput.value = "Add two numbers";
+    markdownInput.value = "Read two integers and print their sum.";
+    const q = questions[activeIndex];
+    q.test_cases = [{ input_data: "2 3", expected_output: "5", is_hidden: false }];
+    renderTestCases(q.test_cases);
+    scheduleAutoSave();
+  });
   if (questions.length === 0) {
     addQuestionBtn.click();
   } else {

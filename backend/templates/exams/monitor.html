@@ -104,6 +104,13 @@
 {% endblock %}
 
 {% block content %}
+<form method="post" action="{% url 'exams:duplicate' exam.pk %}" class="inline-form">
+  {% csrf_token %}
+  <button class="btn btn-outline">Duplicate exam</button>
+</form>
+
+<a class="btn btn-outline" href="{% url 'classes:guest-access' 'exams' exam.pk %}">Private student access</a>
+
 <a href="{% url 'batch-detail' exam.batch.pk %}" class="back-link">
   <i class="fa-solid fa-arrow-left"></i> {{ exam.batch.name }}
 </a>
@@ -120,7 +127,7 @@
   <div class="flex gap-1 items-center">
     {% if exam.status == "ACTIVE" %}
     <form method="post" action="{% url 'exams:end' exam.pk %}" class="inline-form"
-      onsubmit="return confirm('End this exam now? Students will no longer be able to submit.')">
+      data-confirm="End this exam now? Students will no longer be able to submit.">
       {% csrf_token %}
       <button type="submit" class="btn btn-outline btn-outline-danger">
         <i class="fa-solid fa-stop"></i> End exam
@@ -138,8 +145,8 @@
   <div class="pin-banner-link-row">
     <i class="fa-solid fa-link pin-banner-link-icon"></i>
     <input type="text" id="exam-join-url" readonly value="{{ join_url }}" class="pin-banner-url-input"
-      onclick="this.select()" title="Click to copy URL">
-    <button type="button" class="pin-banner-copy-btn" id="exam-copy-btn" onclick="copyExamUrl()">
+      data-action="select" title="Click to copy URL">
+    <button type="button" class="pin-banner-copy-btn" id="exam-copy-btn" data-action="copyExamUrl">
       <i class="fa-solid fa-copy"></i>
       <span>Copy Link</span>
     </button>
@@ -273,7 +280,7 @@
         <h3 id="modal-student-title">Student Submissions</h3>
         <span class="text-xs text-muted" id="modal-student-subtitle"></span>
       </div>
-      <button type="button" class="modal-close" onclick="closeStudentModal()" aria-label="Close modal">&times;</button>
+      <button type="button" class="modal-close" data-action="closeStudentModal" aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
       <div id="modal-question-tabs" class="flex gap-1 mb-2">
@@ -297,7 +304,7 @@
         </h3>
         <span class="text-xs text-muted" id="modal-infraction-student-subtitle"></span>
       </div>
-      <button type="button" class="modal-close" onclick="closeInfractionsModal()"
+      <button type="button" class="modal-close" data-action="closeInfractionsModal"
         aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
@@ -321,7 +328,7 @@
   </div>
 </div>
 
-<script>
+<script nonce="{{ csp_nonce }}">
   (function () {
     var examId = {{ exam.pk }};
     var pollUrl = "{% url 'exams:api-submissions' exam.pk %}";
@@ -333,7 +340,10 @@
   var currentModalQuestions = [];
   var activeModalQIdx = 0;
 
+  let monitorPending = false;
   function pollSubmissions() {
+    if (monitorPending) return;
+    monitorPending = true;
     fetch(pollUrl)
       .then(function (res) {return res.json();})
       .then(function (data) {
@@ -362,6 +372,9 @@
             statusBadge += ' <span class="badge badge-warning" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;"><i class="fa-solid fa-rotate"></i> Left for ' + escapeHtml(p.away_display) + '</span>';
           }
 
+          var lockButton = p.status === 'IN_PROGRESS' && !p.is_locked
+            ? '<button type="button" class="btn btn-xs btn-outline btn-lock-student" data-id="' + p.id + '">Lock</button>'
+            : '';
           var flagHtml = p.infraction_count > 0
             ? '<button type="button" class="btn btn-xs btn-flag-danger btn-open-infractions" title="Rule violations recorded. Click to inspect." data-id="' + p.id + '" data-roll="' + escapeHtml(p.roll_number) + '" data-name="' + escapeHtml(p.name) + '"><i class="fa-solid fa-flag text-danger"></i> <span>' + p.infraction_count + ' Flag' + (p.infraction_count > 1 ? 's' : '') + '</span></button>'
             : '<span class="text-xs text-muted"><i class="fa-solid fa-circle-check text-success"></i> Clean</span>';
@@ -372,7 +385,7 @@
           }
           actionsHtml += '<button type="button" class="btn btn-xs btn-outline btn-open-code" data-id="' + p.id + '" data-roll="' + escapeHtml(p.roll_number) + '" data-name="' + escapeHtml(p.name) + '"><i class="fa-solid fa-code"></i> View code</button></div>';
 
-          html += '<tr>' +
+          html += '<tr data-id="' + p.id + '">' +
             '<td class="mono font-semibold">' + escapeHtml(p.roll_number) + '</td>' +
             '<td>' + escapeHtml(p.name) + '</td>' +
             '<td>' + flagHtml + '</td>' +
@@ -380,12 +393,25 @@
             '<td><span class="badge badge-outline">' + p.solved_count + ' / ' + p.total_questions + '</span></td>' +
             '<td class="text-sm text-muted">' + p.joined_at + '</td>' +
             '<td class="text-sm text-muted">' + p.submitted_at + '</td>' +
-            '<td>' + actionsHtml + '</td>' +
+            '<td>' + actionsHtml + lockButton + '</td>' +
             '</tr>';
         });
-        tbody.innerHTML = html;
+        const rows = document.createElement('tbody');
+        rows.innerHTML = html;
+        const existing = new Map(Array.from(tbody.rows).map((row) => [row.dataset.id, row]));
+        for (const row of Array.from(rows.rows)) {
+          const current = existing.get(row.dataset.id);
+          if (current) {
+            existing.delete(row.dataset.id);
+            if (current.innerHTML !== row.innerHTML) current.replaceWith(row);
+          } else {
+            tbody.append(row);
+          }
+        }
+        existing.forEach((row) => row.remove());
       })
-      .catch(function (_) { });
+      .catch(function (_) { })
+      .finally(function () { monitorPending = false; });
   }
 
   function unlockStudent(participantId) {
@@ -415,6 +441,13 @@
         openInfractionsModal(infBtn.dataset.id, infBtn.dataset.roll, infBtn.dataset.name);
         return;
       }
+      var lockBtn = e.target.closest('.btn-lock-student');
+      if (lockBtn) {
+        fetch('/dashboard/exams/' + examId + '/api/lock-student/' + lockBtn.dataset.id + '/', {
+          method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}'}
+        }).then(pollSubmissions);
+        return;
+      }
       var unlockBtn = e.target.closest('.btn-unlock-student');
       if (unlockBtn) {
         unlockStudent(unlockBtn.dataset.id);
@@ -436,7 +469,7 @@
 
   function scheduleMonitorPoll() {
     if (pollInterval) clearInterval(pollInterval);
-    var delay = document.hidden ? 25000 : 12000;
+    var delay = (document.hidden ? 25000 : 12000) + Math.random() * 2000;
     pollInterval = setInterval(pollSubmissions, delay);
   }
 

@@ -42,7 +42,7 @@
         </button>
         <button type="button" class="left-pane-tab" id="tab-btn-challenge" style="display: none;"
           title="View challenge statement (Alt+Q)">
-          <i class="fa-solid fa-file-lines"></i> <span id="challenge-tab-title">Challenge</span>
+          <i class="fa-solid fa-file-lines"></i> <span id="challenge-tab-title">Practice</span>
           <span class="badge badge-success" id="challenge-tab-badge"
             style="font-size: 0.65rem; padding: 0.1rem 0.35rem; margin-left: 0.3rem;">LIVE</span>
         </button>
@@ -63,6 +63,7 @@
     
     <div id="challenge-specs-container" class="challenge-specs-container p-2"
       style="display: none; height: calc(100% - 40px); overflow-y: auto;">
+      <p class="text-muted text-sm">Practice results are checked in this browser.</p>
       <div id="challenge-markdown-view" class="markdown-body"></div>
       <div class="mt-3" id="challenge-sample-cases-section">
         <h4 class="mb-1 text-sm"><i class="fa-solid fa-flask"></i> Sample Test Cases</h4>
@@ -100,7 +101,7 @@
         </select>
         <div class="btn-group btn-group-xs" id="editor-mode-toggle" style="display: none; margin-left: 0.25rem;">
           <button type="button" class="btn btn-xs active" id="btn-mode-scratchpad">Scratchpad</button>
-          <button type="button" class="btn btn-xs" id="btn-mode-challenge">Challenge</button>
+          <button type="button" class="btn btn-xs" id="btn-mode-challenge">Practice</button>
         </div>
         <button type="button" id="btn-run-code" class="btn btn-primary btn-sm">
           <i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>
@@ -209,15 +210,17 @@
 
 {% block scripts %}
 {% if state == "pending" %}
-<script>
+<script nonce="{{ csp_nonce }}">
   (function () {
     const STATUS_URL = "{% url 'classes:status-api' lab_class.code %}";
     let pollCount = 0;
     let timerId = null;
     let isReloading = false;
+    let checking = false;
 
     async function pollStatus() {
-      if (isReloading) return;
+      if (isReloading || checking) return;
+      checking = true;
       try {
         const r = await fetch(STATUS_URL);
         const d = await r.json();
@@ -226,10 +229,12 @@
           setTimeout(() => location.reload(), Math.random() * 1500);
           return;
         }
-      } catch (_) {}
-
-      pollCount++;
-      scheduleNext();
+      } catch (_) {
+      } finally {
+        checking = false;
+        pollCount++;
+        scheduleNext();
+      }
     }
 
     function scheduleNext() {
@@ -244,7 +249,7 @@
       } else {
         delay = 5000 * (0.8 + Math.random() * 0.4);
       }
-      timerId = setTimeout(pollStatus, delay);
+      timerId = setTimeout(pollStatus, delay * (0.85 + Math.random() * 0.3));
     }
 
     document.addEventListener("visibilitychange", () => {
@@ -262,7 +267,8 @@
 {% if state == "joined" %}
 <script src="{% static 'js/livekit-client.umd.min.js' %}"></script>
 {{ turn_ice_servers|json_script:"turn-ice-servers" }}
-<script>
+{{ active_question_data|json_script:"active-question" }}
+<script nonce="{{ csp_nonce }}">
   window.LIVEKIT_URL = "{{ livekit_url }}";
   window.LIVEKIT_TOKEN = "{{ livekit_token }}";
   window.ROOM_ID = "{{ lab_class.code }}";
@@ -270,10 +276,11 @@
   window.ACTIVE_QUESTION_API_URL = "{% url 'classes:active-question-api' lab_class.code %}";
   window.CSRF = "{{ csrf_token }}";
   window.TURN_ICE_SERVERS = JSON.parse(document.getElementById("turn-ice-servers").textContent);
-  window.INITIAL_ACTIVE_QUESTION = {{active_question_json | safe}};
+  window.CLASS_TEACHER_IDENTITY = "teacher-{{ lab_class.teacher_id }}";
+  window.INITIAL_ACTIVE_QUESTION = JSON.parse(document.getElementById("active-question").textContent);
   window.JOIN_TOKEN = "{{ join_token }}";
   {% if student %}
-  window.STUDENT_ROLL = "{{ student.roll_number }}";
+  window.STUDENT_ROLL = "{{ student.roll_number|escapejs }}";
   window.STUDENT_ATTENDANCE_ID = {{student.pk}};
   {% endif %}
 
@@ -286,6 +293,7 @@
   const TURN_ICE_SERVERS = window.TURN_ICE_SERVERS;
 </script>
 <script src="{% static 'vendor/marked/marked.min.js' %}"></script>
+<script src="{% static 'js/markdown.js' %}"></script>
 <script src="{% static 'js/question_types.js' %}"></script>
 <script src="{% static 'js/leetcode_drawer.js' %}"></script>
 <script src="{% static 'js/test_evaluator.js' %}"></script>

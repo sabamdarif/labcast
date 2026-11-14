@@ -5,7 +5,7 @@
       type="button"
       class="btn btn-xs drawer-tab-btn active"
       id="tab-btn-testcase"
-      onclick="if (window.switchDrawerTab) window.switchDrawerTab('testcase');"
+      data-action="switchDrawerTab" data-arg0="testcase"
     >
       <i class="fa-solid fa-square-check"></i> Testcase
     </button>
@@ -13,7 +13,7 @@
       type="button"
       class="btn btn-xs drawer-tab-btn"
       id="tab-btn-test-results"
-      onclick="if (window.switchDrawerTab) window.switchDrawerTab('results');"
+      data-action="switchDrawerTab" data-arg0="results"
     >
       <i class="fa-solid fa-terminal"></i> Test Result
     </button>

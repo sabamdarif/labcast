@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+# Public HTTP, media, and persistent control-plane services.
+x-app: &app
+  build: ./backend
+  image: labcast-app
+  environment:
+    DEBUG: "False"
+    SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
+    ALLOWED_HOSTS: ${LABCAST_PUBLIC_HOST:?Set LABCAST_PUBLIC_HOST},localhost
+    CSRF_TRUSTED_ORIGINS: https://${LABCAST_PUBLIC_HOST}
+    LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY}
+    LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET}
+    POSTGRES_HOST: db
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    REDIS_URL: redis://cache:6379/0
+    GRADER_URL: ${GRADER_URL:?Set private grader URL}
+    GRADER_KEY: ${GRADER_KEY:?Set grader key}
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    EMAIL_HOST: ${EMAIL_HOST:-localhost}
+    EMAIL_PORT: ${EMAIL_PORT:-587}
+    EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+    EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+    DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-LabCast <labcast@localhost>}
+    TURN_SECRET: ${TURN_SECRET:-}
+  depends_on:
+    db:
+      condition: service_healthy
+    cache:
+      condition: service_healthy
+
+services:
+  migrate:
+    <<: *app
+    command: ["/opt/labcast/bin/python", "manage.py", "migrate", "--noinput"]
+  django:
+    <<: *app
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - /opt/labcast/bin/python
+        - -c
+        - "import http.client as h; c=h.HTTPConnection('localhost',8000,timeout=3); c.request('GET','/ready/',headers={'X-Forwarded-Proto':'https'}); assert c.getresponse().status==200"
+      interval: 15s
+      timeout: 5s
+      retries: 4
+  worker:
+    <<: *app
+    restart: unless-stopped
+    command: ["/opt/labcast/bin/python", "manage.py", "procrastinate", "worker", "--queues", "grading,maintenance", "--concurrency", "${GRADER_CONCURRENCY:-16}"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  db:
+    image: postgres:18.1-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: labcast
+      POSTGRES_DB: labcast
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, -U, labcast, -d, labcast]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+  cache:
+    image: redis:8.2.3-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    restart: unless-stopped
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          node_ip: ${LIVEKIT_NODE_IP:?Set the public media IP}
+          tcp_port: 7881
+          udp_port: 7882
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+    ports:
+      - "7881:7881/tcp"
+      - "7882:7882/udp"
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    environment:
+      LABCAST_PUBLIC_HOST: ${LABCAST_PUBLIC_HOST}
+    volumes:
+      - ${LABCAST_CADDYFILE:-./caddy/Caddyfile.public}:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      django:
+        condition: service_healthy
+
+volumes:
+  postgres:
+  caddy:

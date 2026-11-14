@@ -1,12 +1,19 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 from django.urls import path, re_path
 
 from . import views
+from .guest import GuestCredentialsView, GuestJoinView
 
 app_name = "classes"
 
 urlpatterns = [
-    path("join/", views.JoinByCodeView.as_view(), name="join-by-code"),
+    path("join/", GuestJoinView.as_view(), name="join-by-code"),
+    re_path(
+        r"^dashboard/(?P<kind>classes|exams)/(?P<pk>[0-9]+)/guest-access/$",
+        GuestCredentialsView.as_view(),
+        name="guest-access",
+    ),
     path("classes/<code>/", views.ClassDetailView.as_view(), name="detail"),
     path("classes/<code>/start/", views.ClassStartView.as_view(), name="start"),
     path("classes/<code>/stop/", views.ClassStopView.as_view(), name="stop"),

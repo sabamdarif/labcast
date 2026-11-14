@@ -35,7 +35,7 @@ def test_class_detail_and_broadcast_show_numeric_url_and_pin(client):
         teacher=teacher, batch=batch, name="Data Structures", status=ClassStatus.ACTIVE
     )
 
-    client.login(username="prof_broadcast", password="password")
+    client.force_login(User.objects.get(username="prof_broadcast"))
 
     detail_resp = client.get(reverse("classes:detail", kwargs={"code": cls.code}))
     assert detail_resp.status_code == 200
@@ -63,5 +63,5 @@ def test_unified_portal_pin_boxes_and_elements(client):
     assert 'data-index="5"' in content
 
     assert "Class PIN" in content
-    assert "Roll / Student ID" in content
-    assert "Join Class Broadcast" in content
+    assert "Private passcode" in content
+    assert "Join class or exam" in content

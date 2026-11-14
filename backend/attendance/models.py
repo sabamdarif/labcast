@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 from datetime import timedelta
 
@@ -20,7 +21,8 @@ class Attendance(models.Model):
 
     student = models.ForeignKey(
         "classes.BatchStudent",
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
+        null=True,
         related_name="attendance",
     )
     lab_class = models.ForeignKey(

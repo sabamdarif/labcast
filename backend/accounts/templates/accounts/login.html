@@ -60,13 +60,13 @@
         <!-- Dynamic Header (Student / Teacher) -->
         <div class="auth-card__header">
           <h1 class="auth-card__title" id="portal-title">
-            {% if active_role == 'teacher' %}Teacher Sign In{% else %}Join Classroom Broadcast{% endif %}
+            {% if active_role == 'teacher' %}Teacher Sign In{% else %}Join a class or exam{% endif %}
           </h1>
           <p class="auth-card__subtitle" id="portal-subtitle">
             {% if active_role == 'teacher' %}
               Sign in with your instructor account to broadcast and manage classes
             {% else %}
-              Enter your 6-digit class PIN to start viewing
+              Enter the room code and private passcode from your teacher
             {% endif %}
           </p>
         </div>
@@ -97,7 +97,7 @@
           <div class="form-group mb-2">
             <div class="form-row-header">
               <label class="form-label" for="pin-digit-0">Class PIN / Exam PIN</label>
-              <span class="form-sublabel">Shown on classroom projector</span>
+              <span class="form-sublabel">From your teacher</span>
             </div>
             
             <div class="pin-inputs" id="pin-inputs">
@@ -113,20 +113,19 @@
             <input type="hidden" name="code" id="student-code" value="{{ initial_code|default:'' }}" required>
           </div>
 
-          <!-- Roll number: must be on the class roster -->
           <div class="form-group">
-            <label class="form-label" for="student-roll">Roll / Student ID</label>
-            <input class="form-input" type="text" id="student-roll" name="roll_number"
-                   placeholder="21BCS045" required autocomplete="off">
+            <label class="form-label" for="guest-passcode">Private passcode</label>
+            <input class="form-input" type="text" id="guest-passcode" name="passcode"
+                   required autocomplete="off" autocapitalize="none" spellcheck="false">
           </div>
-          
+
           <button type="submit" class="btn btn-primary btn-full btn-lg mt-1">
-            <span>Join Class Broadcast / Exam</span>
+            <span>Join class or exam</span>
             <i class="fa-solid fa-arrow-right btn-arrow"></i>
           </button>
           
           <p class="form-caption">
-            Use the roll number on your teacher's class list.
+            Use the private link or passcode from your teacher.
           </p>
         </form>
 
@@ -138,9 +137,9 @@
           {% endif %}
 
           <div class="form-group">
-            <label class="form-label" for="teacher-username">Username</label>
-            <input class="form-input" type="text" id="teacher-username" name="username"
-                   placeholder="Enter instructor username" required autocomplete="username">
+            <label class="form-label" for="teacher-username">Email</label>
+            <input class="form-input" type="email" id="teacher-username" name="login"
+                   placeholder="Teacher email address" required autocomplete="username">
           </div>
 
           <div class="form-group">
@@ -161,8 +160,8 @@
                       <p class="form-error-text">{{ error }}</p>
                     {% endfor %}
                   {% endfor %}
-                  {% if not form.non_field_errors and not form.errors.username and not form.errors.password %}
-                    <p class="form-error-text">Invalid username or password. Please try again.</p>
+                  {% if not form.non_field_errors and not form.errors.login and not form.errors.password %}
+                    <p class="form-error-text">Invalid email or password. Please try again.</p>
                   {% endif %}
                 {% endfor %}
               </div>
@@ -175,9 +174,19 @@
           </button>
 
           <p class="form-caption">
-            Teacher accounts are managed by your lab administrator.
+            New teachers can sign up using the invitation from their administrator.
           </p>
         </form>
+        <div id="teacher-account-options" data-role="teacher" {% if active_role != 'teacher' %}hidden{% endif %}>
+          <a href="{% url 'account_reset_password' %}">Forgot password?</a>
+          {% if google_enabled %}
+          <form method="post" action="{% url 'google_login' %}">
+            {% csrf_token %}
+            <button class="btn btn-outline btn-full" type="submit">Continue with Google</button>
+          </form>
+          {% endif %}
+        </div>
+
 
       </div>
     </div>
@@ -201,10 +210,10 @@
     <div class="modal modal-sm">
       <div class="modal-header">
         <h3>Classroom Access Help</h3>
-        <button class="modal-close" onclick="closeHelpModal()"><i class="fa-solid fa-xmark"></i></button>
+        <button class="modal-close" data-action="closeHelpModal"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="modal-body">
-        <p><strong>Students:</strong> Look at your teacher's classroom projector or whiteboard for the 6-digit PIN code. Enter your name and workstation number to view the broadcast.</p>
+        <p><strong>Students:</strong> Open the private guest link from your teacher, or enter the room code and private passcode.</p>
         <p class="mt-2"><strong>Teachers:</strong> Switch to Teacher Sign In and enter your credentials. Once signed in, you can start a session and share the numeric PIN or URL with your class.</p>
         <p class="mt-2 text-sm text-muted">Zero internet connection is required; all video feeds are served directly through the high-speed local laboratory switch.</p>
       </div>
@@ -216,7 +225,7 @@
     <div class="modal modal-sm">
       <div class="modal-header">
         <h3>Report Technical Issue</h3>
-        <button class="modal-close" onclick="closeReportModal()"><i class="fa-solid fa-xmark"></i></button>
+        <button class="modal-close" data-action="closeReportModal"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="modal-body">
         <p>If your screen is not loading or you cannot connect, check that:</p>

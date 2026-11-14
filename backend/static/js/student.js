@@ -13,9 +13,11 @@ let _isBlocked = false;
 let _blockedReason = null;
 let _isLeaving = false;
 let _blockedPollTimer = null;
+let _checkingBan = false;
 
 async function checkBannedStatus() {
-  if (!_isBlocked || _blockedReason !== "banned" || !STATUS_URL) return;
+  if (_checkingBan || !_isBlocked || _blockedReason !== "banned" || !STATUS_URL) return;
+  _checkingBan = true;
   try {
     const r = await fetch(STATUS_URL);
     const d = await r.json();
@@ -23,27 +25,33 @@ async function checkBannedStatus() {
       stopBlockedPolling();
       handleStudentUnbanned();
     }
-  } catch (_) {}
+  } catch (_) {
+  } finally {
+    _checkingBan = false;
+    startBlockedPolling();
+  }
 }
 
 function startBlockedPolling() {
-  if (_blockedPollTimer || !STATUS_URL) return;
+  if (_blockedPollTimer || _checkingBan || !_isBlocked || _blockedReason !== "banned") return;
   const delay = document.hidden ? 10000 : 4500;
-  _blockedPollTimer = setInterval(checkBannedStatus, delay);
+  _blockedPollTimer = setTimeout(() => {
+    _blockedPollTimer = null;
+    checkBannedStatus();
+  }, delay * (0.85 + Math.random() * 0.3));
 }
 
 function stopBlockedPolling() {
   if (_blockedPollTimer) {
-    clearInterval(_blockedPollTimer);
+    clearTimeout(_blockedPollTimer);
     _blockedPollTimer = null;
   }
 }
 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && _isBlocked && _blockedReason === "banned") {
-    checkBannedStatus();
     stopBlockedPolling();
-    startBlockedPolling();
+    checkBannedStatus();
   }
 });
 
@@ -273,7 +281,8 @@ async function connectViewer() {
     if (statusEl) statusEl.textContent = "Watching";
   });
 
-  room.on(RoomEvent.DataReceived, (payload) => {
+  room.on(RoomEvent.DataReceived, (payload, sender) => {
+    if (sender?.identity !== window.CLASS_TEACHER_IDENTITY) return;
     try {
       const str = new TextDecoder().decode(payload);
       const data = JSON.parse(str);

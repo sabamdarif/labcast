@@ -42,7 +42,16 @@
   );
   const resultCaseDetail = document.getElementById("result-case-detail");
 
+  window.switchDrawerTab = (tab) => {
+    const results = tab === "results";
+    drawerTestcase.style.display = results ? "none" : "block";
+    drawerResults.style.display = results ? "block" : "none";
+    tabTestcaseBtn.classList.toggle("active", !results);
+    tabResultsBtn.classList.toggle("active", results);
+  };
+
   let monacoInstance = null;
+  let loadingQuestion = false;
   let codeWorker = null;
   let activeExecutionId = 0;
 
@@ -86,6 +95,7 @@
 
   function getGeneratedBoilerplate(q, lang) {
     const fn = q.function_name || "solve";
+    if (fn === "main") return "";
     const ret = q.return_type || "void";
     const takesInput = q.takes_input !== false;
     const safeParams =
@@ -145,22 +155,47 @@
     return getGeneratedBoilerplate(q, lang);
   }
 
-  function getStorageKey(qId, lang) {
-    return `exam_${data.examCode}_q${qId}_${lang}`;
+  const draftTimers = new Map();
+  const dirty = new Map();
+  let writes = Promise.resolve();
+  let pendingAttempt = null;
+
+  function getSavedCode(q, lang) {
+    const saved = dirty.get(q.id) || { language: q.submitted_language, code: q.submitted_code };
+    return saved.language === lang ? saved.code : getQuestionStarterCode(q, lang);
   }
 
-  function getSavedCode(q, lang, fallbackSubmitted) {
-    if (fallbackSubmitted) return fallbackSubmitted;
-    return (
-      localStorage.getItem(getStorageKey(q.id, lang)) ||
-      getQuestionStarterCode(q, lang)
-    );
+  async function sendSource(source) {
+    const response = await fetch(data.submitApiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": data.csrfToken },
+      body: JSON.stringify(source),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not save your work.");
+    return result;
   }
 
-  function saveCode(qId, lang, code) {
-    try {
-      localStorage.setItem(getStorageKey(qId, lang), code);
-    } catch (_) {}
+  function saveCode(question_id, language, code) {
+    dirty.set(question_id, { question_id, language, code });
+    clearTimeout(draftTimers.get(question_id));
+    draftTimers.set(question_id, setTimeout(() => {
+      flushDrafts().catch((error) => { runStatus.textContent = error.message; });
+    }, 1500 + Math.random() * 700));
+  }
+
+  function flushDrafts() {
+    writes = writes.catch(() => {}).then(async () => {
+      for (const [id, draft] of dirty) {
+        clearTimeout(draftTimers.get(id));
+        await sendSource({ ...draft, action: "draft" });
+        const question = questions.find((q) => q.id === id);
+        question.submitted_code = draft.code;
+        question.submitted_language = draft.language;
+        if (dirty.get(id) === draft) dirty.delete(id);
+      }
+    });
+    return writes;
   }
 
   function getMonacoTheme() {
@@ -218,7 +253,7 @@
         contextmenu: false,
       });
 
-      container.addEventListener("contextmenu", handleContextMenu, true);
+      monacoInstance.updateOptions({ readOnly: isSessionLocked });
 
       updateMonacoLayout();
 
@@ -234,7 +269,7 @@
       });
 
       monacoInstance.onDidChangeModelContent(() => {
-        if (!monacoInstance || !questions[activeQIndex]) return;
+        if (loadingQuestion || !monacoInstance || !questions[activeQIndex]) return;
         const currentLang = langSelect.value;
         const currentCode = monacoInstance.getValue();
         saveCode(questions[activeQIndex].id, currentLang, currentCode);
@@ -256,7 +291,9 @@
     if (model) {
       monaco.editor.setModelLanguage(model, getMonacoLang(newLang));
       const code = getSavedCode(questions[activeQIndex], newLang);
+      loadingQuestion = true;
       monacoInstance.setValue(code);
+      loadingQuestion = false;
     }
   });
 
@@ -298,59 +335,6 @@
       if (e.target === resetModal) closeResetModal();
     });
   }
-
-  function getCodeWorker() {
-    if (!codeWorker) {
-      codeWorker = new Worker("/static/js/workers/code_runner.js");
-    }
-    return codeWorker;
-  }
-
-  function executeCodeOnce(
-    language,
-    code,
-    stdinText,
-    harnessMeta,
-    onStdout,
-    onStderr,
-    onDone,
-  ) {
-    const worker = getCodeWorker();
-    const id = ++activeExecutionId;
-
-    function handleMessage(e) {
-      if (e.data.id !== id) return;
-      if (e.data.type === "stdout") onStdout(e.data.text);
-      if (e.data.type === "stderr") onStderr(e.data.text);
-      if (e.data.type === "done") {
-        worker.removeEventListener("message", handleMessage);
-        onDone(e.data);
-      }
-    }
-
-    worker.addEventListener("message", handleMessage);
-    worker.postMessage({
-      id,
-      language,
-      code,
-      stdin: stdinText || "",
-      harnessMeta: harnessMeta || null,
-    });
-  }
-
-  window.switchDrawerTab = function (tab) {
-    if (tab === "testcase") {
-      tabTestcaseBtn.classList.add("active");
-      tabResultsBtn.classList.remove("active");
-      drawerTestcase.style.display = "block";
-      drawerResults.style.display = "none";
-    } else {
-      tabResultsBtn.classList.add("active");
-      tabTestcaseBtn.classList.remove("active");
-      drawerResults.style.display = "block";
-      drawerTestcase.style.display = "none";
-    }
-  };
 
   function renderTestcaseDrawer() {
     testcaseTabsContainer.innerHTML = "";
@@ -475,29 +459,7 @@
   }
 
   function renderMarkdown(rawText) {
-    const raw = (rawText || "").trim();
-    if (!raw) {
-      return "<p class='text-muted'>No problem statement provided.</p>";
-    }
-    if (typeof window.marked !== "undefined") {
-      const parseFn =
-        typeof window.marked.parse === "function"
-          ? window.marked.parse
-          : typeof window.marked === "function"
-            ? window.marked
-            : null;
-      if (parseFn) {
-        try {
-          if (typeof window.marked.setOptions === "function") {
-            window.marked.setOptions({ gfm: true, breaks: true });
-          }
-          return parseFn(raw);
-        } catch (err) {
-          console.error("marked parsing error:", err);
-        }
-      }
-    }
-    return escapeHtml(raw);
+    return window.labcastMarkdown(rawText || "");
   }
 
   function loadActiveQuestionDetails() {
@@ -561,253 +523,80 @@
       const preferredLang = q.submitted_language || langSelect.value;
       langSelect.value = preferredLang;
       const code = getSavedCode(q, preferredLang, q.submitted_code);
+      loadingQuestion = true;
       monacoInstance.setValue(code);
+      loadingQuestion = false;
       const model = monacoInstance.getModel();
       if (model)
         monaco.editor.setModelLanguage(model, getMonacoLang(preferredLang));
     }
   }
 
-  if (runBtn) {
-    runBtn.addEventListener("click", function () {
-      if (!monacoInstance || !questions[activeQIndex]) return;
+  const submitBtn = document.getElementById("btn-submit-code");
 
-      const q = questions[activeQIndex];
-      const testCases = q.test_cases || [];
-      if (testCases.length === 0) {
-        alert("This question has no test cases configured.");
-        return;
+  async function run(action) {
+    if (!monacoInstance || !questions[activeQIndex] || isSessionLocked) return;
+    const q = questions[activeQIndex];
+    const source = {
+      action,
+      question_id: q.id,
+      language: langSelect.value,
+      code: monacoInstance.getValue(),
+    };
+    runBtn.disabled = submitBtn.disabled = true;
+    runStatus.textContent = "Sending…";
+    try {
+      await flushDrafts();
+      const fingerprint = JSON.stringify(source);
+      if (lastRequest?.fingerprint !== fingerprint) {
+        lastRequest = { fingerprint, request_id: crypto.randomUUID() };
       }
-
-      const code = monacoInstance.getValue();
-      const lang = langSelect.value;
-
-      window.switchDrawerTab("results");
-      runStatus.textContent = "Running...";
-      resultStatusBanner.innerHTML = `
-        <div class="flex items-center gap-1 text-sm">
-          <i class="fa-solid fa-spinner fa-spin text-primary"></i>
-          <span>Evaluating test cases...</span>
-        </div>
-      `;
-      resultCaseTabsContainer.style.display = "none";
-      resultCaseDetail.innerHTML = "";
-
-      let passedCount = 0;
-      let totalDuration = 0;
-      const testResults = [];
-      let currentIdx = 0;
-
-      function runNextTestCase() {
-        if (currentIdx >= testCases.length) {
-          renderFinalTestResults(
-            q,
-            testResults,
-            passedCount,
-            totalDuration,
-            code,
-            lang,
-          );
-          return;
-        }
-
-        const tc = testCases[currentIdx];
-        let stdoutBuffer = "";
-        let stderrBuffer = "";
-
-        const isConsoleMode =
-          (q.takes_input === false &&
-            (!q.parameters || q.parameters.length === 0)) ||
-          q.function_name === "main";
-        const argsList = [];
-        if (!isConsoleMode && Array.isArray(q.parameters)) {
-          q.parameters.forEach((p) => {
-            const rawVal =
-              tc.input_params && tc.input_params[p.name] !== undefined
-                ? tc.input_params[p.name]
-                : "";
-            let parsed = rawVal;
-            try {
-              parsed = JSON.parse(rawVal);
-            } catch (_) {}
-            argsList.push(parsed);
-            if (lang === "c") {
-              const isArr =
-                (p.type || "").includes("list") ||
-                (p.type || "").includes("*") ||
-                (p.type || "").includes("[]");
-              if (isArr) {
-                argsList.push(Array.isArray(parsed) ? parsed.length : 0);
-              }
-            }
-          });
-        }
-
-        const harnessMeta = isConsoleMode
-          ? null
-          : {
-              functionName: q.function_name || "solve",
-              returnType: q.return_type || "void",
-              takesInput: q.takes_input !== false,
-              parameters: q.parameters || [],
-              argsList: argsList,
-            };
-
-        const caseStart = Date.now();
-        executeCodeOnce(
-          lang,
-          code,
-          tc.input_data || "",
-          harnessMeta,
-          function (out) {
-            stdoutBuffer += out;
-          },
-          function (err) {
-            stderrBuffer += err;
-          },
-          function (done) {
-            const caseDuration = Date.now() - caseStart;
-            totalDuration += caseDuration;
-
-            let actualValue = "";
-            let cleanedStdout = "";
-            const lines = stdoutBuffer.split("\n");
-            const cleanLines = [];
-
-            for (const line of lines) {
-              if (line.startsWith("__LABCAST_RETURN__:")) {
-                actualValue = line
-                  .substring("__LABCAST_RETURN__:".length)
-                  .trim();
-              } else {
-                cleanLines.push(line);
-              }
-            }
-            cleanedStdout = cleanLines.join("\n").trim();
-
-            if (!actualValue) {
-              actualValue = cleanedStdout;
-            }
-
-            const expectedClean = (tc.expected_output || "")
-              .replace(/\r\n/g, "\n")
-              .trim();
-            const actualClean = actualValue.replace(/\r\n/g, "\n").trim();
-
-            let isMatch = actualClean === expectedClean;
-            if (!isMatch) {
-              try {
-                const jActual = JSON.parse(actualClean);
-                const jExpected = JSON.parse(expectedClean);
-                isMatch = JSON.stringify(jActual) === JSON.stringify(jExpected);
-              } catch (_) {}
-            }
-
-            if (isMatch) passedCount++;
-
-            testResults.push({
-              order: tc.order || currentIdx + 1,
-              is_hidden: tc.is_hidden,
-              passed: isMatch,
-              actual_output: actualClean,
-              expected_output: expectedClean,
-              input_params: tc.input_params || {},
-              input_data: tc.input_data || "",
-              stdout: cleanedStdout,
-              error: stderrBuffer,
-              durationMs: caseDuration,
-            });
-
-            currentIdx++;
-            runNextTestCase();
-          },
-        );
-      }
-
-      runNextTestCase();
-    });
+      const result = await sendSource({ ...source, request_id: lastRequest.request_id });
+      lastRequest = null;
+      pendingAttempt = { id: result.id, question: q, action };
+      runStatus.textContent = "Queued";
+    } catch (error) {
+      runStatus.textContent = error.message;
+      runBtn.disabled = submitBtn.disabled = false;
+    }
   }
 
-  function renderFinalTestResults(
-    q,
-    testResults,
-    passedCount,
-    totalDuration,
-    code,
-    lang,
-  ) {
-    lastTestResults = testResults;
-    const allPassed = passedCount === testResults.length;
-    runStatus.textContent = allPassed ? "Accepted" : "Wrong Answer";
+  let lastRequest = null;
+  runBtn.addEventListener("click", () => run("samples"));
+  submitBtn.addEventListener("click", () => run("submit"));
 
-    if (allPassed) {
-      resultStatusBanner.innerHTML = `
-        <div class="leetcode-status-line">
-          <span class="text-success" style="color: var(--success);"><i class="fa-solid fa-check"></i><span>Accepted</span></span>
-          <span class="text-xs text-muted" style="font-weight: 400;">Runtime: ${totalDuration} ms</span>
-        </div>
-      `;
-      q.passed = true;
-      q.submitted_code = code;
-      q.submitted_language = lang;
+  function renderGrade(attempt, pending) {
+    const graded = attempt.status === "graded";
+    runStatus.textContent = graded
+      ? (attempt.passed ? "Passed" : "Some tests failed")
+      : "Grader unavailable. You can retry.";
+    if (pending.action === "submit" && graded) {
+      pending.question.passed = attempt.passed;
       renderNavigationPills();
-      paneStatusEl.innerHTML =
-        '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Solved</span>';
-    } else {
-      const anyError = testResults.some((r) => r.error);
-      const titleText = anyError ? "Runtime Error" : "Wrong Answer";
-      resultStatusBanner.innerHTML = `
-        <div class="leetcode-status-line">
-          <span class="text-danger" style="color: var(--destructive);"><i class="fa-solid fa-times"></i><span>${titleText}</span></span>
-          <span class="text-xs text-muted" style="font-weight: 400;">Runtime: ${totalDuration} ms &middot; ${passedCount}/${testResults.length} passed</span>
-        </div>
-      `;
     }
-
-    resultCaseTabsContainer.className = "leetcode-case-row";
-    resultCaseTabsContainer.style.display = "flex";
-    resultCaseTabsContainer.innerHTML = "";
-
-    testResults.forEach((r, idx) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className =
-        "leetcode-case-btn" + (idx === activeResultCaseIndex ? " active" : "");
-      const icon = r.passed
-        ? '<i class="fa-solid fa-check text-success" style="color: var(--success); margin-left: 0.25rem;"></i>'
-        : '<i class="fa-solid fa-times text-danger" style="color: var(--destructive); margin-left: 0.25rem;"></i>';
-      btn.innerHTML = `Case ${idx + 1} ${icon}`;
-      btn.addEventListener("click", () => {
-        activeResultCaseIndex = idx;
-        renderActiveResultCaseDetail(q);
-        renderResultTabsSelection();
+    if (questions[activeQIndex] === pending.question) {
+      tabResultsBtn.click();
+      resultStatusBanner.textContent = runStatus.textContent;
+      lastTestResults = (attempt.results || []).filter((test) => !test.is_hidden);
+      activeResultCaseIndex = 0;
+      resultCaseTabsContainer.replaceChildren();
+      resultCaseTabsContainer.style.display = lastTestResults.length ? "flex" : "none";
+      resultCaseDetail.textContent = "";
+      lastTestResults.forEach((test, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "leetcode-case-btn";
+        button.textContent = `Sample ${index + 1} ${test.passed ? "passed" : "failed"}`;
+        button.addEventListener("click", () => {
+          activeResultCaseIndex = index;
+          renderResultTabsSelection();
+          renderActiveResultCaseDetail(pending.question);
+        });
+        resultCaseTabsContainer.append(button);
       });
-      resultCaseTabsContainer.appendChild(btn);
-    });
-
-    renderActiveResultCaseDetail(q);
-
-    fetch(data.submitApiUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRFToken": data.csrfToken,
-      },
-      body: JSON.stringify({
-        question_id: q.id,
-        language: lang,
-        code: code,
-        passed: allPassed,
-        test_results: testResults,
-      }),
-    })
-      .then((res) => res.json())
-      .then((resData) => {
-        if (resData.all_passed) {
-          progressTextEl.textContent = `${questions.length} / ${questions.length} Solved`;
-        }
-      })
-      .catch((_) => {});
+      renderActiveResultCaseDetail(pending.question);
+    }
+    runBtn.disabled = submitBtn.disabled = false;
   }
 
   function renderResultTabsSelection() {
@@ -869,26 +658,8 @@
     const solvedCount = questions.filter((q) => q.passed).length;
     const totalCount = questions.length;
 
-    if (solvedCount < totalCount) {
-      msgEl.innerHTML = `
-        <div class="card p-2 mb-2" style="background: var(--surface-container-high); border-left: 4px solid var(--destructive);">
-          <strong class="text-danger"><i class="fa-solid fa-triangle-exclamation"></i> Cannot submit yet</strong>
-          <p class="text-sm text-muted mt-1 mb-0">
-            You have only passed <strong>${solvedCount}</strong> of <strong>${totalCount}</strong> questions.
-            All questions must pass before you can submit this exam.
-          </p>
-        </div>
-      `;
-      confirmBtn.disabled = true;
-      confirmBtn.style.opacity = "0.5";
-    } else {
-      msgEl.innerHTML = `
-        <p>All <strong>${totalCount}</strong> questions passed! Are you ready to submit your exam?</p>
-        <p class="text-xs text-muted">Once submitted, your solutions are finalized and you cannot make further edits.</p>
-      `;
-      confirmBtn.disabled = false;
-      confirmBtn.style.opacity = "1";
-    }
+    msgEl.textContent = `${solvedCount} of ${totalCount} questions have passed grading. Turn in the current answers, including partial work?`;
+    confirmBtn.disabled = false;
 
     if (modal) modal.style.display = "flex";
   };
@@ -1172,504 +943,105 @@
   const warningToast = document.getElementById("exam-warning-toast");
   const warningTitleEl = document.getElementById("exam-warning-title");
   const warningTextEl = document.getElementById("exam-warning-text");
-  const antiCheatBadge = document.getElementById("exam-anti-cheat-badge");
-  let toastTimeout = null;
-  const lastInfractionTimes = {};
-  let examSessionStarted = false;
+  const integrityEvents = new Map();
+  let isSessionLocked = false;
 
-  function isFullscreen() {
-    const doc = document;
-    return !!(
-      doc.fullscreenElement ||
-      doc.webkitFullscreenElement ||
-      doc.webkitCurrentFullScreenElement ||
-      doc.mozFullScreenElement ||
-      doc.msFullscreenElement ||
-      doc.webkitIsFullScreen ||
-      doc.mozFullScreen
-    );
-  }
-
-  function activateViolationState() {
-    document.body.classList.add("exam-infraction-active");
-    if (antiCheatBadge) {
-      antiCheatBadge.style.display = "inline-flex";
-    }
-  }
-
-  function showWarningToast(title, message) {
-    if (!warningToast) return;
-    if (warningTitleEl) warningTitleEl.textContent = title;
-    if (warningTextEl) warningTextEl.textContent = message;
-    warningToast.style.display = "block";
-    if (toastTimeout) clearTimeout(toastTimeout);
-    toastTimeout = setTimeout(() => {
-      warningToast.style.display = "none";
-    }, 5000);
-  }
-
-  let lastGlobalInfractionTime = 0;
-  let isSessionLocked = Boolean(data.isLocked);
-  let lockPollInterval = null;
-
-  function gatherAllDrafts() {
-    const drafts = {};
-    questions.forEach((q) => {
-      const lang = langSelect
-        ? langSelect.value
-        : q.submitted_language || "python";
-      let code = "";
-      if (
-        monacoInstance &&
-        questions[activeQIndex] &&
-        questions[activeQIndex].id === q.id
-      ) {
-        code = monacoInstance.getValue();
-      } else {
-        code =
-          localStorage.getItem(getStorageKey(q.id, lang)) ||
-          q.submitted_code ||
-          "";
-      }
-      drafts[q.id] = {
-        code: code,
-        language: lang,
-      };
-    });
-    return drafts;
-  }
-
-  function enterLockedState(reason) {
-    isSessionLocked = true;
-    const lockedModal = document.getElementById("exam-locked-modal");
-    const reasonEl = document.getElementById("locked-modal-reason");
-    const waitingState = document.getElementById("locked-waiting-state");
-    const resumableState = document.getElementById("locked-resumable-state");
-
-    if (reason && reasonEl) {
-      reasonEl.textContent = reason;
-    }
-    if (waitingState) waitingState.style.display = "block";
-    if (resumableState) resumableState.style.display = "none";
-    if (lockedModal) lockedModal.style.display = "flex";
-
-    startLockPolling();
-  }
-
-  function scheduleLockPoll() {
-    if (lockPollInterval) clearInterval(lockPollInterval);
-    const delay = document.hidden ? 10000 : 4500;
-    lockPollInterval = setInterval(checkSessionStatus, delay);
-  }
-
-  function startLockPolling() {
-    if (!data.sessionStatusUrl) return;
-    scheduleLockPoll();
-  }
-
-  document.addEventListener("visibilitychange", () => {
-    if (isSessionLocked && !document.hidden) {
-      checkSessionStatus();
-      scheduleLockPoll();
-    }
-  });
-
-  function checkSessionStatus() {
-    if (!data.sessionStatusUrl) return;
-    fetch(data.sessionStatusUrl)
-      .then((res) => res.json())
-      .then((resData) => {
-        if (resData.status === "SUBMITTED") {
-          if (lockPollInterval) {
-            clearInterval(lockPollInterval);
-            lockPollInterval = null;
-          }
-          window.location.reload();
-          return;
-        }
-
-        if (!resData.is_locked && isSessionLocked) {
-          const waitingState = document.getElementById("locked-waiting-state");
-          const resumableState = document.getElementById(
-            "locked-resumable-state",
-          );
-          if (waitingState) waitingState.style.display = "none";
-          if (resumableState) resumableState.style.display = "block";
-        }
-      })
-      .catch(() => {});
-  }
-
-  const resumeLockedBtn = document.getElementById("btn-resume-locked-exam");
-  if (resumeLockedBtn) {
-    resumeLockedBtn.addEventListener("click", () => {
-      requestFullscreenMode();
-      const lockedModal = document.getElementById("exam-locked-modal");
-      if (lockedModal) lockedModal.style.display = "none";
-      isSessionLocked = false;
-      if (lockPollInterval) {
-        clearInterval(lockPollInterval);
-        lockPollInterval = null;
-      }
-    });
-  }
-
-  function reportInfraction(eventType, detail) {
-    activateViolationState();
-
-    if (
-      eventType === "FULLSCREEN_EXIT" ||
-      eventType === "TAB_SWITCH" ||
-      eventType === "FOCUS_LOST"
-    ) {
-      enterLockedState(detail);
-    }
-
+  function reportEvent(event_type, detail) {
     const now = Date.now();
-    if (
-      lastInfractionTimes[eventType] &&
-      now - lastInfractionTimes[eventType] < 3000
-    ) {
-      return;
-    }
-    if (now - lastGlobalInfractionTime < 1200) {
-      return;
-    }
-    lastInfractionTimes[eventType] = now;
-    lastGlobalInfractionTime = now;
-
-    if (!data.infractionApiUrl) return;
-
+    if (now - (integrityEvents.get(event_type) || 0) < 5000) return;
+    integrityEvents.set(event_type, now);
     fetch(data.infractionApiUrl, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRFToken": data.csrfToken,
-      },
-      body: JSON.stringify({
-        event_type: eventType,
-        detail: detail,
-        drafts: gatherAllDrafts(),
-      }),
-    })
-      .then((res) => res.json())
-      .then((resData) => {
-        if (resData && resData.is_locked) {
-          enterLockedState(resData.lock_reason || detail);
-        }
-      })
-      .catch(() => {});
+      headers: { "Content-Type": "application/json", "X-CSRFToken": data.csrfToken },
+      body: JSON.stringify({ event_type, detail }),
+    }).catch(() => {});
   }
 
-  function showFullscreenBarrier(isViolation, customMsg) {
-    if (!fsModal) return;
-    if (fsWarning) {
-      if (customMsg) {
-        const textEl =
-          document.getElementById("fs-barrier-warning-text") || fsWarning;
-        textEl.textContent = customMsg;
-        fsWarning.style.display = "block";
-      } else {
-        const textEl =
-          document.getElementById("fs-barrier-warning-text") || fsWarning;
-        textEl.textContent =
-          "Rule violation detected: exiting fullscreen is logged and reported to your teacher.";
-        fsWarning.style.display = isViolation ? "block" : "none";
+  function showLock(locked, reason) {
+    isSessionLocked = locked;
+    const modal = document.getElementById("exam-locked-modal");
+    document.getElementById("locked-modal-reason").textContent = reason || "";
+    modal.style.display = locked ? "flex" : "none";
+    monacoInstance?.updateOptions({ readOnly: locked });
+  }
+
+  async function poll() {
+    try {
+      const url = new URL(data.sessionStatusUrl, location.href);
+      if (pendingAttempt) url.searchParams.set("attempt", pendingAttempt.id);
+      const response = await fetch(url, { cache: "no-store" });
+      if (response.status === 401 || response.status === 403) {
+        location.reload();
+        return;
       }
-    }
-    fsModal.style.display = "flex";
-  }
-
-  function hideFullscreenBarrier() {
-    if (!fsModal) return;
-    fsModal.style.display = "none";
-  }
-
-  function requestFullscreenMode() {
-    const el = document.documentElement;
-    const rfs =
-      el.requestFullscreen ||
-      el.webkitRequestFullscreen ||
-      el.mozRequestFullScreen ||
-      el.msRequestFullscreen;
-
-    if (rfs) {
-      try {
-        const promise = rfs.call(el);
-        if (promise && typeof promise.then === "function") {
-          promise
-            .then(() => {
-              hideFullscreenBarrier();
-              examSessionStarted = true;
-              if (
-                navigator.keyboard &&
-                typeof navigator.keyboard.lock === "function"
-              ) {
-                navigator.keyboard.lock(["Escape"]).catch(() => {});
-              }
-            })
-            .catch(() => {
-              showFullscreenBarrier(
-                false,
-                "Fullscreen was denied or blocked by your browser. Please allow fullscreen mode to proceed.",
-              );
-            });
+      const result = await response.json();
+      if (result.status === "SUBMITTED" || result.exam_status === "ENDED") {
+        location.reload();
+        return;
+      }
+      showLock(result.is_locked, result.lock_reason);
+      const attempt = result.attempts?.[0];
+      if (attempt && pendingAttempt?.id === attempt.id) {
+        if (attempt.status === "graded" || attempt.status === "error") {
+          renderGrade(attempt, pendingAttempt);
+          pendingAttempt = null;
         } else {
-          hideFullscreenBarrier();
-          examSessionStarted = true;
-          if (
-            navigator.keyboard &&
-            typeof navigator.keyboard.lock === "function"
-          ) {
-            navigator.keyboard.lock(["Escape"]).catch(() => {});
-          }
+          runStatus.textContent = attempt.status === "running" ? "Running tests…" : "Queued";
         }
-      } catch (_) {
-        showFullscreenBarrier(
-          false,
-          "Fullscreen was denied or blocked by your browser. Please allow fullscreen mode to proceed.",
-        );
       }
-    } else {
-      hideFullscreenBarrier();
-      examSessionStarted = true;
+    } catch (_) {
+      if (pendingAttempt) runStatus.textContent = "Waiting for connection…";
     }
-  }
-
-  if (fsBtn) {
-    fsBtn.addEventListener("click", requestFullscreenMode);
-  }
-
-  function handleFullscreenChange() {
-    if (isFullscreen()) {
-      hideFullscreenBarrier();
-      examSessionStarted = true;
-      if (navigator.keyboard && typeof navigator.keyboard.lock === "function") {
-        navigator.keyboard.lock(["Escape"]).catch(() => {});
-      }
-    } else if (examSessionStarted) {
-      suppressBlur(1500);
-      activateViolationState();
-      reportInfraction("FULLSCREEN_EXIT", "Exited full screen mode");
-      enterLockedState("Exited full screen mode");
-      showWarningToast(
-        "Fullscreen Exited",
-        "Exiting full screen mode is prohibited. Your exam session has been locked.",
-      );
-    }
-  }
-
-  const fsEvents = [
-    "fullscreenchange",
-    "webkitfullscreenchange",
-    "mozfullscreenchange",
-    "MSFullscreenChange",
-  ];
-  fsEvents.forEach((evt) => {
-    document.addEventListener(evt, handleFullscreenChange);
-  });
-
-  const fsErrorEvents = [
-    "fullscreenerror",
-    "webkitfullscreenerror",
-    "mozfullscreenerror",
-    "MSFullscreenError",
-  ];
-  fsErrorEvents.forEach((evt) => {
-    document.addEventListener(evt, () => {
-      showFullscreenBarrier(
-        false,
-        "Fullscreen request could not be completed. Please click below to grant fullscreen permission.",
-      );
-    });
-  });
-
-  let blurTimeout = null;
-  let blurSuppressedUntil = 0;
-
-  function suppressBlur(durationMs) {
-    blurSuppressedUntil = Math.max(
-      blurSuppressedUntil,
-      Date.now() + (durationMs || 1000),
-    );
-    if (blurTimeout) {
-      clearTimeout(blurTimeout);
-      blurTimeout = null;
-    }
+    setTimeout(poll, (document.hidden ? 10000 : 3000) + Math.random() * 1200);
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (!examSessionStarted) return;
-    const isHidden = document.visibilityState === "hidden" || document.hidden;
-    if (isHidden) {
-      suppressBlur(2000);
-      activateViolationState();
-      reportInfraction("TAB_SWITCH", "Tab switched or window minimized");
-      enterLockedState("Tab switched or window minimized");
-    } else {
-      suppressBlur(2000);
-      showWarningToast(
-        "Tab Switch Detected",
-        "Navigating away from the exam tab is prohibited. Incident recorded and reported to teacher.",
-      );
-    }
+    if (document.hidden) reportEvent("TAB_SWITCH", "Exam tab hidden");
   });
-
-  window.addEventListener("blur", () => {
-    if (!examSessionStarted) return;
-    if (Date.now() < blurSuppressedUntil) return;
-    if (blurTimeout) clearTimeout(blurTimeout);
-
-    blurTimeout = setTimeout(() => {
-      blurTimeout = null;
-      if (Date.now() < blurSuppressedUntil) return;
-      const isHidden = document.visibilityState === "hidden" || document.hidden;
-      if (isHidden) return;
-
-      activateViolationState();
-      const lockMsg =
-        "You attempted to open another application or window, or exit full screen mode.";
-      reportInfraction("FOCUS_LOST", lockMsg);
-      enterLockedState(lockMsg);
-      showWarningToast(
-        "Window Focus Lost",
-        "Switching windows or applications is prohibited. Your exam session has been locked.",
-      );
-    }, 600);
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) reportEvent("FULLSCREEN_EXIT", "Exited fullscreen");
   });
+  window.addEventListener("blur", () => reportEvent("FOCUS_LOST", "Exam window lost focus"));
 
-  window.addEventListener("focus", () => {
-    if (blurTimeout) {
-      clearTimeout(blurTimeout);
-      blurTimeout = null;
-    }
-  });
-
-  window.addEventListener(
-    "keydown",
-    (e) => {
-      const keyCode = e.keyCode || e.which || 0;
-      const key = (e.key || "").toLowerCase();
-      const code = (e.code || "").toLowerCase();
-
-      const isEscape = key === "escape" || keyCode === 27;
-      const isF11 = key === "f11" || keyCode === 122;
-      if (isEscape || isF11) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-
-      const isF12 = key === "f12" || keyCode === 123;
-      const isCmdOrCtrl = e.ctrlKey || e.metaKey;
-      const isAltOrShift = e.shiftKey || e.altKey;
-      const isDevKey =
-        key === "i" ||
-        key === "j" ||
-        key === "c" ||
-        key === "k" ||
-        key === "e" ||
-        key === "s" ||
-        code === "keyi" ||
-        code === "keyj" ||
-        code === "keyc" ||
-        code === "keyk" ||
-        code === "keye" ||
-        code === "keys" ||
-        keyCode === 73 ||
-        keyCode === 74 ||
-        keyCode === 67 ||
-        keyCode === 75 ||
-        keyCode === 69 ||
-        keyCode === 83;
-      const isDevShortcut = isCmdOrCtrl && isAltOrShift && isDevKey;
-      const isViewSource =
-        isCmdOrCtrl && (key === "u" || code === "keyu" || keyCode === 85);
-
-      if (isF12 || isDevShortcut || isViewSource) {
-        e.preventDefault();
-        e.stopPropagation();
-        activateViolationState();
-        suppressBlur(2000);
-
-        let shortcutName = "F12";
-        if (isDevShortcut) {
-          const modName = e.metaKey ? "Cmd+" : "Ctrl+";
-          const subMod = e.shiftKey ? "Shift+" : "Option+";
-          shortcutName = modName + subMod + (e.key || "I").toUpperCase();
-        } else if (isViewSource) {
-          shortcutName = (e.ctrlKey ? "Ctrl+" : "Cmd+") + "U";
-        }
-
-        reportInfraction(
-          "DEVTOOLS_ATTEMPT",
-          "Attempted shortcut: " + shortcutName,
-        );
-        showWarningToast(
-          "Prohibited Shortcut",
-          "Developer tools and inspection shortcuts are disabled. Violation logged.",
-        );
-      }
-    },
-    true,
-  );
-
-  function handleContextMenu(e) {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!examSessionStarted) return;
-    activateViolationState();
-    suppressBlur(1500);
-    reportInfraction(
-      "RIGHT_CLICK_ATTEMPT",
-      "Attempted right-click context menu",
-    );
-    showWarningToast(
-      "Action Blocked",
-      "Right-click context menu is disabled during the exam.",
-    );
-  }
-
-  window.addEventListener("contextmenu", handleContextMenu, true);
-  document.addEventListener("contextmenu", handleContextMenu, true);
-
-  window.addEventListener("beforeunload", (e) => {
-    if (examSessionStarted) {
-      e.preventDefault();
-      e.returnValue = "";
+  const finishForm = document.getElementById("finish-exam-form");
+  finishForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = document.getElementById("btn-confirm-finish");
+    button.disabled = true;
+    try {
+      await flushDrafts();
+      HTMLFormElement.prototype.submit.call(finishForm);
+    } catch (error) {
+      document.getElementById("finish-exam-modal-msg").textContent = error.message;
+      button.disabled = false;
     }
   });
 
   window.addEventListener("pagehide", () => {
-    const code = data.examCode;
-    if (!code) return;
-    const beaconUrl = `/exam/${code}/beacon/leave/`;
-    const fd = new FormData();
-    if (data.joinToken) fd.append("join_token", data.joinToken);
-    if (data.csrfToken) fd.append("csrfmiddlewaretoken", data.csrfToken);
-    navigator.sendBeacon(beaconUrl, fd);
+    const payload = new FormData();
+    payload.set("join_token", data.joinToken);
+    payload.set("csrfmiddlewaretoken", data.csrfToken);
+    navigator.sendBeacon(`/exam/${data.examCode}/beacon/leave/`, payload);
   });
-
-  function setupIntegrityMode() {
-    if (data.hasInfractions) {
-      activateViolationState();
-    }
-    if (data.isLocked) {
-      enterLockedState(data.lockReason);
-      return;
-    }
-    if (!isFullscreen()) {
-      showFullscreenBarrier(false);
-    } else {
-      examSessionStarted = true;
-      if (navigator.keyboard && typeof navigator.keyboard.lock === "function") {
-        navigator.keyboard.lock(["Escape"]).catch(() => {});
-      }
-    }
-  }
 
   renderNavigationPills();
   loadActiveQuestionDetails();
   renderTestcaseDrawer();
-  setupMonaco();
-  setupIntegrityMode();
+  showLock(Boolean(data.isLocked), data.lockReason);
+  document.getElementById("open-exam-editor").addEventListener("click", (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    const loader = document.createElement("script");
+    loader.src = data.monacoLoader;
+    loader.onload = () => {
+      button.remove();
+      setupMonaco();
+    };
+    loader.onerror = () => {
+      button.disabled = false;
+      runStatus.textContent = "Editor failed to load. Try again.";
+    };
+    document.head.append(loader);
+  });
+  setTimeout(poll, 1000 + Math.random() * 1500);
 })();

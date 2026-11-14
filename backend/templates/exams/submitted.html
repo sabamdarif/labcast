@@ -68,8 +68,16 @@
       <strong>Q{{ item.question.order }}: {{ item.question.title }}</strong>
     </div>
     <div>
-      {% if item.submission and item.submission.passed %}
+      {% if item.attempt.status == "queued" or item.attempt.status == "running" %}
+      <span class="badge badge-pending">Grading in progress</span>
+      {% elif item.attempt.status == "error" %}
+      <span class="badge badge-danger">Grader unavailable</span>
+      {% elif item.submission and not item.submission.verified and item.submission.code %}
+      <span class="badge badge-pending">Historical grade · Unverified</span>
+      {% elif item.submission.verified and item.submission.passed %}
       <span class="badge badge-success">Passed All Test Cases</span>
+      {% elif item.submission.verified %}
+      <span class="badge badge-danger">Some tests did not pass</span>
       {% else %}
       <span class="badge badge-pending">Incomplete</span>
       {% endif %}
@@ -78,8 +86,8 @@
       {% endif %}
     </div>
   </div>
-  {% if item.submission and item.submission.code %}
-  <pre class="submission-code-box"><code>{{ item.submission.code }}</code></pre>
+  {% if item.source.code %}
+  <pre class="submission-code-box"><code>{{ item.source.code }}</code></pre>
   {% else %}
   <div class="p-2 text-muted text-sm">No code submitted for this question.</div>
   {% endif %}
@@ -92,4 +100,15 @@
     <button type="submit" class="btn btn-outline">Exit Exam</button>
   </form>
 </div>
+{% endblock %}
+
+{% block scripts %}
+{% if grading_pending %}
+<script nonce="{{ csp_nonce }}">
+  setTimeout(() => {
+    if (!document.hidden) location.reload();
+    else document.addEventListener("visibilitychange", () => location.reload(), { once: true });
+  }, 6500 + Math.random() * 2500);
+</script>
+{% endif %}
 {% endblock %}

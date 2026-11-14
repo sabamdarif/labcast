@@ -5,32 +5,58 @@
 }
 
 http://:{$LABCAST_HTTP_PORT:80} {
-	handle_path /livekit* {
-		reverse_proxy {$LABCAST_LIVEKIT_UPSTREAM:livekit:7880}
+	@signaling path /livekit /livekit/*
+	handle @signaling {
+		route {
+			forward_auth {$LABCAST_DJANGO_UPSTREAM:django:8000} {
+				uri /broadcast/authorize/?{query}
+			}
+			uri strip_prefix /livekit
+			reverse_proxy {$LABCAST_LIVEKIT_UPSTREAM:livekit:7880}
+		}
 	}
 	handle {
-		reverse_proxy {$LABCAST_DJANGO_UPSTREAM:django:8000}
+		reverse_proxy {$LABCAST_DJANGO_UPSTREAM:django:8000} {
+			header_up X-LabCast-Client-IP {remote_host}
+		}
 	}
 }
 
 https://:{$LABCAST_HTTPS_PORT:443} {
 	tls internal
-	handle_path /livekit* {
-		reverse_proxy {$LABCAST_LIVEKIT_UPSTREAM:livekit:7880}
-	}
-	handle {
-		reverse_proxy {$LABCAST_DJANGO_UPSTREAM:django:8000}
-	}
-}
-
-http://:{$LABCAST_TUNNEL_PORT:8080} {
-	handle_path /livekit* {
-		reverse_proxy {$LABCAST_LIVEKIT_UPSTREAM:livekit:7880} {
-			trusted_proxies 172.28.0.1 127.0.0.1 ::1
+	@signaling path /livekit /livekit/*
+	handle @signaling {
+		route {
+			forward_auth {$LABCAST_DJANGO_UPSTREAM:django:8000} {
+				uri /broadcast/authorize/?{query}
+			}
+			uri strip_prefix /livekit
+			reverse_proxy {$LABCAST_LIVEKIT_UPSTREAM:livekit:7880}
 		}
 	}
 	handle {
 		reverse_proxy {$LABCAST_DJANGO_UPSTREAM:django:8000} {
+			header_up X-LabCast-Client-IP {remote_host}
+		}
+	}
+}
+
+http://:{$LABCAST_TUNNEL_PORT:8080} {
+	@signaling path /livekit /livekit/*
+	handle @signaling {
+		route {
+			forward_auth {$LABCAST_DJANGO_UPSTREAM:django:8000} {
+				uri /broadcast/authorize/?{query}
+			}
+			uri strip_prefix /livekit
+			reverse_proxy {$LABCAST_LIVEKIT_UPSTREAM:livekit:7880} {
+				trusted_proxies 172.28.0.1 127.0.0.1 ::1
+			}
+		}
+	}
+	handle {
+		reverse_proxy {$LABCAST_DJANGO_UPSTREAM:django:8000} {
+			header_up X-LabCast-Client-IP {remote_host}
 			trusted_proxies 172.28.0.1 127.0.0.1 ::1
 		}
 	}

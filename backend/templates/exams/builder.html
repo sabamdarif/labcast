@@ -260,6 +260,8 @@
 {% endblock %}
 
 {% block content %}
+<a class="btn btn-outline" href="{% url 'classes:guest-access' 'exams' exam.pk %}">Private student access</a>
+
 <a href="{% url 'batch-detail' exam.batch.pk %}" class="back-link">
   <i class="fa-solid fa-arrow-left"></i> {{ exam.batch.name }}
 </a>
@@ -276,12 +278,24 @@
     <form method="post" action="{% url 'exams:publish' exam.pk %}" class="inline-form" id="publish-exam-form">
       {% csrf_token %}
       <button type="submit" class="btn btn-primary" id="btn-publish-start">
-        <i class="fa-solid fa-play"></i> Publish &amp; Start
+        <i class="fa-solid fa-play"></i> Review and start
       </button>
     </form>
   </div>
 </div>
 
+<ol id="publish-errors" tabindex="-1" aria-live="polite"></ol>
+<dialog id="exam-review" class="card" aria-labelledby="exam-review-title">
+  <div class="card-body">
+    <h2 id="exam-review-title">Review and start</h2>
+    <p class="text-muted">This preview shows the prompts and sample cases students can see.</p>
+    <div id="exam-review-questions"></div>
+    <div class="flex gap-1">
+      <button type="button" class="btn btn-outline" id="exam-review-back">Keep editing</button>
+      <button type="button" class="btn btn-primary" id="exam-review-start">Start exam</button>
+    </div>
+  </div>
+</dialog>
 <div class="exam-builder-grid">
   
   <aside class="card">
@@ -292,6 +306,8 @@
           <i class="fa-solid fa-plus"></i> Add
         </button>
       </div>
+      <button type="button" class="btn btn-outline btn-xs" id="add-example">Add an example</button>
+      <button type="button" class="btn btn-outline btn-xs" id="retry-question-save">Retry save</button>
       <div id="questions-list">
         
       </div>
@@ -305,14 +321,17 @@
 </div>
 
 <script src="{% static 'vendor/marked/marked.min.js' %}"></script>
+<script src="{% static 'js/markdown.js' %}"></script>
 <script src="{% static 'js/question_types.js' %}"></script>
-<script>
+{{ questions_data|json_script:"exam-questions" }}
+{{ allowed_languages|json_script:"exam-languages" }}
+<script nonce="{{ csp_nonce }}">
   window.EXAM_DATA = {
     examId: {{ exam.pk }},
     saveUrl: "{% url 'exams:api-question' exam.pk %}",
     csrfToken: "{{ csrf_token }}",
-    allowedLanguages: {{ allowed_languages_json|safe }},
-    questions: {{ questions_json|safe }}
+    allowedLanguages: JSON.parse(document.getElementById("exam-languages").textContent),
+    questions: JSON.parse(document.getElementById("exam-questions").textContent)
   };
 </script>
 <script src="{% static 'js/exam_builder.js' %}"></script>

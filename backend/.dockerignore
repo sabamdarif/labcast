@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+# Keep build inputs free of local state and credentials.
+.venv
+.env
+.env.*
+data
+staticfiles
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache

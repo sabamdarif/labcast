@@ -62,7 +62,8 @@ Commands:
   logs        Follow live service logs
   check       Run pre-flight checks and sync LiveKit node_ip to this host
   urls        Print all accessible URLs
-  add-teacher Create or update a teacher account
+  add-teacher Create a local test account
+  production  Run Docker Compose for the verified deployment
   tunnel      Start a Cloudflare quick tunnel and wire CSRF_TRUSTED_ORIGINS
   tunnel-stop Stop the tunnel started by 'tunnel'
 
@@ -100,7 +101,7 @@ Examples:
   NODE_IP=203.0.113.9 ${SCRIPT_NAME} up   # pin a public server address
   ${SCRIPT_NAME} tunnel
   TUNNEL_TOKEN=<tok> ${SCRIPT_NAME} tunnel
-  ${SCRIPT_NAME} add-teacher --username alice --password s3cr3t
+  ${SCRIPT_NAME} add-teacher --username alice --email alice@example.test --password s3cr3t
   ${SCRIPT_NAME} add-teacher --help
 EOF
 }
@@ -900,7 +901,7 @@ _manage() {
         _native_django_env
         (cd backend && UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" uv run manage.py "$@")
     elif [ -n "$($COMPOSE ps -q django 2>/dev/null)" ]; then
-        $COMPOSE exec -T django uv run manage.py "$@"
+        $COMPOSE exec -T django /opt/labcast/bin/python manage.py "$@"
     else
         echo "! LabCast (django) is not running."
         echo "  Run '${SCRIPT_NAME} up' first, then retry. Or use NO_DOCKER=1 to run locally."
@@ -910,42 +911,7 @@ _manage() {
 
 
 cmd_add_teacher() {
-    for arg in "$@"; do
-        if [ "$arg" = "--help" ] || [ "$arg" = "-h" ]; then
-            _manage add_teacher --help
-            return
-        fi
-    done
-
-    _at_username=""
-    _at_password=""
-
-    while [ "$#" -gt 0 ]; do
-        case "$1" in
-        --username)
-            _at_username="$2"
-            shift 2
-            ;;
-        --password)
-            _at_password="$2"
-            shift 2
-            ;;
-        *)
-            echo "${SCRIPT_NAME} add-teacher: unknown option: $1"
-            exit 1
-            ;;
-        esac
-    done
-
-    if [ -z "$_at_username" ] || [ -z "$_at_password" ]; then
-        echo "Usage: ${SCRIPT_NAME} add-teacher --username <name> --password <pass>"
-        exit 1
-    fi
-
-    _at_args=()
-    _at_args+=(--username="${_at_username}" --password="${_at_password}")
-
-    _manage add_teacher "${_at_args[@]}"
+    _manage add_teacher "$@"
 }
 
 
@@ -1279,6 +1245,11 @@ urls) cmd_urls ;;
 add-teacher)
     shift
     cmd_add_teacher "$@"
+    ;;
+production)
+    shift
+    cd "$SCRIPT_DIR"
+    $COMPOSE --env-file "${LABCAST_ENV_FILE:-.env}" -f compose.production.yml "$@"
     ;;
 tunnel) cmd_tunnel ;;
 tunnel-stop) cmd_tunnel_stop ;;

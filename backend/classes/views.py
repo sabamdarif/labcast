@@ -1,11 +1,10 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 """
 Class lifecycle and the student join flow.
 
-Students are identified by a Django session, not a device. They prove who they
-are by entering the class code plus a roll number that must exist on the
-class's batch roster; the name is read from that roster and never typed.
+Student sessions must own a current roster admission.
 """
 
 import json
@@ -14,24 +13,26 @@ from datetime import datetime
 from typing import Any
 
 from django.contrib import messages
-from django.db import transaction
+from django.core.cache import cache
+from django.db import connection, transaction
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import DetailView, View
 
 from accounts.views import TeacherRequiredMixin
 from attendance.models import Attendance
 from broadcast.token import (
     browser_livekit_url,
+    browser_turn_servers,
     delete_room,
     remote_participant,
     student_identity,
     student_token,
     teacher_token,
 )
-from broadcast.turn import get_cloudflare_turn_credentials
 from classes.forms import JoinForm
 from classes.models import (
     ClassQuestion,
@@ -40,8 +41,11 @@ from classes.models import (
     ClassTestCase,
     LabClass,
 )
-from exams.models import Exam, ExamParticipant, ExamStatus
+from exams.models import Exam
 from security.models import BannedRoll
+from security.payloads import json_object
+
+from .guest import admission_owned, request_limited, signaling_binding
 
 SESSION_KEY = "labcast_student"
 
@@ -130,7 +134,10 @@ def _current_student(request, cls: LabClass):
     attendance_id = session.get("attendance_id")
     if not attendance_id:
         return None
-    return cls.attendance.filter(pk=attendance_id).first()
+    attendance = cls.attendance.filter(pk=attendance_id).first()
+    if attendance and admission_owned(session, cls, attendance.student_id):
+        return attendance
+    return None
 
 
 def _join_state(cls: LabClass, attendance) -> str:
@@ -140,7 +147,7 @@ def _join_state(cls: LabClass, attendance) -> str:
     pending: the teacher has not started the class yet
     ended:   the class is over
     joined:  this browser is in the class
-    joinable: the student may enter their roll number
+    joinable: the student needs to enter their private passcode
     """
     if cls.status == ClassStatus.PENDING:
         return "pending"
@@ -163,6 +170,7 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
     def get_context_data(self, **kwargs):  # type: ignore[override]
         ctx = super().get_context_data(**kwargs)
         cls = self.object
+        ctx["media_disconnect_failed"] = cache.get(f"room-disconnect:{cls.pk}", False)
         banned_rolls = set(cls.batch.bans.values_list("roll_number", flat=True))
         now = timezone.now()
         roster_rows = []
@@ -196,14 +204,16 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
                 str(cls.room_id), f"teacher-{self.request.user.pk}"
             )
             ctx["livekit_url"] = browser_livekit_url(self.request)
-            ctx["turn_ice_servers"] = get_cloudflare_turn_credentials()
+            ctx["turn_ice_servers"] = browser_turn_servers(
+                self.request, f"teacher-{self.request.user.pk}"
+            )
 
         questions = [
             _serialize_class_question(q, include_hidden=True)
             for q in cls.questions.all().prefetch_related("test_cases")
         ]
         ctx["questions"] = questions
-        ctx["questions_json"] = json.dumps(questions)
+        ctx["questions_data"] = questions
         ctx["active_question"] = next((q for q in questions if q["is_published"]), None)
         ctx["allowed_languages"] = ["python", "c", "cpp", "java"]
         ctx["allowed_languages_json"] = json.dumps(ctx["allowed_languages"])
@@ -261,12 +271,25 @@ class ClassStopView(TeacherRequiredMixin, View):
     """POST: end an ACTIVE class; disconnect all students and mark them left."""
 
     def post(self, request, code):  # type: ignore[override]
-        cls = _teacher_class(request, code)
-        if cls.status != ClassStatus.ACTIVE:
-            return redirect("classes:detail", code=code)
-        delete_room(str(cls.room_id))
-        cls.attendance.filter(left_at__isnull=True).update(left_at=timezone.now())
-        cls.end()
+        with transaction.atomic():
+            cls = get_object_or_404(
+                LabClass.objects.select_for_update(), code=code, teacher=request.user,
+            )
+            if cls.status not in (ClassStatus.ACTIVE, ClassStatus.ENDED):
+                return redirect("classes:detail", code=code)
+            cls.end()
+            cls.attendance.filter(left_at__isnull=True).update(left_at=timezone.now())
+        if not delete_room(str(cls.room_id)):
+            cache.set(f"room-disconnect:{cls.pk}", True, timeout=7 * 86400)
+            if connection.vendor == "postgresql":
+                from exams.tasks import disconnect_class
+
+                disconnect_class.defer(class_id=cls.pk, room_id=str(cls.room_id))
+                messages.warning(request, "Room disconnect failed. LabCast will retry.")
+            else:
+                messages.error(request, "Could not disconnect the room. Try stopping it again.")
+        else:
+            cache.delete(f"room-disconnect:{cls.pk}")
         return redirect("classes:detail", code=code)
 
 
@@ -293,7 +316,9 @@ class ClassDeleteView(TeacherRequiredMixin, View):
                 status=400,
             )
         next_url = request.POST.get("next")
-        if next_url and next_url.startswith("/"):
+        if next_url and next_url.startswith("/") and url_has_allowed_host_and_scheme(
+            next_url, allowed_hosts=set(), require_https=request.is_secure()
+        ):
             return redirect(next_url)
         if batch:
             return redirect("batch-detail", pk=batch.pk)
@@ -306,13 +331,14 @@ class KickStudentView(TeacherRequiredMixin, View):
     def post(self, request, code, attendance_id):  # type: ignore[override]
         cls = _teacher_class(request, code)
         attendance = get_object_or_404(cls.attendance, pk=attendance_id)
-        remote_participant(str(cls.room_id), student_identity(attendance))
         attendance.mark_left(is_kicked=True)
+        pending = _disconnect_guest(request, cls, attendance)
         if _is_json_request(request):
             return JsonResponse(
                 {
                     "status": "ok",
                     "action": "kick",
+                    "media_pending": pending,
                     "attendance_id": attendance.pk,
                     "roll_number": attendance.roll_number,
                 }
@@ -326,7 +352,6 @@ class BanStudentView(TeacherRequiredMixin, View):
     def post(self, request, code, attendance_id):  # type: ignore[override]
         cls = _teacher_class(request, code)
         attendance = get_object_or_404(cls.attendance, pk=attendance_id)
-        remote_participant(str(cls.room_id), student_identity(attendance))
         BannedRoll.ban(
             cls.batch,
             attendance.roll_number,
@@ -334,16 +359,31 @@ class BanStudentView(TeacherRequiredMixin, View):
             created_by=request.user,
         )
         attendance.mark_left(is_kicked=True)
+        pending = _disconnect_guest(request, cls, attendance)
         if _is_json_request(request):
             return JsonResponse(
                 {
                     "status": "ok",
                     "action": "ban",
+                    "media_pending": pending,
                     "attendance_id": attendance.pk,
                     "roll_number": attendance.roll_number,
                 }
             )
         return redirect("classes:detail", code=code)
+
+
+def _disconnect_guest(request, cls, attendance):
+    if remote_participant(str(cls.room_id), student_identity(attendance)):
+        return False
+    if connection.vendor == "postgresql":
+        from exams.tasks import disconnect_guest
+
+        disconnect_guest.defer(attendance_id=attendance.pk)
+        messages.warning(request, "Student disconnect failed. LabCast will retry.")
+    else:
+        messages.warning(request, "LiveKit did not confirm the disconnect. Retry if needed.")
+    return True
 
 
 class UnbanStudentView(TeacherRequiredMixin, View):
@@ -381,9 +421,9 @@ class ClassStatusAPI(View):
         if session.get("class") == cls.code:
             attendance_id = session.get("attendance_id")
             if attendance_id:
-                attendance = cls.attendance.filter(pk=attendance_id).first()
+                attendance = _current_student(request, cls)
                 if attendance:
-                    if BannedRoll.is_banned(cls.batch, attendance.roll_number):
+                    if BannedRoll.is_banned(cls.batch_id, attendance.roll_number):
                         data["student_status"] = "banned"
                     elif attendance.is_kicked or attendance.left_at is not None:
                         data["student_status"] = "kicked"
@@ -391,7 +431,9 @@ class ClassStatusAPI(View):
                         data["student_status"] = "active"
                 else:
                     data["student_status"] = "removed"
-        return JsonResponse(data)
+        response = JsonResponse(data)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class ClassRosterAPI(TeacherRequiredMixin, View):
@@ -413,128 +455,19 @@ class ClassRosterAPI(TeacherRequiredMixin, View):
         return JsonResponse({"students": students, "count": present_count})
 
 
-class JoinByCodeView(View):
-    """
-    The student form on the landing page.
-
-    POST `code` + `roll_number`. The roll must exist on the class's batch
-    roster; the display name comes from that roster, so a student cannot choose
-    their own identity. Join is immediate: the teacher does not approve.
-    """
-
-    def get(self, request):  # type: ignore[override]
-        return redirect(reverse("accounts:login") + "?role=student")
-
-    def post(self, request):  # type: ignore[override]
-        form = JoinForm(request.POST)
-        if not form.is_valid():
-            messages.error(request, "Enter the class code and your roll number.")
-            return redirect(reverse("accounts:login") + "?role=student")
-
-        code = form.cleaned_data["code"].strip()
-        roll = form.cleaned_data["roll_number"].strip()
-
-        cls = LabClass.objects.filter(code=code).first()
-        if cls is None:
-            exam = Exam.objects.filter(code=code).first()
-            if exam is not None:
-                if exam.status == ExamStatus.ENDED:
-                    messages.error(request, f'Exam "{exam.title}" has already ended.')
-                    return redirect(reverse("accounts:login") + "?role=student")
-
-                student = exam.batch.students.filter(roll_number=roll).first()
-                if student is None:
-                    messages.error(
-                        request,
-                        f"{roll} is not on the list for this exam. Check your roll number, "
-                        "or ask your teacher to add you.",
-                    )
-                    return redirect(reverse("accounts:login") + f"?role=student&code={code}")
-
-                if BannedRoll.is_banned(exam.batch, roll):
-                    messages.error(
-                        request, f"{roll} has been banned from this batch. Contact your teacher."
-                    )
-                    return redirect(reverse("accounts:login") + "?role=student")
-
-                participant, _ = ExamParticipant.objects.get_or_create(
-                    exam=exam,
-                    student=student,
-                    defaults={
-                        "name": student.name,
-                        "roll_number": student.roll_number,
-                    },
-                )
-                request.session["labcast_exam"] = {
-                    "exam": exam.code,
-                    "participant_id": participant.pk,
-                }
-                return redirect("exams:workspace", code=exam.code)
-
-            messages.error(request, f"No class found with code {code}.")
-            return redirect(reverse("accounts:login") + "?role=student")
-        if cls.status == ClassStatus.ENDED:
-            messages.error(request, f'Class "{cls.name}" has already ended.')
-            return redirect(reverse("accounts:login") + "?role=student")
-
-        student = cls.batch.students.filter(roll_number=roll).first()
-        if student is None:
-            messages.error(
-                request,
-                f"{roll} is not on the list for this class. Check your roll number, "
-                "or ask your teacher to add you.",
-            )
-            return redirect(reverse("accounts:login") + f"?role=student&code={code}")
-
-        if BannedRoll.is_banned(cls.batch, roll):
-            messages.error(
-                request, f"{roll} has been banned from this batch. Contact your teacher."
-            )
-            return redirect(reverse("accounts:login") + "?role=student")
-
-        attendance = cls.attendance.filter(student=student).first()
-        if attendance is None:
-            attendance = Attendance.objects.create(
-                student=student,
-                lab_class=cls,
-                name=student.name,
-                roll_number=student.roll_number,
-            )
-        else:
-            attendance.mark_rejoined()
-
-        join_token = uuid.uuid4().hex
-        request.session[SESSION_KEY] = {
-            "class": cls.code,
-            "attendance_id": attendance.pk,
-            "join_token": join_token,
-        }
-        return redirect("classes:join", code=cls.code)
-
-
 class ClassJoinView(View):
-    """
-    The class page itself: waiting room, join form, or the live broadcast.
-
-    A student who already joined this class in this browser goes straight to the
-    broadcast; anyone else is asked for their roll number.
-    """
+    """Render the waiting room or broadcast for a roster guest."""
 
     template_name = "classes/join.html"
 
-    def _class(self):
-        return get_object_or_404(LabClass, code=self.kwargs["code"])
-
     def get(self, request, code):  # type: ignore[override]
-        if not LabClass.objects.filter(code=code).exists() and (
-            Exam.objects.filter(code=code).exists()
-        ):
-            return redirect("exams:workspace", code=code)
-        cls = self._class()
+        cls = LabClass.objects.filter(code=code).first()
+        if cls is None:
+            return redirect("exams:workspace", code=get_object_or_404(Exam, code=code).code)
         attendance = _current_student(request, cls)
 
-        if attendance is not None:
-            if BannedRoll.is_banned(cls.batch, attendance.roll_number):
+        if attendance is not None and cls.status == ClassStatus.ACTIVE:
+            if BannedRoll.is_banned(cls.batch_id, attendance.roll_number):
                 session = request.session.get(SESSION_KEY) or {}
                 if session.get("class") == cls.code:
                     del request.session[SESSION_KEY]
@@ -554,12 +487,12 @@ class ClassJoinView(View):
         state = _join_state(cls, attendance)
 
         if state == "joinable":
-            messages.info(request, "Enter your roll number to access the class.")
+            messages.info(request, "Enter your private passcode to join.")
             return redirect(f"/accounts/login/?role=student&code={cls.code}")
 
         session = request.session.get(SESSION_KEY) or {}
         join_token = session.get("join_token")
-        if not join_token:
+        if attendance is not None and not join_token:
             join_token = uuid.uuid4().hex
             session["join_token"] = join_token
             request.session[SESSION_KEY] = session
@@ -575,10 +508,13 @@ class ClassJoinView(View):
         if state == "joined":
             assert attendance is not None
             context["livekit_token"] = student_token(
-                str(cls.room_id), student_identity(attendance), attendance.name
+                str(cls.room_id), student_identity(attendance), attendance.name,
+                signaling_binding(session["owner"]),
             )
             context["livekit_url"] = browser_livekit_url(request)
-            context["turn_ice_servers"] = get_cloudflare_turn_credentials()
+            context["turn_ice_servers"] = browser_turn_servers(
+                request, student_identity(attendance)
+            )
             active_q = (
                 cls.questions.filter(is_published=True).order_by("-published_at", "-id").first()
             )
@@ -592,53 +528,19 @@ class ClassJoinView(View):
                     q_data["submitted_passed"] = sub.passed
                     q_data["submitted_code"] = sub.code
                     q_data["submitted_language"] = sub.language
-                context["active_question_json"] = json.dumps(q_data)
+                context["active_question_data"] = q_data
             else:
-                context["active_question_json"] = "null"
+                context["active_question_data"] = None
             context["allowed_languages"] = ["python", "c", "cpp", "java"]
             context["allowed_languages_json"] = json.dumps(context["allowed_languages"])
         return render(request, self.template_name, context)
 
-    def post(self, request, code):  # type: ignore[override]
-        """Roll-number entry from this page (no landing-page round trip)."""
-        cls = self._class()
-        if cls.status != ClassStatus.ACTIVE:
-            return redirect("classes:join", code=code)
-
-        roll = request.POST.get("roll_number", "").strip()
-        student = cls.batch.students.filter(roll_number=roll).first()
-        if student is None:
-            messages.error(
-                request,
-                f"{roll} is not on the list for this class. Check your roll number.",
-            )
-            return redirect("classes:join", code=code)
-        if BannedRoll.is_banned(cls.batch, roll):
-            messages.error(request, f"{roll} has been banned from this batch.")
-            return redirect("classes:join", code=code)
-
-        attendance = cls.attendance.filter(student=student).first()
-        if attendance is None:
-            attendance = Attendance.objects.create(
-                student=student,
-                lab_class=cls,
-                name=student.name,
-                roll_number=student.roll_number,
-            )
-        else:
-            attendance.mark_rejoined()
-
-        join_token = uuid.uuid4().hex
-        request.session[SESSION_KEY] = {
-            "class": cls.code,
-            "attendance_id": attendance.pk,
-            "join_token": join_token,
-        }
-        return redirect("classes:join", code=code)
+    def post(self, request, code):
+        return redirect(reverse("accounts:login") + f"?role=student&code={code}")
 
 
 class ClassLeaveView(View):
-    """POST: leave the class and clear the student's session."""
+    """POST: leave the class and disable the admission until the guest returns."""
 
     def post(self, request, code):  # type: ignore[override]
         cls = get_object_or_404(LabClass, code=code)
@@ -684,11 +586,16 @@ class ClassQuestionAPI(TeacherRequiredMixin, View):
     def post(self, request, code):  # type: ignore[override]
         cls = _teacher_class(request, code)
         try:
-            payload = json.loads(request.body.decode("utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError):
+            payload = json_object(request)
+        except ValueError:
             return JsonResponse({"status": "error", "error": "Invalid JSON"}, status=400)
 
         q_id = payload.get("id")
+        if (q_id is not None and (type(q_id) is not int or not 0 < q_id < 2**63)) or any(
+            key in payload and not isinstance(payload[key], str)
+            for key in ("title", "description_markdown", "function_name", "return_type")
+        ):
+            return JsonResponse({"error": "Invalid question."}, status=400)
         title = payload.get("title", "").strip() or "Untitled Question"
         description_markdown = payload.get("description_markdown", "")
         function_name = payload.get("function_name", "").strip() or "solve"
@@ -697,6 +604,32 @@ class ClassQuestionAPI(TeacherRequiredMixin, View):
         parameters = payload.get("parameters", [])
         starter_code = payload.get("starter_code", {})
         test_cases_data = payload.get("test_cases", [])
+        if (
+            len(title) > 255 or len(description_markdown) > 16000
+            or len(function_name) > 100 or len(return_type) > 50
+            or not isinstance(parameters, list) or len(parameters) > 12
+            or not all(
+                isinstance(item, dict) and isinstance(item.get("name"), str)
+                and isinstance(item.get("type"), str) for item in parameters
+            )
+            or not isinstance(starter_code, dict)
+            or not all(
+                lang in ("python", "c", "cpp", "java")
+                and isinstance(source, str) and len(source) <= 64 * 1024
+                for lang, source in starter_code.items()
+            )
+            or not isinstance(test_cases_data, list) or len(test_cases_data) > 20
+            or not all(
+                isinstance(case, dict)
+                and isinstance(case.get("input_params", {}), dict)
+                and isinstance(case.get("input_data", ""), str)
+                and len(case.get("input_data", "")) <= 8192
+                and isinstance(case.get("expected_output", ""), str)
+                and len(case.get("expected_output", "")) <= 8192
+                for case in test_cases_data
+            )
+        ):
+            return JsonResponse({"error": "Invalid question or test case."}, status=400)
 
         with transaction.atomic():
             if q_id:
@@ -727,7 +660,7 @@ class ClassQuestionAPI(TeacherRequiredMixin, View):
             for idx, tc in enumerate(test_cases_data, start=1):
                 ClassTestCase.objects.create(
                     question=q,
-                    order=tc.get("order", idx),
+                    order=idx,
                     input_params=tc.get("input_params", {}),
                     input_data=tc.get("input_data", ""),
                     expected_output=tc.get("expected_output", ""),
@@ -744,11 +677,11 @@ class ClassQuestionAPI(TeacherRequiredMixin, View):
     def delete(self, request, code):  # type: ignore[override]
         cls = _teacher_class(request, code)
         try:
-            payload = json.loads(request.body.decode("utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError):
+            payload = json_object(request)
+        except ValueError:
             return JsonResponse({"status": "error", "error": "Invalid JSON"}, status=400)
         q_id = payload.get("id")
-        if not q_id:
+        if type(q_id) is not int or not 0 < q_id < 2**63:
             return JsonResponse({"status": "error", "error": "Missing id"}, status=400)
         q = get_object_or_404(ClassQuestion, lab_class=cls, pk=q_id)
         q.delete()
@@ -867,6 +800,10 @@ class ClassActiveQuestionAPI(View):
         if attendance is None:
             return JsonResponse({"error": "Forbidden"}, status=403)
 
+        if cls.status != ClassStatus.ACTIVE or attendance.is_kicked or BannedRoll.is_banned(
+            cls.batch_id, attendance.roll_number
+        ):
+            return JsonResponse({"error": "Forbidden"}, status=403)
         active_q = cls.questions.filter(is_published=True).order_by("-published_at", "-id").first()
         if not active_q:
             return JsonResponse({"active": False})
@@ -891,24 +828,36 @@ class ClassActiveQuestionAPI(View):
 
 
 class ClassQuestionSubmitAPI(View):
-    """Student API: submit test results and code for an active question."""
+    """Receive unverified practice results for an active question."""
 
     def post(self, request, code, pk):  # type: ignore[override]
+        if request_limited(request, "practice-submit", 1800):
+            return JsonResponse({"error": "Try again shortly."}, status=429)
         cls = get_object_or_404(LabClass, code=code)
         attendance = _current_student(request, cls)
         if attendance is None:
             return JsonResponse({"error": "Forbidden"}, status=403)
 
-        q = get_object_or_404(ClassQuestion, lab_class=cls, pk=pk)
+        if cls.status != ClassStatus.ACTIVE or attendance.is_kicked or BannedRoll.is_banned(
+            cls.batch_id, attendance.roll_number
+        ):
+            return JsonResponse({"error": "Forbidden"}, status=403)
+        q = get_object_or_404(ClassQuestion, lab_class=cls, pk=pk, is_published=True)
         try:
-            payload = json.loads(request.body.decode("utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError):
+            payload = json_object(request)
+        except ValueError:
             return JsonResponse({"error": "Invalid JSON"}, status=400)
 
-        language = payload.get("language", "").strip() or "python"
-        code_text = payload.get("code", "")
-        passed = bool(payload.get("passed", False))
+        language = payload.get("language")
+        code_text = payload.get("code")
+        passed = payload.get("passed", False)
         test_results = payload.get("test_results", [])
+        if (
+            language not in ("python", "c", "cpp", "java") or not isinstance(code_text, str)
+            or len(code_text) > 64 * 1024 or type(passed) is not bool
+            or not isinstance(test_results, list) or len(test_results) > 50
+        ):
+            return JsonResponse({"error": "Invalid practice submission."}, status=400)
 
         submission, _ = ClassQuestionSubmission.objects.update_or_create(
             attendance=attendance,

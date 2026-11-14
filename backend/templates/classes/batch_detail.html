@@ -12,7 +12,7 @@
     </p>
   </div>
   <div class="flex gap-1 items-center">
-    <button type="button" class="btn btn-outline" onclick="openCreateExamModal()"><i class="fa-solid fa-file-pen"></i>
+    <button type="button" class="btn btn-outline" data-action="openCreateExamModal"><i class="fa-solid fa-file-pen"></i>
       Create Exam</button>
     {% if active_class %}
     <a href="{% url 'classes:detail' active_class.code %}" class="btn btn-primary"><i class="fa-solid fa-tv"></i>
@@ -23,23 +23,23 @@
           class="fa-solid fa-arrow-right"></i></button>
     </form>
     {% else %}
-    <button type="button" class="btn btn-primary" onclick="openStartClassModal()"><i class="fa-solid fa-plus"></i> Start
+    <button type="button" class="btn btn-primary" data-action="openStartClassModal"><i class="fa-solid fa-plus"></i> Start
       Class</button>
     {% endif %}
   </div>
 </div>
 
 <div class="manage-tabs">
-  <button type="button" class="tab-btn active" id="tab-btn-classes" onclick="switchBatchTab('classes')">
+  <button type="button" class="tab-btn active" id="tab-btn-classes" data-action="switchBatchTab" data-arg0="classes">
     <i class="fa-solid fa-tv"></i> Classes (<span id="classes-total-count">{{ classes|length }}</span>)
   </button>
-  <button type="button" class="tab-btn" id="tab-btn-exams" onclick="switchBatchTab('exams')">
+  <button type="button" class="tab-btn" id="tab-btn-exams" data-action="switchBatchTab" data-arg0="exams">
     <i class="fa-solid fa-file-pen"></i> Exams (<span id="exams-total-count">{{ exams|length }}</span>)
   </button>
-  <button type="button" class="tab-btn" id="tab-btn-roster" onclick="switchBatchTab('roster')">
+  <button type="button" class="tab-btn" id="tab-btn-roster" data-action="switchBatchTab" data-arg0="roster">
     <i class="fa-solid fa-users"></i> Student List ({{ students|length }})
   </button>
-  <button type="button" class="tab-btn" id="tab-btn-bans" onclick="switchBatchTab('bans')"{% if not bans %} style="display: none;"{% endif %}>
+  <button type="button" class="tab-btn" id="tab-btn-bans" data-action="switchBatchTab" data-arg0="bans"{% if not bans %} style="display: none;"{% endif %}>
     <i class="fa-solid fa-shield-halved"></i> Banned Students (<span id="bans-total-count">{{ bans|length }}</span>)
   </button>
 </div>
@@ -49,7 +49,7 @@
   <div class="progression-card">
     <div class="flex flex-wrap items-center justify-between gap-1 mb-2">
       <span class="progression-label">Academic progression</span>
-      <button type="button" class="btn btn-xs btn-ghost text-muted" onclick="filterSemester('all', 'all')">Show All
+      <button type="button" class="btn btn-xs btn-ghost text-muted" data-action="filterSemester" data-arg0="all" data-arg1="all">Show All
         Classes</button>
     </div>
 
@@ -58,7 +58,7 @@
       <span class="progression-tag">Year:</span>
       {% for yr in academic_structure.years %}
       <button type="button" class="progression-pill year-btn {% if yr.is_current %}active{% endif %}"
-        id="year-btn-{{ yr.year_number }}" onclick="selectYear('{{ yr.year_number }}')">
+        id="year-btn-{{ yr.year_number }}" data-action="selectYear" data-arg0="{{ yr.year_number }}">
         <span>{{ yr.label }} ({{ yr.session_label }})</span>
         {% if yr.is_current %}<span class="pill-dot" title="Current session"></span>{% endif %}
       </button>
@@ -73,13 +73,13 @@
       {% for sem in yr.semesters %}
       <button type="button" class="progression-pill sem-btn {% if sem.number == current_semester %}active{% endif %}"
         id="sem-btn-{{ sem.number }}" data-sem="{{ sem.number }}" data-year="{{ yr.year_number }}"
-        onclick="filterSemester('{{ yr.year_number }}', '{{ sem.number }}')">
+        data-action="filterSemester" data-arg0="{{ yr.year_number }}" data-arg1="{{ sem.number }}">
         <span>{{ sem.label }}</span>
         {% if sem.number == current_semester %}<span class="pill-dot" title="Active semester"></span>{% endif %}
       </button>
       {% endfor %}
       <button type="button" class="progression-pill sem-btn" id="sem-btn-yr-{{ yr.year_number }}-all"
-        onclick="filterSemester('{{ yr.year_number }}', 'all')">
+        data-action="filterSemester" data-arg0="{{ yr.year_number }}" data-arg1="all">
         <span>All in {{ yr.label }}</span>
       </button>
     </div>
@@ -143,7 +143,7 @@
                 </form>
                 {% endif %}
                 <form method="post" action="{% url 'classes:delete' cls.code %}" class="inline-form class-delete-form"
-                  data-code="{{ cls.code }}" onsubmit="return confirm('Delete unstarted class {{ cls.name }}?')">
+                  data-code="{{ cls.code }}" data-confirm="Delete unstarted class {{ cls.name }}?">
                   {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"
                     title="Delete class"><i class="fa-solid fa-trash"></i></button>
                 </form>
@@ -156,7 +156,7 @@
                 <a href="{% url 'classes:detail' cls.code %}"
                   class="btn btn-sm btn-outline btn-fixed-action">Attendance</a>
                 <form method="post" action="{% url 'classes:delete' cls.code %}" class="inline-form class-delete-form"
-                  data-code="{{ cls.code }}" onsubmit="return confirm('Delete class {{ cls.name }}?')">
+                  data-code="{{ cls.code }}" data-confirm="Delete class {{ cls.name }}?">
                   {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"
                     title="Delete class"><i class="fa-solid fa-trash"></i></button>
                 </form>
@@ -172,7 +172,7 @@
   <div id="classes-empty-filtered" class="card" style="display: none;">
     <div class="empty-state">
       <p>No classes found for this semester filter.</p>
-      <button type="button" class="btn btn-sm btn-primary mt-1" onclick="openStartClassModal()"><i
+      <button type="button" class="btn btn-sm btn-primary mt-1" data-action="openStartClassModal"><i
           class="fa-solid fa-plus"></i> Start a class in this semester</button>
     </div>
   </div>
@@ -194,7 +194,7 @@
 <div id="batch-tab-exams" class="tab-panel">
   <div class="section-heading flex items-center justify-between mb-2">
     <h2>Coding Exams</h2>
-    <button type="button" class="btn btn-sm btn-primary" onclick="openCreateExamModal()">
+    <button type="button" class="btn btn-sm btn-primary" data-action="openCreateExamModal">
       <i class="fa-solid fa-plus"></i> Create exam
     </button>
   </div>
@@ -255,14 +255,8 @@
                 <a href="{% url 'exams:builder' exam.pk %}" class="btn btn-sm btn-outline">
                   <i class="fa-solid fa-pen-to-square"></i> Edit
                 </a>
-                <form method="post" action="{% url 'exams:publish' exam.pk %}" class="inline-form">
-                  {% csrf_token %}
-                  <button type="submit" class="btn btn-sm btn-primary">
-                    <i class="fa-solid fa-play"></i> Publish
-                  </button>
-                </form>
                 <form method="post" action="{% url 'exams:delete' exam.pk %}" class="inline-form"
-                  onsubmit="return confirm('Delete draft exam {{ exam.title }}?')">
+                  data-confirm="Delete draft exam {{ exam.title }}?">
                   {% csrf_token %}
                   <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete Exam"><i
                       class="fa-solid fa-trash"></i></button>
@@ -272,7 +266,7 @@
                   <i class="fa-solid fa-chart-line"></i> Monitor
                 </a>
                 <form method="post" action="{% url 'exams:end' exam.pk %}" class="inline-form"
-                  onsubmit="return confirm('End exam {{ exam.title }}?')">
+                  data-confirm="End exam {{ exam.title }}?">
                   {% csrf_token %}
                   <button type="submit" class="btn btn-sm btn-outline btn-outline-danger">End</button>
                 </form>
@@ -281,7 +275,7 @@
                   <i class="fa-solid fa-square-poll-vertical"></i> Results
                 </a>
                 <form method="post" action="{% url 'exams:delete' exam.pk %}" class="inline-form"
-                  onsubmit="return confirm('Delete ended exam {{ exam.title }}?')">
+                  data-confirm="Delete ended exam {{ exam.title }}?">
                   {% csrf_token %}
                   <button type="submit" class="btn btn-sm btn-outline btn-outline-danger" title="Delete Exam"><i
                       class="fa-solid fa-trash"></i></button>
@@ -299,7 +293,7 @@
   <div class="card">
     <div class="empty-state">
       <p>No exams created for this batch yet.</p>
-      <button type="button" class="btn btn-sm btn-primary mt-1" onclick="openCreateExamModal()">
+      <button type="button" class="btn btn-sm btn-primary mt-1" data-action="openCreateExamModal">
         <i class="fa-solid fa-plus"></i> Create first exam
       </button>
     </div>
@@ -346,11 +340,11 @@
             <td>
               <div class="flex gap-1 items-center" style="justify-content: flex-end;">
                 <button type="button" class="btn btn-sm btn-outline"
-                  onclick="openEditStudentModal('{{ student.pk }}', '{{ student.roll_number|escapejs }}', '{{ student.name|escapejs }}')">
+                  data-action="openEditStudentModal" data-arg0="{{ student.pk }}" data-arg1="{{ student.roll_number }}" data-arg2="{{ student.name }}">
                   <i class="fa-solid fa-pen-to-square"></i> Edit
                 </button>
                 <form method="post" action="{% url 'batch-ban' batch.pk %}" class="inline-form"
-                  onsubmit="return confirm('Ban {{ student.roll_number }} from this batch?')">
+                  data-confirm="Ban {{ student.roll_number }} from this batch?">
                   {% csrf_token %}
                   <input type="hidden" name="roll_number" value="{{ student.roll_number }}">
                   <input type="hidden" name="reason" value="Banned from batch">
@@ -358,7 +352,7 @@
                       class="fa-solid fa-shield-halved"></i> Ban</button>
                 </form>
                 <form method="post" action="{% url 'batch-student-delete' batch.pk student.pk %}" class="inline-form"
-                  onsubmit="return confirm('Remove {{ student.roll_number }} from the student list?')">
+                  data-confirm="Remove {{ student.roll_number }} from the student list?">
                   {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i
                       class="fa-solid fa-trash"></i> Remove</button>
                 </form>
@@ -422,7 +416,7 @@
   <div class="modal modal-sm">
     <div class="modal-header">
       <h3>Start class</h3>
-      <button type="button" class="modal-close" onclick="closeStartClassModal()"
+      <button type="button" class="modal-close" data-action="closeStartClassModal"
         aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
@@ -450,7 +444,7 @@
           </select>
         </div>
         <div class="flex gap-1" style="justify-content: flex-end; margin-top: 1.25rem;">
-          <button type="button" class="btn btn-outline" onclick="closeStartClassModal()">Cancel</button>
+          <button type="button" class="btn btn-outline" data-action="closeStartClassModal">Cancel</button>
           <button type="submit" class="btn btn-primary"><i class="fa-solid fa-play"></i> Start broadcasting</button>
         </div>
       </form>
@@ -463,7 +457,7 @@
   <div class="modal modal-sm">
     <div class="modal-header">
       <h3>Create exam</h3>
-      <button type="button" class="modal-close" onclick="closeCreateExamModal()"
+      <button type="button" class="modal-close" data-action="closeCreateExamModal"
         aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
@@ -513,7 +507,7 @@
           <p class="form-hint">Students can only write and submit code in checked languages.</p>
         </div>
         <div class="flex gap-1" style="justify-content: flex-end; margin-top: 1.25rem;">
-          <button type="button" class="btn btn-outline" onclick="closeCreateExamModal()">Cancel</button>
+          <button type="button" class="btn btn-outline" data-action="closeCreateExamModal">Cancel</button>
           <button type="submit" class="btn btn-primary"><i class="fa-solid fa-arrow-right"></i> Continue to
             questions</button>
         </div>
@@ -527,7 +521,7 @@
   <div class="modal modal-sm">
     <div class="modal-header">
       <h3>Edit student</h3>
-      <button type="button" class="modal-close" onclick="closeEditStudentModal()"
+      <button type="button" class="modal-close" data-action="closeEditStudentModal"
         aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
@@ -542,7 +536,7 @@
           <input type="text" id="edit-student-name" name="name" required class="form-input">
         </div>
         <div class="flex gap-1" style="justify-content: flex-end; margin-top: 1.25rem;">
-          <button type="button" class="btn btn-outline" onclick="closeEditStudentModal()">Cancel</button>
+          <button type="button" class="btn btn-outline" data-action="closeEditStudentModal">Cancel</button>
           <button type="submit" class="btn btn-primary">Save changes</button>
         </div>
       </form>
@@ -550,7 +544,7 @@
   </div>
 </div>
 
-<script>
+<script nonce="{{ csp_nonce }}">
   var activeYear = '{{ current_year }}';
   var activeSem = '{{ current_semester }}';
 

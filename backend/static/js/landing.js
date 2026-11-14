@@ -21,6 +21,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function setRole(newRole) {
     currentRole = newRole;
+    document.getElementById("teacher-account-options").hidden = currentRole !== "teacher";
 
     allAuthForms.forEach(function (form) {
       if (form.dataset.role === currentRole) {
@@ -53,10 +54,10 @@ document.addEventListener("DOMContentLoaded", function () {
           "Sign in with your instructor account to broadcast and manage classes";
       if (navRoleToggle) navRoleToggle.textContent = "Student Access";
     } else {
-      if (portalTitle) portalTitle.textContent = "Join Classroom Broadcast";
+      if (portalTitle) portalTitle.textContent = "Join a class or exam";
       if (portalSubtitle)
         portalSubtitle.textContent =
-          "Enter your 6-digit class PIN to start viewing";
+          "Enter the room code and private passcode from your teacher";
       if (navRoleToggle) navRoleToggle.textContent = "Teacher Sign In";
     }
   }
@@ -236,3 +237,15 @@ document.addEventListener("DOMContentLoaded", function () {
     if (e.target === reportModal) closeReportModal();
   });
 });
+
+
+(() => {
+  const secret = location.hash.slice(1);
+  if (!/^[A-Za-z0-9_-]{24}$/.test(secret)) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  const form = document.getElementById("student-form");
+  if (!form) return;
+  form.elements.passcode.value = secret;
+  form.elements.code.value = "";
+  HTMLFormElement.prototype.submit.call(form);
+})();

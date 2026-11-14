@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """
 Exam models for teacher coding assessments, questions, test cases, and student submissions.
@@ -125,6 +126,8 @@ class ExamQuestion(models.Model):
     """One problem in an exam."""
 
     exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name="questions")
+    client_key = models.UUIDField(null=True, blank=True, unique=True, editable=False)
+    revision = models.PositiveIntegerField(default=1)
     order = models.PositiveIntegerField(default=1)
     title = models.CharField(max_length=255)
     description_markdown = models.TextField(help_text="Problem statement in Markdown format.")
@@ -194,7 +197,8 @@ class ExamParticipant(models.Model):
     exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name="participants")
     student = models.ForeignKey(
         BatchStudent,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
+        null=True,
         related_name="exam_participations",
     )
     roll_number = models.CharField(max_length=50)
@@ -283,30 +287,6 @@ class ExamParticipant(models.Model):
         self.locked_at = None
         self.save(update_fields=["is_locked", "lock_reason", "locked_at"])
 
-    def auto_submit_all(self, drafts: dict[Any, Any] | None = None) -> None:
-        """Finalize all questions with written code or blank code, then mark submitted."""
-        with transaction.atomic():
-            drafts = drafts or {}
-            for q in self.exam.questions.all():
-                draft = drafts.get(q.pk) or drafts.get(str(q.pk)) or {}
-                code_text = draft.get("code", "") if isinstance(draft, dict) else str(draft)
-                lang = (draft.get("language") if isinstance(draft, dict) else "") or "python"
-                sub, created = ExamSubmission.objects.get_or_create(
-                    participant=self,
-                    question=q,
-                    defaults={
-                        "language": lang,
-                        "code": code_text,
-                        "passed": False,
-                        "test_results": [],
-                    },
-                )
-                if not created and not sub.code and code_text:
-                    sub.code = code_text
-                    if lang:
-                        sub.language = lang
-                    sub.save(update_fields=["code", "language", "submitted_at"])
-            self.mark_submitted()
 
 
 class ExamSubmission(models.Model):
@@ -325,6 +305,7 @@ class ExamSubmission(models.Model):
     language = models.CharField(max_length=20)
     code = models.TextField()
     passed = models.BooleanField(default=False)
+    verified = models.BooleanField(default=False)
     test_results = models.JSONField(default=list, blank=True)
     submitted_at = models.DateTimeField(auto_now=True)
 
@@ -374,3 +355,44 @@ class ExamInfraction(models.Model):
 
     def __str__(self) -> str:
         return f"{self.participant.roll_number} - {self.event_type} at {self.created_at}"
+
+
+class ExamDraft(models.Model):
+    """Latest acknowledged source for one participant and question."""
+
+    participant = models.ForeignKey(
+        ExamParticipant, on_delete=models.CASCADE, related_name="drafts"
+    )
+    question = models.ForeignKey(ExamQuestion, on_delete=models.CASCADE)
+    language = models.CharField(max_length=20)
+    code = models.TextField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["participant", "question"], name="unique_exam_draft")
+        ]
+
+
+class GradeStatus(models.TextChoices):
+    QUEUED = "queued", "Queued"
+    RUNNING = "running", "Running"
+    GRADED = "graded", "Graded"
+    ERROR = "error", "Grader unavailable"
+
+
+class GradeAttempt(models.Model):
+    """Immutable source with a verdict produced by the private grader."""
+
+    participant = models.ForeignKey(ExamParticipant, on_delete=models.CASCADE)
+    question = models.ForeignKey(ExamQuestion, on_delete=models.CASCADE)
+    request_id = models.UUIDField(unique=True, editable=False)
+    language = models.CharField(max_length=20)
+    code = models.TextField()
+    samples_only = models.BooleanField(default=False)
+    status = models.CharField(max_length=12, choices=GradeStatus, default=GradeStatus.QUEUED)
+    results = models.JSONField(default=list)
+    passed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["participant", "question", "-id"])]

@@ -7,17 +7,6 @@
   <meta name="description" content="{% block meta_description %}LabCast is a browser-only classroom screen-broadcasting and lab management system.{% endblock %}">
   <title>{% block title %}LabCast{% endblock %}</title>
   {% load static %}
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" as="style"
-    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap">
-  <link rel="stylesheet"
-    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap"
-    media="print" onload="this.media='all'">
-  <noscript>
-    <link rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap">
-  </noscript>
   <link rel="preload" href="{% static 'fonts/icons.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'css/labcast.css' %}">
   <link rel="stylesheet" href="{% static 'css/icons.css' %}">
@@ -25,7 +14,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="{% static 'images/favicon-32x32.png' %}">
   <link rel="icon" type="image/png" sizes="16x16" href="{% static 'images/favicon-16x16.png' %}">
   <link rel="apple-touch-icon" sizes="180x180" href="{% static 'images/apple-touch-icon.png' %}">
-  <script>
+  <script nonce="{{ csp_nonce }}">
     (function () {
       try {
         localStorage.removeItem('labcast_theme');
@@ -69,10 +58,12 @@
             <div class="profile-dropdown__avatar">{{ user.username|slice:":1"|upper }}</div>
             <div class="profile-dropdown__details">
               <span class="profile-dropdown__name">{{ user.username }}</span>
-              <span class="profile-dropdown__meta">Teacher</span>
+              <span class="profile-dropdown__meta">{{ user.email }}</span>
             </div>
           </div>
           <div class="profile-dropdown__divider"></div>
+          {% if user.is_superuser %}<a class="profile-dropdown__action" href="{% url 'accounts:invitations' %}">Teacher invitations</a>{% endif %}
+          <a class="profile-dropdown__action" href="{% url 'socialaccount_connections' %}">Connected sign-in methods</a>
           <form method="post" action="{% url 'accounts:logout' %}" class="profile-dropdown__form">
             {% csrf_token %}
             <button type="submit" class="profile-dropdown__action profile-dropdown__action-danger" role="menuitem">
@@ -123,7 +114,7 @@
           {% if exam %}
           <div class="profile-dropdown__divider"></div>
           <form method="post" action="{% url 'exams:leave' exam.code %}" class="profile-dropdown__form"
-            onsubmit="return confirm('Exit this exam session?')">
+            data-confirm="Exit this exam session?">
             {% csrf_token %}
             <button type="submit" class="profile-dropdown__action profile-dropdown__action-danger" role="menuitem" title="Exit Exam">
               <i class="fa-solid fa-right-from-bracket"></i>
@@ -147,7 +138,30 @@
     {% block content %}{% endblock %}
   </main>
   {% endblock %}
-  <script>
+  <script nonce="{{ csp_nonce }}">
+    const pageActions = new Set([
+      "closeHelpModal", "closeReportModal", "openFinishExamModal", "closeFinishExamModal",
+      "copyExamUrl", "closeStudentModal", "closeInfractionsModal", "switchDrawerTab",
+      "openAddBatchModal", "closeAddBatchModal", "copyDetailUrl", "startBroadcast", "fetchRoster",
+      "closeStudentCodeModal", "copyModalCode", "openCreateExamModal", "openStartClassModal",
+      "switchBatchTab", "filterSemester", "selectYear", "openEditStudentModal",
+      "closeStartClassModal", "closeCreateExamModal", "closeEditStudentModal", "viewStudentCode",
+    ]);
+    document.addEventListener("click", (event) => {
+      const control = event.target.closest("[data-action]");
+      if (!control) return;
+      const { action, arg0, arg1, arg2 } = control.dataset;
+      if (action === "select") control.select?.();
+      if (pageActions.has(action)) {
+        window[action]?.(...[arg0, arg1, arg2].filter((value) => value !== undefined));
+      }
+    });
+    document.addEventListener("submit", (event) => {
+      const message = event.target.dataset.confirm;
+      if (message && !window.confirm(message)) event.preventDefault();
+    }, true);
+  </script>
+  <script nonce="{{ csp_nonce }}">
     document.addEventListener('click', function (e) {
       var trigger = e.target.closest('.profile-dropdown__trigger');
       var openMenu = document.querySelector('.profile-dropdown__menu.is-open');

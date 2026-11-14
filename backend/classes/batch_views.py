@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """
 Batch management: cohorts, their CSV rosters, and roll-number bans.
@@ -52,12 +53,16 @@ def _ingest(batch: Batch, upload) -> tuple[int, list[str], str]:
         return 0, parsed.warnings, parsed.error
 
     with transaction.atomic():
-        for row in parsed.rows:
-            BatchStudent.objects.update_or_create(
-                batch=batch,
-                roll_number=row["roll_number"],
-                defaults={"name": row["name"]},
-            )
+        BatchStudent.objects.bulk_create(
+            [
+                BatchStudent(batch=batch, roll_number=row["roll_number"], name=row["name"])
+                for row in parsed.rows
+            ],
+            batch_size=500,
+            update_conflicts=True,
+            update_fields=["name"],
+            unique_fields=["batch", "roll_number"],
+        )
     return len(parsed.rows), parsed.warnings, ""
 
 

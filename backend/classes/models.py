@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 import random
 import re
@@ -412,3 +413,30 @@ class ClassQuestionSubmission(models.Model):
     def __str__(self) -> str:
         status_text = "Passed" if self.passed else "Failed"
         return f"{self.attendance.roll_number} - {self.question.title} [{status_text}]"
+
+
+class GuestAdmission(models.Model):
+    """One private credential and active browser grant per student and room."""
+
+    student = models.ForeignKey(BatchStudent, on_delete=models.CASCADE)
+    lab_class = models.ForeignKey(LabClass, null=True, on_delete=models.CASCADE)
+    exam = models.ForeignKey("exams.Exam", null=True, on_delete=models.CASCADE)
+    digest = models.CharField(max_length=64, unique=True)
+    owner = models.CharField(max_length=64, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(lab_class__isnull=False, exam__isnull=True)
+                    | models.Q(lab_class__isnull=True, exam__isnull=False)
+                ),
+                name="guest_admission_one_room",
+            ),
+            models.UniqueConstraint(
+                fields=["lab_class", "student"], name="guest_admission_one_class_student"
+            ),
+            models.UniqueConstraint(
+                fields=["exam", "student"], name="guest_admission_one_exam_student"
+            ),
+        ]

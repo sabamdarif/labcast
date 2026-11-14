@@ -1,5 +1,8 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 from django.conf import settings
+from django.core.cache import cache
+from django.db import connection
 from django.http import JsonResponse
 from django.templatetags.static import static
 from django.urls import include, path
@@ -13,10 +16,24 @@ def health_check(request):
     return JsonResponse({"status": "ok", "service": "labcast-django"})
 
 
+def ready_check(request):
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+        cache.set("readiness", True, timeout=5)
+        if cache.get("readiness") is not True:
+            raise RuntimeError("Cache readiness check failed")
+    except Exception:
+        return JsonResponse({"status": "unavailable"}, status=503)
+    return JsonResponse({"status": "ready"})
+
+
 urlpatterns = [
     path("favicon.ico", RedirectView.as_view(url=static("images/favicon.ico"), permanent=True)),
     path("health/", health_check, name="health"),
+    path("ready/", ready_check, name="ready"),
     path("accounts/", include("accounts.urls", namespace="accounts")),
+    path("accounts/auth/", include("allauth.urls")),
     path("dashboard/", include("accounts.dashboard_urls")),
     path("", include("exams.urls", namespace="exams")),
     path("", include("classes.urls")),

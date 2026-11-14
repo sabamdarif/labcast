@@ -452,24 +452,7 @@
         "<p class='text-muted'>Live Markdown preview will appear here.</p>";
       return;
     }
-    if (typeof window.marked !== "undefined") {
-      const parseFn =
-        typeof window.marked.parse === "function"
-          ? window.marked.parse
-          : typeof window.marked === "function"
-            ? window.marked
-            : null;
-      if (parseFn) {
-        try {
-          if (typeof window.marked.setOptions === "function") {
-            window.marked.setOptions({ gfm: true, breaks: true });
-          }
-          previewPane.innerHTML = parseFn(raw);
-          return;
-        } catch (_) {}
-      }
-    }
-    previewPane.innerHTML = escapeHtml(raw);
+    previewPane.innerHTML = window.labcastMarkdown(raw);
   }
 
   if (tabBtnWrite && tabBtnPreview && markdownContainer) {
@@ -1017,9 +1000,9 @@
     });
   }
 
-  let resultsPollTimer = null;
   let resultsPollCount = 0;
   let lastSubmissionCount = -1;
+  let pollingResults = false;
 
   function scheduleNextResultsPoll(qId) {
     if (resultsPollTimer) clearTimeout(resultsPollTimer);
@@ -1071,13 +1054,15 @@
   });
 
   async function pollResults(qId) {
-    if (!qId) return;
+    if (!qId || pollingResults) return;
+    pollingResults = true;
+    clearTimeout(resultsPollTimer);
     try {
       const resp = await fetch(
         `/classes/${classCode}/questions/${qId}/results/?summary=1`,
       );
       const data = await resp.json();
-      if (data.status === "ok" && activeStatsEl) {
+      if (getActiveQuestion()?.id === qId && data.status === "ok" && activeStatsEl) {
         activeStatsEl.innerHTML = `
           <strong>${data.submitted_count}</strong> / ${data.total_joined} Submitted
           &middot; <span class="text-success"><strong>${data.passed_count}</strong> Passed</span>
@@ -1105,7 +1090,8 @@
     } catch (_) {
       resultsPollCount++;
     } finally {
-      scheduleNextResultsPoll(qId);
+      pollingResults = false;
+      scheduleNextResultsPoll(getActiveQuestion()?.id);
     }
   }
 
@@ -1122,7 +1108,7 @@
       ? `<span class="badge badge-success text-xs"><i class="fa-solid fa-check"></i> Solved (${escapeHtml(sub.language)})</span>`
       : `<span class="badge badge-danger text-xs"><i class="fa-solid fa-times"></i> Attempted (${escapeHtml(sub.language)})</span>`;
 
-    const viewBtn = `<button type="button" class="btn btn-xs btn-outline btn-view-code" onclick="viewStudentCode('${escapeHtml(roll)}')" style="margin-left: 0.4rem;" title="View student submitted code">
+    const viewBtn = `<button type="button" class="btn btn-xs btn-outline btn-view-code" data-action="viewStudentCode" data-arg0="${escapeHtml(roll)}" style="margin-left: 0.4rem;" title="View student submitted code">
       <i class="fa-solid fa-code"></i> View Code
     </button>`;
 

@@ -16,19 +16,24 @@
   </div>
 </div>
 
-<script>
+<script nonce="{{ csp_nonce }}">
   (function () {
     var statusUrl = "{% url 'exams:status-api' exam.code %}";
     var pollCount = 0;
     var timerId = null;
     var isReloading = false;
+    var checking = false;
 
     function checkStatus() {
-      if (isReloading) return;
+      if (isReloading || checking) return;
+      checking = true;
       fetch(statusUrl)
-        .then(function (res) { return res.json(); })
+        .then(function (res) {
+          if (res.status === 401 || res.status === 403) return { status: "REVOKED" };
+          return res.json();
+        })
         .then(function (data) {
-          if (data.status === "ACTIVE") {
+          if (["ACTIVE", "ENDED", "REVOKED"].includes(data.status)) {
             isReloading = true;
             setTimeout(function () {
               window.location.reload();
@@ -36,10 +41,12 @@
             return;
           }
           pollCount++;
-          scheduleNext();
         })
         .catch(function (_) {
           pollCount++;
+        })
+        .finally(function () {
+          checking = false;
           scheduleNext();
         });
     }
@@ -56,7 +63,7 @@
       } else {
         delay = 5000 * (0.8 + Math.random() * 0.4);
       }
-      timerId = setTimeout(checkStatus, delay);
+      timerId = setTimeout(checkStatus, delay * (0.85 + Math.random() * 0.3));
     }
 
     document.addEventListener("visibilitychange", function () {

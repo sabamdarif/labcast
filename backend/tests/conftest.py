@@ -23,3 +23,18 @@ def _disable_ssl_redirect(settings):
     and break all tests.  Disable it here; Caddy's redirect is tested separately."""
     settings.SECURE_SSL_REDIRECT = False
     settings.WHITENOISE_USE_FINDERS = True
+
+
+def private_join(client, room, roll, *, follow=False):
+    """Issue a deterministic test credential for the existing roster entry."""
+    from classes.guest import digest
+    from classes.models import GuestAdmission, LabClass
+
+    passcode = f"test-passcode-{room.code}-{roll}"
+    student = room.batch.students.filter(roll_number=roll).first()
+    if student:
+        room_filter = {"lab_class": room} if isinstance(room, LabClass) else {"exam": room}
+        GuestAdmission.objects.get_or_create(
+            **room_filter, student=student, defaults={"digest": digest(passcode)}
+        )
+    return client.post("/join/", {"code": room.code, "passcode": passcode}, follow=follow)

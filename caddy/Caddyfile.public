@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+# Public HTTPS and authenticated same-origin signaling.
+{$LABCAST_PUBLIC_HOST} {
+	log {
+		format filter {
+			wrap json
+			request>uri delete
+			request>headers delete
+		}
+	}
+	@signal path /livekit /livekit/*
+	handle @signal {
+		route {
+			forward_auth django:8000 {
+				uri /broadcast/authorize/?{query}
+			}
+			uri strip_prefix /livekit
+			reverse_proxy livekit:7880
+		}
+	}
+	handle {
+		request_body {
+			max_size 3MB
+		}
+		reverse_proxy django:8000 {
+			header_up X-LabCast-Client-IP {remote_host}
+		}
+	}
+}

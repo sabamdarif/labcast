@@ -12,6 +12,7 @@ from accounts.models import User
 from attendance.models import Attendance
 from classes.models import Batch, BatchStudent, LabClass
 from exams.models import Exam, ExamParticipant, ExamStatus, ParticipantStatus
+from tests.conftest import private_join
 
 
 def _teacher():
@@ -43,7 +44,7 @@ def test_student_leave_beacon_and_rejoin(client: Client):
     student = _student(batch, "101", "Alice")
 
     # Join via JoinByCodeView
-    res = client.post("/join/", {"code": cls.code, "roll_number": "101"})
+    res = private_join(client, cls, "101")
     assert res.status_code == 302
     attendance = Attendance.objects.get(lab_class=cls, student=student)
     assert attendance.left_at is None
@@ -86,7 +87,7 @@ def test_beacon_rejects_mismatched_token(client: Client):
     cls.start()
     student = _student(batch, "102", "Bob")
 
-    client.post("/join/", {"code": cls.code, "roll_number": "102"})
+    private_join(client, cls, "102")
     attendance = Attendance.objects.get(lab_class=cls, student=student)
 
     # Beacon with bad token does not mark left
@@ -230,12 +231,7 @@ def test_exam_beacon_and_rejoin_tracking(client: Client):
         defaults={"name": student.name, "roll_number": student.roll_number},
     )
 
-    session = client.session
-    session["labcast_exam"] = {
-        "exam": exam.code,
-        "participant_id": participant.pk,
-    }
-    session.save()
+    private_join(client, exam, participant.roll_number)
 
     # Access workspace to initialize join_token
     res = client.get(f"/exam/{exam.code}/")

@@ -105,7 +105,7 @@
 
   <div class="flex items-center gap-1">
     <span class="text-xs text-muted" id="exam-progress-text">0 / {{ questions|length }} Solved</span>
-    <button type="button" class="btn btn-sm btn-primary" id="btn-submit-exam" onclick="openFinishExamModal()">
+    <button type="button" class="btn btn-sm btn-primary" id="btn-submit-exam" data-action="openFinishExamModal">
       <i class="fa-solid fa-paper-plane"></i> Submit Exam
     </button>
   </div>
@@ -149,9 +149,10 @@
           {% endfor %}
         </select>
         <button type="button" id="btn-run" class="btn btn-primary btn-sm" title="Run test cases">
-          <i class="fa-solid fa-play"></i> Run
+          <i class="fa-solid fa-play"></i> Run samples
         </button>
-        <span id="run-status" class="run-status-text"></span>
+        <button type="button" id="btn-submit-code" class="btn btn-outline btn-sm">Submit code</button>
+        <span id="run-status" class="run-status-text" role="status"></span>
       </div>
       <div class="toolbar-right">
         <button type="button" id="btn-reset-code" class="btn btn-outline btn-xs" title="Reset to template">
@@ -160,6 +161,7 @@
       </div>
     </div>
 
+    <button type="button" id="open-exam-editor" class="btn btn-primary">Open code editor</button>
     <div id="monaco-host"></div>
 
     
@@ -179,7 +181,7 @@
   <div class="modal modal-sm">
     <div class="modal-header">
       <h3>Submit Exam</h3>
-      <button type="button" class="modal-close" onclick="closeFinishExamModal()"
+      <button type="button" class="modal-close" data-action="closeFinishExamModal"
         aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
@@ -189,7 +191,7 @@
       <form method="post" action="{% url 'exams:finish' exam.code %}" id="finish-exam-form">
         {% csrf_token %}
         <div class="flex gap-1" style="justify-content: flex-end; margin-top: 1.25rem;">
-          <button type="button" class="btn btn-outline" onclick="closeFinishExamModal()">Continue Working</button>
+          <button type="button" class="btn btn-outline" data-action="closeFinishExamModal">Continue Working</button>
           <button type="submit" class="btn btn-primary" id="btn-confirm-finish">
             <i class="fa-solid fa-check"></i> Yes, Submit Exam
           </button>
@@ -324,17 +326,21 @@
 </div>
 
 <script src="{% static 'vendor/marked/marked.min.js' %}"></script>
+<script src="{% static 'js/markdown.js' %}"></script>
 <script src="{% static 'js/question_types.js' %}"></script>
-<script src="{% static 'vendor/monaco/vs/loader.js' %}"></script>
-<script>
+
+{{ questions_data|json_script:"exam-questions" }}
+{{ allowed_languages|json_script:"exam-languages" }}
+<script nonce="{{ csp_nonce }}">
   window.STUDENT_EXAM_DATA = {
+    monacoLoader: "{% static 'vendor/monaco/vs/loader.js' %}",
     examCode: "{{ exam.code }}",
     submitApiUrl: "{% url 'exams:submit-api' exam.code %}",
     infractionApiUrl: "{% url 'exams:infraction-api' exam.code %}",
     sessionStatusUrl: "{% url 'exams:session-status-api' exam.code %}",
     csrfToken: "{{ csrf_token }}",
-    questions: {{ questions_json|safe }},
-    allowedLanguages: {{ allowed_languages_json|safe }},
+    questions: JSON.parse(document.getElementById("exam-questions").textContent),
+    allowedLanguages: JSON.parse(document.getElementById("exam-languages").textContent),
     hasInfractions: {% if has_infractions %}true{% else %}false{% endif %},
     infractionCount: {{ infraction_count|default:0 }},
     isLocked: {% if is_locked %}true{% else %}false{% endif %},

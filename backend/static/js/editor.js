@@ -1015,14 +1015,9 @@
       challengeTabTitle.textContent = activeQuestion.title || "Challenge";
     }
     if (challengeMarkdownView) {
-      if (typeof marked !== "undefined" && marked.parse) {
-        challengeMarkdownView.innerHTML = marked.parse(
-          activeQuestion.description_markdown || "",
-        );
-      } else {
-        challengeMarkdownView.textContent =
-          activeQuestion.description_markdown || "";
-      }
+      challengeMarkdownView.innerHTML = window.labcastMarkdown(
+        activeQuestion.description_markdown || "",
+      );
     }
     if (challengeSampleCasesContainer) {
       challengeSampleCasesContainer.innerHTML = "";

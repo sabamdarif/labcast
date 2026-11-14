@@ -12,6 +12,7 @@ from django.utils import timezone
 from accounts.models import User
 from attendance.models import Attendance
 from classes.models import Batch, BatchStudent, LabClass
+from tests.conftest import private_join
 
 
 def _teacher(name: str = "p9_teacher") -> User:
@@ -97,7 +98,7 @@ def test_student_leave_marks_own_attendance(client):
     teacher = _teacher()
     cls = _class(teacher)
     student = _student(cls, roll="7")
-    client.post(f"/{cls.code}/", {"roll_number": "7"})
+    private_join(client, cls, "7")
     attendance = Attendance.objects.get(lab_class=cls, student=student)
 
     response = client.post(f"/class/{cls.code}/leave/")
@@ -113,7 +114,7 @@ def test_student_leave_does_not_touch_other_students(client):
     cls = _class(teacher)
     mine_student = _student(cls, roll="2", name="Mine")
     theirs_student = _student(cls, roll="3", name="Theirs")
-    client.post(f"/{cls.code}/", {"roll_number": "2"})
+    private_join(client, cls, "2")
     mine = Attendance.objects.get(lab_class=cls, student=mine_student)
     theirs = Attendance.objects.create(
         student=theirs_student, lab_class=cls, name="Theirs", roll_number="3"
@@ -145,7 +146,7 @@ def test_roster_api_shows_present_only(client):
     _attendance(cls, "Present", "4", "M4")
     left = _attendance(cls, "Left", "5", "M5")
     left.leave()
-    client.login(username="p9_teacher", password="pass")
+    client.force_login(User.objects.get(username="p9_teacher"))
 
     response = client.get(f"/classes/{cls.code}/roster/")
 
@@ -164,7 +165,7 @@ def test_roster_api_404_for_other_teachers_class(client):
     _teacher()
     other = _teacher("p9_other")
     cls = _class(other)
-    client.login(username="p9_teacher", password="pass")
+    client.force_login(User.objects.get(username="p9_teacher"))
 
     response = client.get(f"/classes/{cls.code}/roster/")
 

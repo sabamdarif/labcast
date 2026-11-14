@@ -96,7 +96,7 @@ def test_oversized_file_is_rejected(settings):
 @pytest.mark.django_db
 def test_create_batch_with_roster(client):
     teacher = _teacher()
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.post(
         reverse("batch-list"),
@@ -113,7 +113,7 @@ def test_create_batch_with_roster(client):
 @pytest.mark.django_db
 def test_create_batch_without_roster(client):
     teacher = _teacher()
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
     client.post(reverse("batch-list"), {"name": "2025-29"})
     assert Batch.objects.filter(teacher=teacher, name="2025-29").exists()
 
@@ -122,7 +122,7 @@ def test_create_batch_without_roster(client):
 def test_duplicate_batch_name_is_rejected(client):
     teacher = _teacher()
     _batch(teacher, "2025-29")
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.post(reverse("batch-list"), {"name": "2025-29"})
 
@@ -134,7 +134,7 @@ def test_duplicate_batch_name_is_rejected(client):
 @pytest.mark.django_db
 def test_batch_dropdown_has_start_and_end_year_selectors(client):
     teacher = _teacher()
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.get(reverse("dashboard"))
     assert response.status_code == 200
@@ -146,7 +146,7 @@ def test_batch_dropdown_has_start_and_end_year_selectors(client):
 @pytest.mark.django_db
 def test_batch_list_url_redirects_to_dashboard(client):
     teacher = _teacher()
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.get(reverse("batch-list"))
     assert response.status_code == 302
@@ -156,7 +156,7 @@ def test_batch_list_url_redirects_to_dashboard(client):
 @pytest.mark.django_db
 def test_create_batch_on_dashboard(client):
     teacher = _teacher()
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.post(
         reverse("dashboard"),
@@ -170,7 +170,7 @@ def test_create_batch_on_dashboard(client):
 @pytest.mark.django_db
 def test_create_batch_with_start_and_end_years(client):
     teacher = _teacher()
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.post(
         reverse("batch-list"),
@@ -185,7 +185,7 @@ def test_create_batch_with_start_and_end_years(client):
 def test_duplicate_batch_with_year_dropdowns_is_rejected(client):
     teacher = _teacher()
     _batch(teacher, "2025-29")
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.post(
         reverse("batch-list"),
@@ -200,7 +200,7 @@ def test_duplicate_batch_with_year_dropdowns_is_rejected(client):
 def test_roster_upload_is_idempotent(client):
     teacher = _teacher()
     batch = _batch(teacher)
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     client.post(
         reverse("batch-roster-upload", kwargs={"pk": batch.pk}),
@@ -222,7 +222,7 @@ def test_other_teachers_batch_is_404(client):
     owner = _teacher("owner")
     intruder = _teacher("intruder")
     batch = _batch(owner)
-    client.login(username=intruder.username, password="pass")
+    client.force_login(intruder)
 
     response = client.get(reverse("batch-detail", kwargs={"pk": batch.pk}))
     assert response.status_code == 404
@@ -232,7 +232,7 @@ def test_other_teachers_batch_is_404(client):
 def test_create_class_inside_batch(client):
     teacher = _teacher()
     batch = _batch(teacher)
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.post(reverse("batch-detail", kwargs={"pk": batch.pk}))
 
@@ -249,7 +249,7 @@ def test_create_class_inside_batch(client):
 def test_cannot_create_multiple_pending_or_active_classes(client):
     teacher = _teacher()
     batch = _batch(teacher)
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.post(reverse("batch-detail", kwargs={"pk": batch.pk}))
     cls = LabClass.objects.get(batch=batch)
@@ -271,7 +271,7 @@ def test_create_class_starts_existing_pending_class(client):
         name="Pending Class",
         status=ClassStatus.PENDING,
     )
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.post(reverse("batch-detail", kwargs={"pk": batch.pk}))
     assert response.status_code == 302
@@ -291,7 +291,7 @@ def test_cannot_create_class_when_pending_in_other_batch(client):
         name="Batch 1 Class",
         status=ClassStatus.PENDING,
     )
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.post(reverse("batch-detail", kwargs={"pk": batch2.pk}), follow=True)
     assert LabClass.objects.filter(batch=batch2).count() == 0
@@ -302,7 +302,7 @@ def test_cannot_create_class_when_pending_in_other_batch(client):
 def test_ban_and_unban_a_roll(client):
     teacher = _teacher()
     batch = _batch(teacher)
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     client.post(reverse("batch-ban", kwargs={"pk": batch.pk}), {"roll_number": "21CS014"})
     assert BannedRoll.is_banned(batch, "21CS014")
@@ -315,7 +315,7 @@ def test_ban_and_unban_a_roll(client):
 def test_unban_roll_ajax(client):
     teacher = _teacher()
     batch = _batch(teacher)
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     client.post(reverse("batch-ban", kwargs={"pk": batch.pk}), {"roll_number": "21CS014"})
     assert BannedRoll.is_banned(batch, "21CS014")
@@ -336,7 +336,7 @@ def test_unban_roll_ajax(client):
 def test_class_delete_ajax_and_active_guard(client):
     teacher = _teacher()
     batch = _batch(teacher)
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     pending_cls = LabClass.objects.create(teacher=teacher, batch=batch, name="OS Lab")
     resp = client.post(
@@ -380,7 +380,7 @@ def test_ended_class_shows_present_and_absent(client):
     )
     cls.end()
 
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
     response = client.get(reverse("classes:detail", kwargs={"code": cls.code}))
 
     assert response.context["attendance_count"] == 1
@@ -394,7 +394,7 @@ def test_edit_student_name_and_roll(client):
     teacher = _teacher()
     batch = _batch(teacher)
     student = BatchStudent.objects.create(batch=batch, roll_number="101", name="Old Name")
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.post(
         reverse("batch-student-edit", kwargs={"pk": batch.pk, "student_id": student.pk}),
@@ -413,7 +413,7 @@ def test_edit_student_duplicate_roll_rejected(client):
     batch = _batch(teacher)
     BatchStudent.objects.create(batch=batch, roll_number="101", name="Student One")
     student2 = BatchStudent.objects.create(batch=batch, roll_number="102", name="Student Two")
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.post(
         reverse("batch-student-edit", kwargs={"pk": batch.pk, "student_id": student2.pk}),
@@ -430,7 +430,7 @@ def test_batch_detail_shows_edit_button_and_modal(client):
     teacher = _teacher()
     batch = _batch(teacher)
     BatchStudent.objects.create(batch=batch, roll_number="101", name="Aarav Sharma")
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.get(reverse("batch-detail", kwargs={"pk": batch.pk}))
     assert response.status_code == 200
@@ -483,7 +483,7 @@ def test_batch_academic_progression_even_semester():
 def test_batch_detail_post_creates_class_with_subject_and_semester(client):
     teacher = _teacher("detail_post_teacher")
     batch = Batch.objects.create(teacher=teacher, name="2025-29")
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.post(
         reverse("batch-detail", kwargs={"pk": batch.pk}),
@@ -502,7 +502,7 @@ def test_batch_detail_post_creates_class_with_subject_and_semester(client):
 def test_batch_detail_post_default_semester(client):
     teacher = _teacher("detail_default_teacher")
     batch = Batch.objects.create(teacher=teacher, name="2025-29")
-    client.login(username=teacher.username, password="pass")
+    client.force_login(teacher)
 
     response = client.post(reverse("batch-detail", kwargs={"pk": batch.pk}), {})
     assert response.status_code == 302

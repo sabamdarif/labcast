@@ -1,22 +1,22 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 """
 Authentication and dashboard views for teachers and administrators.
 """
 
+from allauth.account.views import LoginView
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
-from django.contrib.auth.views import LoginView
 from django.db.models import Count
 from django.shortcuts import redirect
-from django.urls import reverse
 from django.views.generic import TemplateView
 
 from classes.forms import BatchForm
 from classes.models import Batch, BatchStudent, ClassStatus, LabClass
 from exams.models import Exam, ExamStatus
 
-from .forms import UnifiedAuthenticationForm
 from .models import User
 
 
@@ -41,11 +41,10 @@ class UnifiedLoginView(LoginView):
     """
 
     template_name = "accounts/login.html"
-    form_class = UnifiedAuthenticationForm
-    redirect_authenticated_user = True
 
     def get_context_data(self, **kwargs):  # type: ignore[override]
         ctx = super().get_context_data(**kwargs)
+        ctx["google_enabled"] = bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
         ctx["initial_code"] = self.request.GET.get("code", "")
 
         if ctx.get("form") and ctx["form"].errors:
@@ -56,8 +55,6 @@ class UnifiedLoginView(LoginView):
             ctx["active_role"] = "student"
         return ctx
 
-    def get_success_url(self) -> str:
-        return reverse("dashboard")
 
 
 class DashboardView(TeacherRequiredMixin, TemplateView):

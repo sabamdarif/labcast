@@ -16,7 +16,7 @@ from classes.models import (
     ClassTestCase,
     LabClass,
 )
-from classes.views import SESSION_KEY
+from tests.conftest import private_join
 
 
 @pytest.fixture
@@ -53,12 +53,7 @@ def student_client(client, active_class, batch):
         name=student.name,
         roll_number=student.roll_number,
     )
-    session = client.session
-    session[SESSION_KEY] = {
-        "class": active_class.code,
-        "attendance_id": attendance.pk,
-    }
-    session.save()
+    private_join(client, active_class, student.roll_number)
     return client, attendance
 
 

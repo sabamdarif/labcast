@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """URL configuration for the exams application."""
 
@@ -27,6 +28,13 @@ urlpatterns = [
         "dashboard/exams/<int:pk>/publish/",
         views.ExamPublishView.as_view(),
         name="publish",
+    ),
+    path(
+        "dashboard/exams/<int:pk>/duplicate/", views.ExamDuplicateView.as_view(), name="duplicate"
+    ),
+    path(
+        "dashboard/exams/<int:pk>/api/lock-student/<int:participant_id>/",
+        views.ExamLockStudentAPI.as_view(), name="api-lock-student",
     ),
     path(
         "dashboard/exams/<int:pk>/end/",

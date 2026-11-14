@@ -86,7 +86,7 @@ def test_class_start_and_end_are_idempotent():
 @pytest.mark.django_db
 def test_root_redirects_authenticated_teacher_to_dashboard(client):
     User.objects.create_user("t_root", password="pass", is_teacher=True)
-    client.login(username="t_root", password="pass")
+    client.force_login(User.objects.get(username="t_root"))
     response = client.get("/")
     assert response.status_code == 302
     assert response["Location"] == reverse("dashboard")

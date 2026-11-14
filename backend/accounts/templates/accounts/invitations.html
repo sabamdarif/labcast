@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Operator teacher invitations.
+{% endcomment %}
+{% block content %}
+<h1>Teacher invitations</h1>
+{% if missing_email or duplicate_emails %}
+<div class="card card-body">
+  <h2>Legacy accounts to resolve</h2>
+  {% if missing_email %}
+  <p>Use the legacy username when inviting each teacher without an email:</p>
+  <ul>{% for teacher in missing_email %}<li>{{ teacher.username }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if duplicate_emails %}
+  <p>Assign a distinct address to each account that shares an email:</p>
+  <ul>{% for email in duplicate_emails %}<li>{{ email }}</li>{% endfor %}</ul>
+  {% endif %}
+</div>
+{% endif %}
+<form method="post" class="card card-body">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <p>Enter a legacy username only when migrating an existing teacher.</p>
+  <button class="btn btn-primary">Send or resend invitation</button>
+</form>
+<ul>
+  {% for invite in invitations %}
+  <li>
+    {{ invite.email }}
+    {% if invite.redeemed_at %} · Accepted{% else %}
+    · Expires {{ invite.expires_at }}
+    <form method="post" class="inline-form">
+      {% csrf_token %}
+      <input type="hidden" name="invite" value="{{ invite.pk }}">
+      <button class="btn btn-outline" name="action" value="revoke">Revoke</button>
+    </form>
+    {% endif %}
+  </li>
+  {% empty %}
+  <li>No invitations yet.</li>
+  {% endfor %}
+</ul>
+{% endblock %}

@@ -19,6 +19,7 @@ from exams.models import (
     QuestionTestCase,
 )
 from security.models import BannedRoll
+from tests.conftest import private_join
 
 
 @pytest.fixture
@@ -97,8 +98,8 @@ def test_exam_builder_view_renders_valid_json(client, teacher, batch):
     assert resp.status_code == 200
     content = resp.content.decode("utf-8")
     assert "window.EXAM_DATA = {" in content
-    assert 'allowedLanguages: ["python", "c"]' in content
-    assert "questions: []" in content
+    assert 'id="exam-languages" type="application/json">["python", "c"]' in content
+    assert 'id="exam-questions" type="application/json">[]' in content
     assert "{{allowed_languages_json" not in content
     assert "{{questions_json" not in content
 
@@ -251,7 +252,9 @@ def test_author_question_without_inputs(client, teacher, batch):
 
 
 @pytest.mark.django_db
-def test_publish_validation_and_start(client, teacher, batch):
+def test_publish_validation_and_start(client, teacher, batch, settings, monkeypatch):
+    settings.GRADER_URL = "http://grader.local"
+    settings.GRADER_KEY = "test"
     client.force_login(teacher)
     exam = Exam.objects.create(teacher=teacher, batch=batch, title="Algorithm Test")
 
@@ -268,6 +271,12 @@ def test_publish_validation_and_start(client, teacher, batch):
     assert exam.status == ExamStatus.DRAFT
 
     QuestionTestCase.objects.create(question=q, order=1, expected_output="42")
+    monkeypatch.setattr("exams.views.grader_ready", lambda: False)
+    client.post(publish_url)
+    exam.refresh_from_db()
+    assert exam.status == ExamStatus.DRAFT
+
+    monkeypatch.setattr("exams.views.grader_ready", lambda: True)
     resp = client.post(publish_url)
     assert resp.status_code == 302
     exam.refresh_from_db()
@@ -286,12 +295,7 @@ def test_student_join_by_pin_unified(client, batch):
         status=ExamStatus.ACTIVE,
     )
 
-    join_url = reverse("classes:join-by-code")
-
-    resp = client.post(
-        join_url,
-        {"code": exam.code, "roll_number": "21BCS001"},
-    )
+    resp = private_join(client, exam, "21BCS001")
     assert resp.status_code == 302
     assert resp.url == reverse("exams:workspace", kwargs={"code": exam.code})
 
@@ -300,84 +304,51 @@ def test_student_join_by_pin_unified(client, batch):
     assert p.name == "Alice Smith"
     assert p.status == ParticipantStatus.IN_PROGRESS
 
-    resp_invalid = client.post(
-        join_url,
-        {"code": exam.code, "roll_number": "UNKNOWN999"},
-    )
+    resp_invalid = private_join(client, exam, "UNKNOWN999")
     assert resp_invalid.status_code == 302
     assert "role=student" in resp_invalid.url
 
     BannedRoll.ban(batch, "21BCS002", reason="Disciplinary", created_by=batch.teacher)
-    resp_banned = client.post(
-        join_url,
-        {"code": exam.code, "roll_number": "21BCS002"},
-    )
+    resp_banned = private_join(client, exam, "21BCS002")
     assert resp_banned.status_code == 302
     assert "role=student" in resp_banned.url
 
 
 @pytest.mark.django_db
-def test_student_submit_and_finish_exam(client, batch):
+def test_student_submit_and_finish_exam(client, batch, monkeypatch, settings):
+    from unittest.mock import Mock
+    from uuid import uuid4
+
+    from exams.tasks import evaluate
+
+    settings.GRADER_URL = "http://grader.local"
+    settings.GRADER_KEY = "test"
+    enqueue = Mock()
+    monkeypatch.setattr(evaluate, "defer", enqueue)
     exam = Exam.objects.create(
-        teacher=batch.teacher,
-        batch=batch,
-        title="Live Exam",
-        status=ExamStatus.ACTIVE,
+        teacher=batch.teacher, batch=batch, title="Live Exam", status=ExamStatus.ACTIVE,
     )
-    q1 = ExamQuestion.objects.create(exam=exam, order=1, title="Q1", description_markdown="Task 1")
-    q2 = ExamQuestion.objects.create(exam=exam, order=2, title="Q2", description_markdown="Task 2")
-    QuestionTestCase.objects.create(question=q1, order=1, expected_output="10")
-    QuestionTestCase.objects.create(question=q2, order=1, expected_output="20")
-
-    client.post(
-        reverse("classes:join-by-code"),
-        {"code": exam.code, "roll_number": "21BCS001"},
-    )
-
-    p = ExamParticipant.objects.get(exam=exam, roll_number="21BCS001")
-
-    submit_url = reverse("exams:submit-api", kwargs={"code": exam.code})
-    resp = client.post(
-        submit_url,
-        data=json.dumps(
-            {
-                "question_id": q1.pk,
-                "language": "python",
-                "code": "print(10)",
-                "passed": True,
-                "test_results": [{"passed": True}],
-            }
-        ),
-        content_type="application/json",
-    )
-    assert resp.status_code == 200
-    assert resp.json()["passed"] is True
-
-    finish_url = reverse("exams:finish", kwargs={"code": exam.code})
-    resp_finish_early = client.post(finish_url)
-    assert resp_finish_early.status_code == 302
-    p.refresh_from_db()
-    assert p.status == ParticipantStatus.IN_PROGRESS
-
-    client.post(
-        submit_url,
-        data=json.dumps(
-            {
-                "question_id": q2.pk,
-                "language": "python",
-                "code": "print(20)",
-                "passed": True,
-                "test_results": [{"passed": True}],
-            }
-        ),
-        content_type="application/json",
-    )
-
-    resp_finish = client.post(finish_url)
-    assert resp_finish.status_code == 302
-    p.refresh_from_db()
-    assert p.status == ParticipantStatus.SUBMITTED
-    assert p.submitted_at is not None
+    question = ExamQuestion.objects.create(exam=exam, title="Q1", description_markdown="Task")
+    private_join(client, exam, "21BCS001")
+    participant = exam.participants.get(roll_number="21BCS001")
+    url = reverse("exams:submit-api", kwargs={"code": exam.code})
+    payload = {
+        "question_id": question.pk, "language": "python", "code": "print(10)",
+        "request_id": str(uuid4()), "passed": True, "test_results": [{"passed": True}],
+    }
+    first = client.post(url, payload, content_type="application/json")
+    draft = {**payload, "action": "draft", "code": "print(11)"}
+    assert client.post(url, draft, content_type="application/json").status_code == 200
+    retry = client.post(url, payload, content_type="application/json")
+    assert first.status_code == retry.status_code == 202
+    assert first.json() == retry.json()
+    assert participant.drafts.get().code == "print(11)"
+    enqueue.assert_called_once()
+    assert not participant.submissions.exists()
+    client.post(reverse("exams:finish", kwargs={"code": exam.code}))
+    participant.refresh_from_db()
+    assert participant.status == ParticipantStatus.SUBMITTED
+    assert enqueue.call_count == 2
 
 
 @pytest.mark.django_db
@@ -405,7 +376,7 @@ def test_teacher_monitoring_and_csv_export(client, teacher, batch):
         question=q1,
         language="python",
         code="print('OK')",
-        passed=True,
+        passed=True, verified=True,
     )
 
     poll_url = reverse("exams:api-submissions", kwargs={"pk": exam.pk})
@@ -470,9 +441,7 @@ def test_student_infraction_logging_and_throttling(client, teacher, batch):
     )
     assert resp.status_code == 401
 
-    session = client.session
-    session["labcast_exam"] = {"exam": exam.code, "participant_id": participant.pk}
-    session.save()
+    private_join(client, exam, participant.roll_number)
 
     resp_invalid = client.post(
         url,
@@ -592,9 +561,7 @@ def test_workspace_view_exposes_infraction_status(client, teacher, batch):
         detail="Tab switched",
     )
 
-    session = client.session
-    session["labcast_exam"] = {"exam": exam.code, "participant_id": participant.pk}
-    session.save()
+    private_join(client, exam, participant.roll_number)
 
     url = reverse("exams:workspace", kwargs={"code": exam.code})
     resp = client.get(url)
@@ -605,110 +572,32 @@ def test_workspace_view_exposes_infraction_status(client, teacher, batch):
 
 
 @pytest.mark.django_db
-def test_exam_lockout_teacher_unlock_and_auto_submit(client, teacher, batch):
+def test_exam_lockout_teacher_unlock_and_force_submit(client, teacher, batch):
+    from django.test import Client
+
     exam = Exam.objects.create(
-        teacher=teacher,
-        batch=batch,
-        title="Lockout and Unblock Test",
-        status=ExamStatus.ACTIVE,
-        code="778899",
+        teacher=teacher, batch=batch, title="Lockout Test", status=ExamStatus.ACTIVE,
     )
-    q1 = ExamQuestion.objects.create(exam=exam, order=1, title="Q1")
-    q2 = ExamQuestion.objects.create(exam=exam, order=2, title="Q2")
+    private_join(client, exam, "21BCS001")
+    participant = exam.participants.get(roll_number="21BCS001")
+    event = reverse("exams:infraction-api", kwargs={"code": exam.code})
+    response = client.post(event, {"event_type": "FULLSCREEN_EXIT"},
+                           content_type="application/json")
+    assert response.status_code == 200
+    assert not response.json()["is_locked"]
 
-    student = batch.students.first()
-    assert student is not None
-    participant = ExamParticipant.objects.create(
-        exam=exam,
-        student=student,
-        roll_number=student.roll_number,
-        name=student.name,
-    )
-
-    session = client.session
-    session["labcast_exam"] = {"exam": exam.code, "participant_id": participant.pk}
-    session.save()
-
-    infraction_url = reverse("exams:infraction-api", kwargs={"code": exam.code})
-    drafts_payload = {
-        str(q1.pk): {"code": "print('hello')", "language": "python"},
-    }
-
-    resp = client.post(
-        infraction_url,
-        data=json.dumps(
-            {
-                "event_type": "FULLSCREEN_EXIT",
-                "detail": "Exited full screen",
-                "drafts": drafts_payload,
-            }
-        ),
-        content_type="application/json",
-    )
-    assert resp.status_code == 200
+    operator = Client()
+    operator.force_login(teacher)
+    kwargs = {"pk": exam.pk, "participant_id": participant.pk}
+    assert operator.post(reverse("exams:api-lock-student", kwargs=kwargs)).status_code == 200
     participant.refresh_from_db()
-    assert participant.is_locked is True
-    assert participant.lock_reason == "Exited full screen"
-
-    sub1 = ExamSubmission.objects.get(participant=participant, question=q1)
-    assert sub1.code == "print('hello')"
-
-    submit_url = reverse("exams:submit-api", kwargs={"code": exam.code})
-    resp_submit = client.post(
-        submit_url,
-        data=json.dumps({"question_id": q1.pk, "code": "print('new')", "language": "python"}),
-        content_type="application/json",
-    )
-    assert resp_submit.status_code == 403
-
-    status_url = reverse("exams:session-status-api", kwargs={"code": exam.code})
-    resp_status = client.get(status_url)
-    assert resp_status.status_code == 200
-    assert resp_status.json()["is_locked"] is True
-
-    client.force_login(teacher)
-    unlock_url = reverse(
-        "exams:api-unlock-student",
-        kwargs={"pk": exam.pk, "participant_id": participant.pk},
-    )
-    resp_unlock = client.post(unlock_url)
-    assert resp_unlock.status_code == 200
+    assert participant.is_locked
+    assert operator.post(reverse("exams:api-unlock-student", kwargs=kwargs)).status_code == 200
     participant.refresh_from_db()
-    assert participant.is_locked is False
-
-    client.logout()
-    session = client.session
-    session["labcast_exam"] = {"exam": exam.code, "participant_id": participant.pk}
-    session.save()
-    resp_status2 = client.get(status_url)
-    assert resp_status2.json()["is_locked"] is False
-
-    client.post(
-        infraction_url,
-        data=json.dumps(
-            {
-                "event_type": "TAB_SWITCH",
-                "detail": "Switched tab",
-            }
-        ),
-        content_type="application/json",
-    )
-    participant.refresh_from_db()
-    assert participant.is_locked is True
-
-    client.force_login(teacher)
-    force_submit_url = reverse(
-        "exams:api-force-submit",
-        kwargs={"pk": exam.pk, "participant_id": participant.pk},
-    )
-    resp_force = client.post(force_submit_url)
-    assert resp_force.status_code == 200
+    assert not participant.is_locked
+    assert operator.post(reverse("exams:api-force-submit", kwargs=kwargs)).status_code == 200
     participant.refresh_from_db()
     assert participant.status == ParticipantStatus.SUBMITTED
-
-    assert ExamSubmission.objects.get(participant=participant, question=q1).code == "print('hello')"
-    sub2 = ExamSubmission.objects.get(participant=participant, question=q2)
-    assert sub2.code == ""
 
 
 @pytest.mark.django_db
@@ -720,7 +609,7 @@ def test_exam_end_auto_submits_unsubmitted_students(client, teacher, batch):
         status=ExamStatus.ACTIVE,
         code="665544",
     )
-    q1 = ExamQuestion.objects.create(exam=exam, order=1, title="Q1")
+    ExamQuestion.objects.create(exam=exam, order=1, title="Q1")
     students = list(batch.students.all()[:2])
     student1 = students[0]
     student2 = students[1]
@@ -750,5 +639,5 @@ def test_exam_end_auto_submits_unsubmitted_students(client, teacher, batch):
     p2_locked.refresh_from_db()
     assert p1.status == ParticipantStatus.SUBMITTED
     assert p2_locked.status == ParticipantStatus.SUBMITTED
-    assert ExamSubmission.objects.filter(participant=p1, question=q1).exists()
-    assert ExamSubmission.objects.filter(participant=p2_locked, question=q1).exists()
+    assert not p1.submissions.exists()
+    assert not p2_locked.submissions.exists()

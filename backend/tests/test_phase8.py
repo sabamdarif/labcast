@@ -20,6 +20,7 @@ from broadcast.token import (
     teacher_token,
 )
 from classes.models import Batch, BatchStudent, LabClass
+from tests.conftest import private_join
 
 
 def _decode_jwt_payload(token: str) -> dict:
@@ -84,31 +85,18 @@ def test_teacher_token_identity():
     assert payload["name"] == "Teacher"
 
 
-def test_browser_livekit_url_uses_public_url_setting(settings):
-    settings.LIVEKIT_PUBLIC_URL = "ws://192.168.1.100:7880"
-
-    class FakeRequest:
-        META = {"HTTP_HOST": "ignored-host"}
-
-    assert browser_livekit_url(FakeRequest()) == "ws://192.168.1.100:7880"
+def test_browser_livekit_url_uses_validated_host(rf, settings):
+    settings.ALLOWED_HOSTS = ["labcast.example"]
+    settings.LIVEKIT_PUBLIC_URL = "ws://bad.example:7880"
+    request = rf.get("/", HTTP_HOST="labcast.example")
+    assert browser_livekit_url(request) == "ws://labcast.example/livekit"
 
 
-def test_browser_livekit_url_derives_livekit_path_from_host(settings):
-    settings.LIVEKIT_PUBLIC_URL = ""
-
-    class FakeRequest:
-        META = {"HTTP_HOST": "192.168.1.50"}
-
-    assert browser_livekit_url(FakeRequest()) == "ws://192.168.1.50/livekit"
-
-
-def test_browser_livekit_url_uses_wss_for_https(settings):
-    settings.LIVEKIT_PUBLIC_URL = ""
-
-    class FakeRequest:
-        META = {"HTTP_HOST": "192.168.1.50", "wsgi.url_scheme": "https"}
-
-    assert browser_livekit_url(FakeRequest()) == "wss://192.168.1.50/livekit"
+def test_browser_livekit_url_recognizes_proxy_https(rf, settings):
+    settings.ALLOWED_HOSTS = ["labcast.example"]
+    settings.SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    request = rf.get("/", HTTP_HOST="labcast.example", HTTP_X_FORWARDED_PROTO="https")
+    assert browser_livekit_url(request) == "wss://labcast.example/livekit"
 
 
 @pytest.mark.django_db
@@ -125,7 +113,7 @@ def test_broadcast_view_requires_teacher_role(client):
     User.objects.create_user("p8_student", password="pass", is_teacher=False)
     teacher = _teacher()
     cls = _active_class(teacher)
-    client.login(username="p8_student", password="pass")
+    client.force_login(User.objects.get(username="p8_student"))
     response = client.get(f"/broadcast/{cls.code}/teach/")
     assert response.status_code == 403
 
@@ -139,7 +127,7 @@ def test_broadcast_ok_for_logged_in_teacher_with_no_cookies(client):
     """
     teacher = _teacher("p8_plain_teacher")
     cls = _active_class(teacher)
-    client.login(username="p8_plain_teacher", password="pass")
+    client.force_login(User.objects.get(username="p8_plain_teacher"))
 
     response = client.get(
         f"/broadcast/{cls.code}/teach/",
@@ -157,7 +145,7 @@ def test_broadcast_ok_for_logged_in_teacher_with_no_cookies(client):
 def test_broadcast_view_404_for_pending_class(client):
     teacher = _teacher()
     LabClass.objects.create(name="Pending", teacher=teacher, batch=_batch(teacher))
-    client.login(username="p8_teacher", password="pass")
+    client.force_login(User.objects.get(username="p8_teacher"))
     response = client.get("/broadcast/000000/teach/")
     assert response.status_code == 404
 
@@ -167,7 +155,7 @@ def test_broadcast_view_404_for_other_teachers_class(client):
     _teacher()
     other = _teacher("p8_other_teacher")
     cls = _active_class(other)
-    client.login(username="p8_teacher", password="pass")
+    client.force_login(User.objects.get(username="p8_teacher"))
     response = client.get(f"/broadcast/{cls.code}/teach/")
     assert response.status_code == 404
 
@@ -176,7 +164,7 @@ def test_broadcast_view_404_for_other_teachers_class(client):
 def test_broadcast_view_redirects_to_class_detail(client):
     teacher = _teacher("p8_redir_teacher")
     cls = _active_class(teacher)
-    client.login(username="p8_redir_teacher", password="pass")
+    client.force_login(User.objects.get(username="p8_redir_teacher"))
     response = client.get(f"/broadcast/{cls.code}/teach/")
     assert response.status_code == 302
     assert response.headers["Location"] == f"/classes/{cls.code}/"
@@ -186,7 +174,7 @@ def test_broadcast_view_redirects_to_class_detail(client):
 def test_active_class_detail_combines_broadcast_and_roster(client):
     teacher = _teacher("p8_unified_teacher")
     cls = _active_class(teacher)
-    client.login(username="p8_unified_teacher", password="pass")
+    client.force_login(User.objects.get(username="p8_unified_teacher"))
     response = client.get(f"/classes/{cls.code}/")
     assert response.status_code == 200
     content = response.content
@@ -203,7 +191,7 @@ def test_class_start_redirects_to_class_detail(client):
     teacher = _teacher("p8_start_teacher")
     batch = _batch(teacher)
     cls = LabClass.objects.create(name="Pending", teacher=teacher, batch=batch)
-    client.login(username="p8_start_teacher", password="pass")
+    client.force_login(User.objects.get(username="p8_start_teacher"))
     response = client.post(f"/classes/{cls.code}/start/")
     assert response.status_code == 302
     assert response.headers["Location"] == f"/classes/{cls.code}/"
@@ -213,7 +201,7 @@ def test_class_start_redirects_to_class_detail(client):
 def test_dashboard_active_class_has_single_broadcast_button(client):
     teacher = _teacher("p8_dash_teacher")
     cls = _active_class(teacher)
-    client.login(username="p8_dash_teacher", password="pass")
+    client.force_login(User.objects.get(username="p8_dash_teacher"))
     response = client.get("/dashboard/")
     assert response.status_code == 200
     html = response.content.decode()
@@ -228,7 +216,7 @@ def _joined_client(client, roll: str = "5", name: str = "Dave"):
     cls = LabClass.objects.create(name="Phase 8 Join", teacher=teacher, batch=batch)
     cls.start()
     BatchStudent.objects.create(batch=batch, roll_number=roll, name=name)
-    client.post(f"/{cls.code}/", {"roll_number": roll})
+    private_join(client, cls, roll)
     return cls, name, roll
 
 
