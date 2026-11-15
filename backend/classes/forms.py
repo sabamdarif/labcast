@@ -12,6 +12,7 @@ class JoinForm(forms.Form):
     """
 
     code = forms.CharField(max_length=6, label="Class code")
+    passcode = forms.CharField(max_length=16, label="Private passcode")
     roll_number = forms.CharField(max_length=50, label="Roll number")
 
 

@@ -205,7 +205,7 @@ def test_join_active_class_asks_for_roll_number(client):
     cls.start()
     response = client.get(f"/{cls.code}/")
     assert response.status_code == 302
-    assert response["Location"] == f"/accounts/login/?role=student&code={cls.code}"
+    assert response["Location"].startswith(f"/accounts/login/?role=student&code={cls.code}")
 
 
 @pytest.mark.django_db

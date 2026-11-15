@@ -6,8 +6,6 @@
 <link rel="stylesheet" href="{% static 'css/leetcode_drawer.css' %}">
 {% endblock %}
 {% block content %}
-<a class="btn btn-outline" href="{% url 'classes:guest-access' 'classes' lab_class.pk %}">Private student access</a>
-
 <a href="{% url 'batch-detail' lab_class.batch.pk %}" class="back-link">
   <i class="fa-solid fa-arrow-left"></i> {{ lab_class.batch.name }}
 </a>
@@ -78,6 +76,9 @@
 <div class="pin-banner">
   <span class="pin-banner-label">Classroom PIN &middot; Project for Students</span>
   <div class="pin-display">{{ lab_class.code }}</div>
+  {% if teacher_passcode %}
+  <div class="text-sm font-semibold mt-1">Passcode: <span class="mono">{{ teacher_passcode }}</span></div>
+  {% endif %}
   {% if join_url %}
   <div class="pin-banner-link-row">
     <i class="fa-solid fa-link pin-banner-link-icon"></i>
@@ -89,7 +90,7 @@
     </button>
   </div>
   {% endif %}
-  <p class="pin-banner-hint">Students join at the home page by entering this 6-digit PIN or using the link above.</p>
+  <p class="pin-banner-hint">Students join at the home page by entering this 6-digit PIN and passcode, or by opening the link above.</p>
   <span class="sr-only" data-legacy-url="/class/{{ lab_class.code }}/" style="display:none">/class/{{ lab_class.code
     }}/</span>
 </div>

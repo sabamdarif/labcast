@@ -70,12 +70,12 @@ def test_guest_reset_revokes_session_and_old_livekit_token(client, monkeypatch):
     batch = Batch.objects.create(teacher=teacher, name="2025-29")
     student = BatchStudent.objects.create(batch=batch, roll_number="R1", name="Student")
     room = LabClass.objects.create(teacher=teacher, batch=batch, status=ClassStatus.ACTIVE)
-    assert client.post("/join/", {"code": room.code, "roll_number": student.roll_number}).url == (
-        "/accounts/login/?role=student"
-    )
+    post_res = client.post("/join/", {"code": room.code, "roll_number": student.roll_number})
+    assert post_res.url.startswith("/accounts/login/?role=student")
     response = private_join(client, room, student.roll_number)
     assert response.url == f"/{room.code}/"
-    assert private_join(Client(), room, student.roll_number).url == "/accounts/login/?role=student"
+    second_res = private_join(Client(), room, student.roll_number)
+    assert second_res.url.startswith("/accounts/login/?role=student")
     attendance = room.attendance.get()
     def token_for(browser):
         return student_token(

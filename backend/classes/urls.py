@@ -66,6 +66,11 @@ urlpatterns = [
         views.ClassQuestionSubmitAPI.as_view(),
         name="question-submit-api",
     ),
+    re_path(
+        r"^(?P<passcode>[A-Za-z0-9]{6,8})/(?P<code>\d{6})/?$",
+        views.ClassDirectLinkView.as_view(),
+        name="direct-link",
+    ),
     re_path(r"^(?P<code>\d+)/$", views.ClassJoinView.as_view(), name="join"),
     re_path(r"^(?P<code>\d+)$", views.ClassJoinView.as_view()),
     re_path(r"^(?P<code>\d+)/leave/$", views.ClassLeaveView.as_view(), name="numeric-leave"),

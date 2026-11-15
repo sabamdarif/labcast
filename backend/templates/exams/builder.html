@@ -260,8 +260,6 @@
 {% endblock %}
 
 {% block content %}
-<a class="btn btn-outline" href="{% url 'classes:guest-access' 'exams' exam.pk %}">Private student access</a>
-
 <a href="{% url 'batch-detail' exam.batch.pk %}" class="back-link">
   <i class="fa-solid fa-arrow-left"></i> {{ exam.batch.name }}
 </a>

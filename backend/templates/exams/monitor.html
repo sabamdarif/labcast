@@ -109,8 +109,6 @@
   <button class="btn btn-outline">Duplicate exam</button>
 </form>
 
-<a class="btn btn-outline" href="{% url 'classes:guest-access' 'exams' exam.pk %}">Private student access</a>
-
 <a href="{% url 'batch-detail' exam.batch.pk %}" class="back-link">
   <i class="fa-solid fa-arrow-left"></i> {{ exam.batch.name }}
 </a>
@@ -141,6 +139,9 @@
 <div class="pin-banner">
   <span class="pin-banner-label">Classroom PIN &middot; Project for Students</span>
   <div class="pin-display">{{ exam.code }}</div>
+  {% if teacher_passcode %}
+  <div class="text-sm font-semibold mt-1">Passcode: <span class="mono">{{ teacher_passcode }}</span></div>
+  {% endif %}
   {% if join_url %}
   <div class="pin-banner-link-row">
     <i class="fa-solid fa-link pin-banner-link-icon"></i>
@@ -152,7 +153,7 @@
     </button>
   </div>
   {% endif %}
-  <p class="pin-banner-hint">Students join at the home page by entering this 6-digit PIN or using the link above.</p>
+  <p class="pin-banner-hint">Students join at the home page by entering this 6-digit PIN and passcode, or by opening the link above.</p>
 </div>
 {% endif %}
 

@@ -475,9 +475,16 @@ class ExamMonitorView(TeacherRequiredMixin, DetailView):
             1 for p in participants if p.status == ParticipantStatus.SUBMITTED
         )
         ctx["total_roster"] = exam.batch.students.count()
-        ctx["join_url"] = self.request.build_absolute_uri(
-            reverse("classes:join", kwargs={"code": exam.code})
-        )
+        teacher_code = exam.teacher.private_code if exam.teacher else ""
+        if teacher_code and exam.code:
+            ctx["join_url"] = self.request.build_absolute_uri(
+                reverse("classes:direct-link", kwargs={"passcode": teacher_code, "code": exam.code})
+            )
+        else:
+            ctx["join_url"] = self.request.build_absolute_uri(
+                reverse("classes:join", kwargs={"code": exam.code})
+            )
+        ctx["teacher_passcode"] = teacher_code
         return ctx
 
 
@@ -718,8 +725,10 @@ class ExamWorkspaceView(View):
         participant = _current_participant(request, exam)
 
         if not participant:
-            messages.info(request, "Enter your private passcode to join the exam.")
-            return redirect(f"/accounts/login/?role=student&code={code}")
+            teacher_code = exam.teacher.private_code if exam.teacher else ""
+            passcode_arg = f"&passcode={teacher_code}" if teacher_code else ""
+            messages.info(request, "Enter your roll number to join the exam.")
+            return redirect(f"/accounts/login/?role=student&code={code}{passcode_arg}")
 
         session = request.session.get(EXAM_SESSION_KEY) or {}
         join_token = session.get("join_token")

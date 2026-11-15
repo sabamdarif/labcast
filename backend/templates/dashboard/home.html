@@ -3,6 +3,27 @@
 {% block content %}
 <h1>Dashboard</h1>
 
+<section class="card mb-3" style="border-left: 4px solid var(--color-primary, #2563eb);">
+  <div class="card-body flex flex-wrap gap-2" style="align-items: center; justify-content: space-between;">
+    <div>
+      <span class="text-xs text-muted uppercase font-semibold" style="letter-spacing: 0.05em; display: block; margin-bottom: 0.25rem;">Teacher Private Passcode</span>
+      <div class="flex gap-1" style="align-items: center;">
+        <span class="mono" style="font-size: 1.85rem; font-weight: 700; letter-spacing: 0.15em; color: var(--color-text, #0f172a); background: var(--color-bg-subtle, #f1f5f9); padding: 0.25rem 0.75rem; border-radius: 6px; border: 1px solid var(--color-border, #cbd5e1);" id="teacher-passcode-display">{{ teacher_private_code }}</span>
+        <button type="button" class="btn btn-sm btn-outline" id="btn-copy-passcode" title="Copy passcode" onclick="navigator.clipboard.writeText('{{ teacher_private_code }}'); this.innerText = 'Copied!'; setTimeout(() => this.innerText = 'Copy', 1500);">
+          Copy
+        </button>
+      </div>
+      <p class="text-xs text-muted mt-1" style="margin-bottom: 0;">Students need this passcode along with the room PIN to join your classes and exams.</p>
+    </div>
+    <form method="post" action="{% url 'regenerate-passcode' %}" onsubmit="return confirm('Regenerate your private passcode? Any old class links using the previous passcode will no longer work.');">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline btn-sm">
+        Regenerate
+      </button>
+    </form>
+  </div>
+</section>
+
 <section class="stats-grid mb-3">
   <div class="stat-card">
     <h2>Batches</h2>

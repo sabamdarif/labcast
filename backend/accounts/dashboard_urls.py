@@ -7,6 +7,11 @@ from . import views
 
 urlpatterns = [
     path("", views.DashboardView.as_view(), name="dashboard"),
+    path(
+        "regenerate-passcode/",
+        views.RegeneratePasscodeView.as_view(),
+        name="regenerate-passcode",
+    ),
     path("batches/", batch_views.BatchListView.as_view(), name="batch-list"),
     path(
         "batches/<int:pk>/",

@@ -115,6 +115,14 @@ document.addEventListener("DOMContentLoaded", function () {
       initialCode.split("").forEach(function (ch, idx) {
         if (pinDigits[idx]) pinDigits[idx].value = ch;
       });
+
+      var passcodeInput = document.getElementById("guest-passcode");
+      var rollInput = document.getElementById("student-roll");
+      if (passcodeInput && passcodeInput.value && rollInput) {
+        rollInput.focus();
+      } else if (passcodeInput && !passcodeInput.value) {
+        passcodeInput.focus();
+      }
     }
 
     pinDigits.forEach(function (digit, index) {
