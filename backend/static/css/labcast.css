@@ -870,6 +870,28 @@ code,
   justify-content: center;
 }
 
+.btn-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  min-width: 2.5rem;
+  justify-content: center;
+}
+
+.btn-icon.btn-sm {
+  width: 2rem;
+  height: 2rem;
+  min-width: 2rem;
+  padding: 0;
+}
+
+.btn-icon.btn-xs {
+  width: 1.75rem;
+  height: 1.75rem;
+  min-width: 1.75rem;
+  padding: 0;
+}
+
 
 .card {
   background: var(--card);
@@ -1968,6 +1990,9 @@ form p input:focus {
 }
 .justify-between {
   justify-content: space-between;
+}
+.justify-center {
+  justify-content: center;
 }
 .mt-1 {
   margin-top: 0.5rem;
