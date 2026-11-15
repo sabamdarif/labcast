@@ -866,28 +866,11 @@ Teachers & Students (over LAN)
   http://127.0.0.1${hp}
   http://localhost${hp}
   http://${IP}${hp}
-${domain_http}    Teacher dashboard, classes, student join pages
-
+${domain_http}
   Main app (HTTPS)
   https://127.0.0.1${sp}
   https://localhost${sp}
 ${domain_https}
-
-  Teacher pages
-  /dashboard/              : Overview (batches, live class, history)
-  /dashboard/batches/      : Batches (upload cohort student CSV)
-  /classes/<code>/         : One class (live roster or attendance)
-  /broadcast/<code>/teach/ : Share screen (LiveKit)
-
-  Student pages
-  /accounts/login/         : Enter room code and private passcode
-  /<code>/                 : Live class (waiting room or broadcast)
-
-Infrastructure
---------------
-
-  http://localhost:${HOST_LIVEKIT_PORT}    : LiveKit dashboard (media server)
-
 EOF
 }
 
