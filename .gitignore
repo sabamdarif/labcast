@@ -29,3 +29,4 @@ backend/data/cache/
 # Native (NO_DOCKER) runtime state: vendored binaries, logs, pid files
 .labcast/
 /django-allauth-reference
+/AniListShare_Reference

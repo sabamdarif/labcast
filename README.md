@@ -274,8 +274,8 @@ sign-in and email delivery depend on access to those services.
    student's browser.
 4. **Run an exam.** Choose **Create Exam**, enter the details, and add
    questions with a prompt and at least one visible sample case. Add
-   hidden tests as needed. Use **Review and start** to preview the student
-   view before locking the questions and opening the exam.
+   hidden tests as needed. Use **Publish & Start** to lock the questions and
+   open the exam.
 5. **Turn in and review.** Students can run samples, save drafts in Python,
    C, C++, or Java, and turn in their latest saved work. The grader
    evaluates submissions and the teacher can check progress, review

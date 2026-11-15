@@ -55,6 +55,10 @@
   const deleteQuestionBtn = document.getElementById("btn-delete-question");
   const saveStatusEl = document.getElementById("save-status");
   const publishForm = document.getElementById("publish-exam-form");
+  const editorCard = document.getElementById("question-editor-card");
+  const editorOverlay = document.getElementById("editor-empty-overlay");
+  const editorIndicator = document.getElementById("editor-empty-indicator");
+  let emptyIndicatorTimer = null;
 
   const CANONICAL_TYPES = {
     void: { c: "void", cpp: "void", java: "void", python: "void" },
@@ -1007,6 +1011,56 @@
     }
   }
 
+  function showEmptyIndicator() {
+    if (!editorIndicator) return;
+    editorIndicator.classList.remove("shake");
+    void editorIndicator.offsetWidth;
+    editorIndicator.classList.add("visible", "shake");
+
+    if (addQuestionBtn) {
+      addQuestionBtn.classList.remove("btn-pulse");
+      void addQuestionBtn.offsetWidth;
+      addQuestionBtn.classList.add("btn-pulse");
+    }
+
+    clearTimeout(emptyIndicatorTimer);
+    emptyIndicatorTimer = setTimeout(() => {
+      editorIndicator.classList.remove("visible", "shake");
+      if (addQuestionBtn) addQuestionBtn.classList.remove("btn-pulse");
+    }, 2500);
+  }
+
+  function setEditorEmptyState(isEmpty) {
+    titleInput.disabled = isEmpty;
+    markdownInput.disabled = isEmpty;
+    fnNameInput.disabled = isEmpty;
+    if (fnRetTypeSelect) fnRetTypeSelect.disabled = isEmpty;
+    if (starterCodeInput) starterCodeInput.disabled = isEmpty;
+    if (modeRadioConsole) modeRadioConsole.disabled = isEmpty;
+    if (modeRadioFunction) modeRadioFunction.disabled = isEmpty;
+    if (addParamBtn) addParamBtn.disabled = isEmpty;
+    if (tabBtnWrite) tabBtnWrite.disabled = isEmpty;
+    if (tabBtnPreview) tabBtnPreview.disabled = isEmpty;
+    deleteQuestionBtn.disabled = isEmpty;
+    addTestcaseBtn.disabled = isEmpty;
+
+    if (editorOverlay) {
+      editorOverlay.style.display = isEmpty ? "block" : "none";
+    }
+    if (editorCard) {
+      editorCard.classList.toggle("is-empty", isEmpty);
+    }
+    if (!isEmpty) {
+      clearTimeout(emptyIndicatorTimer);
+      if (editorIndicator) {
+        editorIndicator.classList.remove("visible", "shake");
+      }
+      if (addQuestionBtn) {
+        addQuestionBtn.classList.remove("btn-pulse");
+      }
+    }
+  }
+
   function clearEditor() {
     activeIndex = -1;
     editorHeadingEl.textContent = "Question Editor";
@@ -1022,6 +1076,7 @@
     deleteQuestionBtn.disabled = true;
     addTestcaseBtn.disabled = true;
     if (saveStatusEl) saveStatusEl.textContent = "";
+    setEditorEmptyState(true);
   }
 
   function selectQuestion(idx) {
@@ -1035,6 +1090,7 @@
   }
 
   function loadQuestionIntoEditor(q) {
+    setEditorEmptyState(false);
     deleteQuestionBtn.disabled = false;
     addTestcaseBtn.disabled = false;
 
@@ -1333,16 +1389,11 @@
   });
 
   if (publishForm) {
-    const review = document.getElementById("exam-review");
-    document.getElementById("exam-review-back").onclick = () => review.close();
-    document.getElementById("exam-review-start").onclick = () => {
-      HTMLFormElement.prototype.submit.call(publishForm);
-    };
     publishForm.addEventListener("submit", async (e) => {
       e.preventDefault();
 
       const errors = document.getElementById("publish-errors");
-      errors.replaceChildren();
+      if (errors) errors.replaceChildren();
       try {
         await saveActiveQuestion(true);
         await saveQueue;
@@ -1361,37 +1412,34 @@
         });
         if (!questions.length) issues.push("Add a question before starting.");
         if (issues.length) {
-          for (const issue of issues) {
-            const item = document.createElement("li");
-            item.textContent = issue;
-            errors.append(item);
+          if (errors) {
+            for (const issue of issues) {
+              const item = document.createElement("li");
+              item.textContent = issue;
+              errors.append(item);
+            }
+            errors.focus();
+          } else {
+            alert(issues.join("\n"));
           }
-          errors.focus();
           return;
         }
-        const preview = document.getElementById("exam-review-questions");
-        preview.replaceChildren();
-        for (const [index, question] of questions.entries()) {
-          const section = document.createElement("section");
-          const title = document.createElement("h3");
-          const prompt = document.createElement("div");
-          title.textContent = `${index + 1}. ${question.title}`;
-          prompt.innerHTML = renderMarkdown(question.description_markdown);
-          section.append(title, prompt);
-          for (const sample of question.test_cases.filter((item) => !item.is_hidden)) {
-            const example = document.createElement("pre");
-            const input = sample.input_data || Object.values(sample.input_params || {}).join("\n");
-            example.textContent = `Sample input:\n${input}\nExpected output:\n${sample.expected_output}`;
-            section.append(example);
-          }
-          preview.append(section);
-        }
-        review.showModal();
+
+        const confirmed = confirm(
+          "Publish and start this exam now? Students will immediately be able to join and code.",
+        );
+        if (!confirmed) return;
+
+        HTMLFormElement.prototype.submit.call(publishForm);
       } catch (error) {
-        const item = document.createElement("li");
-        item.textContent = error.message;
-        errors.append(item);
-        errors.focus();
+        if (errors) {
+          const item = document.createElement("li");
+          item.textContent = error.message;
+          errors.append(item);
+          errors.focus();
+        } else {
+          alert(error.message);
+        }
       }
     });
   }
@@ -1405,21 +1453,20 @@
       .replace(/'/g, "&#039;");
   }
 
-  document.getElementById("retry-question-save").addEventListener("click", () => {
-    saveActiveQuestion().catch(() => {});
-  });
-  document.getElementById("add-example").addEventListener("click", () => {
-    const selected = questions[activeIndex];
-    if (!selected || selected.id || titleInput.value !== "New Question" || markdownInput.value) {
-      addQuestionBtn.click();
-    }
-    titleInput.value = "Add two numbers";
-    markdownInput.value = "Read two integers and print their sum.";
-    const q = questions[activeIndex];
-    q.test_cases = [{ input_data: "2 3", expected_output: "5", is_hidden: false }];
-    renderTestCases(q.test_cases);
-    scheduleAutoSave();
-  });
+  if (editorOverlay) {
+    editorOverlay.addEventListener("click", () => {
+      showEmptyIndicator();
+    });
+  }
+
+  if (editorCard) {
+    editorCard.addEventListener("click", () => {
+      if (questions.length === 0 || activeIndex < 0) {
+        showEmptyIndicator();
+      }
+    });
+  }
+
   if (questions.length === 0) {
     addQuestionBtn.click();
   } else {

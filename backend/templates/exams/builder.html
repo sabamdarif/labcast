@@ -186,8 +186,7 @@
     gap: 0.25rem;
   }
 
-  .lang-tab-btn,
-  .markdown-tab-btn {
+  .lang-tab-btn {
     background: none;
     border: none;
     padding: 0.5rem 0.85rem;
@@ -199,10 +198,24 @@
     transition: color 0.15s, border-bottom-color 0.15s;
   }
 
-  .lang-tab-btn.active,
-  .markdown-tab-btn.active {
+  .lang-tab-btn.active {
     color: var(--primary);
     border-bottom-color: var(--primary);
+  }
+
+  .markdown-tab-btn {
+    background: none;
+    border: none;
+    padding: 0.5rem 0.85rem;
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: color 0.15s;
+  }
+
+  .markdown-tab-btn.active {
+    color: var(--primary);
   }
 
   #question-markdown-input,
@@ -256,6 +269,72 @@
     align-items: center;
     margin-bottom: 0.5rem;
   }
+
+  #question-editor-card {
+    position: relative;
+  }
+
+  #question-editor-card.is-empty .card-body {
+    opacity: 0.45;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .editor-empty-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    cursor: not-allowed;
+    background: transparent;
+  }
+
+  .editor-empty-indicator {
+    position: absolute;
+    top: 1.25rem;
+    left: 50%;
+    transform: translateX(-50%) translateY(-6px);
+    background: var(--card);
+    color: var(--primary);
+    border: 1px solid var(--primary);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    padding: 0.6rem 1.1rem;
+    border-radius: var(--radius);
+    font-size: 0.85rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    z-index: 30;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    white-space: nowrap;
+  }
+
+  .editor-empty-indicator.visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .editor-empty-indicator.shake {
+    animation: indicator-shake 0.35s ease-in-out;
+  }
+
+  @keyframes indicator-shake {
+    0%, 100% { transform: translateX(-50%) translateY(0); }
+    20%, 60% { transform: translateX(calc(-50% - 6px)) translateY(0); }
+    40%, 80% { transform: translateX(calc(-50% + 6px)) translateY(0); }
+  }
+
+  @keyframes pulse-ring {
+    0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); }
+    70% { box-shadow: 0 0 0 8px rgba(59, 130, 246, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+  }
+
+  .btn-pulse {
+    animation: pulse-ring 0.6s ease-out 2;
+  }
 </style>
 {% endblock %}
 
@@ -276,24 +355,13 @@
     <form method="post" action="{% url 'exams:publish' exam.pk %}" class="inline-form" id="publish-exam-form">
       {% csrf_token %}
       <button type="submit" class="btn btn-primary" id="btn-publish-start">
-        <i class="fa-solid fa-play"></i> Review and start
+        <i class="fa-solid fa-play"></i> Publish &amp; Start
       </button>
     </form>
   </div>
 </div>
 
 <ol id="publish-errors" tabindex="-1" aria-live="polite"></ol>
-<dialog id="exam-review" class="card" aria-labelledby="exam-review-title">
-  <div class="card-body">
-    <h2 id="exam-review-title">Review and start</h2>
-    <p class="text-muted">This preview shows the prompts and sample cases students can see.</p>
-    <div id="exam-review-questions"></div>
-    <div class="flex gap-1">
-      <button type="button" class="btn btn-outline" id="exam-review-back">Keep editing</button>
-      <button type="button" class="btn btn-primary" id="exam-review-start">Start exam</button>
-    </div>
-  </div>
-</dialog>
 <div class="exam-builder-grid">
   
   <aside class="card">
@@ -304,8 +372,6 @@
           <i class="fa-solid fa-plus"></i> Add
         </button>
       </div>
-      <button type="button" class="btn btn-outline btn-xs" id="add-example">Add an example</button>
-      <button type="button" class="btn btn-outline btn-xs" id="retry-question-save">Retry save</button>
       <div id="questions-list">
         
       </div>
@@ -314,6 +380,11 @@
 
   
   <main class="card" id="question-editor-card">
+    <div id="editor-empty-overlay" class="editor-empty-overlay" style="display: none;"></div>
+    <div id="editor-empty-indicator" class="editor-empty-indicator" role="status" aria-live="polite">
+      <i class="fa-solid fa-circle-info"></i>
+      <span>Please add at least one question</span>
+    </div>
     {% include "exams/_question_builder_form.html" %}
   </main>
 </div>
