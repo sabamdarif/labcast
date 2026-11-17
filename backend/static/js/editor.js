@@ -1283,6 +1283,7 @@
     activeResultCaseIndex = 0;
     lastChallengeResults = [];
 
+    if (tabBtnStream) tabBtnStream.style.display = "inline-flex";
     if (tabBtnChallenge) tabBtnChallenge.style.display = "inline-flex";
     if (editorModeToggle) editorModeToggle.style.display = "inline-flex";
 
@@ -1306,6 +1307,7 @@
   function handleQuestionWithdrawn(qId) {
     if (activeQuestion && (!qId || activeQuestion.id === qId)) {
       activeQuestion = null;
+      if (tabBtnStream) tabBtnStream.style.display = "none";
       if (tabBtnChallenge) tabBtnChallenge.style.display = "none";
       if (editorModeToggle) editorModeToggle.style.display = "none";
       switchLeftPane("stream");

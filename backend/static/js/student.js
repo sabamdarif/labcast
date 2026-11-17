@@ -244,6 +244,7 @@ function attachVideoControls(container, videoEl) {
 async function connectViewer() {
   const statusEl = document.getElementById("status");
   const container = document.getElementById("video-container");
+  const defaultPlaceholderHTML = container ? container.innerHTML : "";
 
   if (statusEl) statusEl.textContent = "Connecting…";
 
@@ -357,7 +358,7 @@ async function connectViewer() {
   room.on(RoomEvent.TrackUnsubscribed, (track) => {
     track.detach();
     if (track.kind === Track.Kind.Video && container) {
-      container.innerHTML = "<p>Broadcast paused or ended.</p>";
+      container.innerHTML = defaultPlaceholderHTML;
     }
     if (statusEl) statusEl.textContent = "";
   });
@@ -385,7 +386,7 @@ async function connectViewer() {
     }
     if (statusEl) statusEl.textContent = "Disconnected (refresh to reconnect).";
     if (container)
-      container.innerHTML = "<p>Disconnected (refresh to reconnect).</p>";
+      container.innerHTML = defaultPlaceholderHTML;
   });
 
   room.on(RoomEvent.Reconnecting, () => {
@@ -400,8 +401,6 @@ async function connectViewer() {
     if (statusEl) statusEl.textContent = "Connected";
   } catch (err) {
     if (statusEl) statusEl.textContent = "Connection failed: " + err.message;
-    if (container)
-      container.innerHTML = "<p>Connection failed: " + err.message + "</p>";
   }
 }
 

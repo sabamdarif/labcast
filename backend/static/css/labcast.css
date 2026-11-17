@@ -2067,6 +2067,23 @@ form p input:focus {
   gap: 0.375rem;
 }
 
+.video-placeholder-content {
+  text-align: center;
+  padding: 1.5rem;
+}
+
+.video-placeholder-content .class-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 0;
+  color: var(--foreground);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+}
+
 
 body.student-workspace-active main.container {
   max-width: 100% !important;
@@ -2082,6 +2099,11 @@ body.student-workspace-active main.container {
   max-height: calc(100vh - 100px);
   min-height: 480px;
   position: relative;
+}
+
+body.student-workspace-active:not(.exam-workspace-active) .workspace-split {
+  height: calc(100vh - 80px);
+  max-height: calc(100vh - 80px);
 }
 
 .workspace-pane {

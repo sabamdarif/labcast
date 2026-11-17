@@ -1,4 +1,9 @@
 {% extends "base.html" %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Student class join and workspace view.
+{% endcomment %}
 {% load static %}
 {% block title %}Join class: LabCast{% endblock %}
 
@@ -12,9 +17,11 @@
 {% endblock %}
 
 {% block content %}
+{% if state != "joined" %}
 <div class="class-header">
   <h1 class="class-title">{{ lab_class.display_name }} <span class="mono text-xs text-muted">#{{ lab_class.code }}</span></h1>
 </div>
+{% endif %}
 
 {% if state == "pending" %}
 <div class="card">
@@ -36,28 +43,33 @@
   
   <section id="workspace-video-pane" class="workspace-pane" style="position: relative;">
     <div class="workspace-pane-header">
-      <div class="left-pane-tabs" id="left-pane-tabs">
-        <button type="button" class="left-pane-tab active" id="tab-btn-stream" title="Watch teacher stream (Alt+Q)">
-          <i class="fa-solid fa-video"></i> Broadcast Stream
-        </button>
-        <button type="button" class="left-pane-tab" id="tab-btn-challenge" style="display: none;"
-          title="View challenge statement (Alt+Q)">
-          <i class="fa-solid fa-file-lines"></i> <span id="challenge-tab-title">Practice</span>
-          <span class="badge badge-success" id="challenge-tab-badge"
-            style="font-size: 0.65rem; padding: 0.1rem 0.35rem; margin-left: 0.3rem;">LIVE</span>
-        </button>
-      </div>
-      <div class="pane-actions">
+      <div class="flex items-center gap-1">
         <button type="button" id="btn-collapse-video" class="btn btn-outline btn-xs"
           title="Collapse video to code full screen" aria-label="Collapse video">
           <i class="fa-solid fa-arrow-left"></i>
         </button>
+        <div class="left-pane-tabs" id="left-pane-tabs">
+          <button type="button" class="left-pane-tab active" id="tab-btn-stream" style="display: none;"
+            title="Watch teacher stream (Alt+Q)">
+            <i class="fa-solid fa-video"></i> Stream
+          </button>
+          <button type="button" class="left-pane-tab" id="tab-btn-challenge" style="display: none;"
+            title="View challenge statement (Alt+Q)">
+            <i class="fa-solid fa-file-lines"></i> <span id="challenge-tab-title">Practice</span>
+            <span class="badge badge-success" id="challenge-tab-badge"
+              style="font-size: 0.65rem; padding: 0.1rem 0.35rem; margin-left: 0.3rem;">LIVE</span>
+          </button>
+        </div>
       </div>
     </div>
 
     
     <div id="video-container" class="video-container">
-      <p>Broadcast paused or ended.</p>
+      <div class="video-placeholder-content">
+        <h2 class="class-title">
+          {{ lab_class.display_name }} <span class="mono text-xs text-muted">#{{ lab_class.code }}</span>
+        </h2>
+      </div>
     </div>
 
     
