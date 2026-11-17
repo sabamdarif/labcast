@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 // Student exam workspace: question navigation, monaco editor, LeetCode-style test runner.
 
@@ -940,11 +941,92 @@
   const fsModal = document.getElementById("fullscreen-barrier-modal");
   const fsBtn = document.getElementById("btn-enter-fullscreen");
   const fsWarning = document.getElementById("fs-barrier-warning");
+  const resumeLockedBtn = document.getElementById("btn-resume-locked-exam");
   const warningToast = document.getElementById("exam-warning-toast");
   const warningTitleEl = document.getElementById("exam-warning-title");
   const warningTextEl = document.getElementById("exam-warning-text");
   const integrityEvents = new Map();
   let isSessionLocked = false;
+  let hasEnteredFullscreen = false;
+
+  function isFullscreen() {
+    return Boolean(
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.mozFullScreenElement ||
+      document.msFullscreenElement,
+    );
+  }
+
+  function enterFullscreen() {
+    const el = document.documentElement;
+    const rfs =
+      el.requestFullscreen ||
+      el.webkitRequestFullscreen ||
+      el.mozRequestFullScreen ||
+      el.msRequestFullscreen;
+    if (rfs) {
+      return rfs.call(el);
+    }
+    return Promise.reject(new Error("Fullscreen API not supported"));
+  }
+
+  function ensureFullscreen() {
+    if (isFullscreen()) {
+      hasEnteredFullscreen = true;
+      if (fsModal) fsModal.style.display = "none";
+      if (fsWarning) fsWarning.style.display = "none";
+      if (navigator.keyboard?.lock) {
+        navigator.keyboard.lock(["Escape"]).catch(() => {});
+      }
+      return Promise.resolve();
+    }
+    return enterFullscreen()
+      .then(() => {
+        hasEnteredFullscreen = true;
+        if (fsModal) fsModal.style.display = "none";
+        if (fsWarning) fsWarning.style.display = "none";
+        if (navigator.keyboard?.lock) {
+          navigator.keyboard.lock(["Escape"]).catch(() => {});
+        }
+      })
+      .catch(() => {
+        if (!isFullscreen() && fsModal && !isSessionLocked) {
+          fsModal.style.display = "flex";
+        }
+      });
+  }
+
+  if (fsBtn) {
+    fsBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      ensureFullscreen();
+    });
+  }
+
+  if (fsModal) {
+    fsModal.addEventListener("click", () => {
+      ensureFullscreen();
+    });
+  }
+
+  if (resumeLockedBtn) {
+    resumeLockedBtn.addEventListener("click", () => {
+      ensureFullscreen();
+    });
+  }
+
+  window.addEventListener("click", () => {
+    if (!isFullscreen() && !isSessionLocked) {
+      ensureFullscreen();
+    }
+  });
+
+  window.addEventListener("keydown", () => {
+    if (!isFullscreen() && !isSessionLocked) {
+      ensureFullscreen();
+    }
+  });
 
   function reportEvent(event_type, detail) {
     const now = Date.now();
@@ -962,6 +1044,8 @@
     const modal = document.getElementById("exam-locked-modal");
     document.getElementById("locked-modal-reason").textContent = reason || "";
     modal.style.display = locked ? "flex" : "none";
+    if (locked && fsModal) fsModal.style.display = "none";
+    if (!locked && !isFullscreen() && fsModal) fsModal.style.display = "flex";
     monacoInstance?.updateOptions({ readOnly: locked });
   }
 
@@ -998,9 +1082,30 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) reportEvent("TAB_SWITCH", "Exam tab hidden");
   });
-  document.addEventListener("fullscreenchange", () => {
-    if (!document.fullscreenElement) reportEvent("FULLSCREEN_EXIT", "Exited fullscreen");
+
+  function handleFullscreenChange() {
+    if (isFullscreen()) {
+      hasEnteredFullscreen = true;
+      if (fsModal) fsModal.style.display = "none";
+      if (fsWarning) fsWarning.style.display = "none";
+      if (navigator.keyboard?.lock) {
+        navigator.keyboard.lock(["Escape"]).catch(() => {});
+      }
+    } else {
+      if (hasEnteredFullscreen) {
+        reportEvent("FULLSCREEN_EXIT", "Exited fullscreen");
+        if (fsWarning) fsWarning.style.display = "block";
+      }
+      if (fsModal && !isSessionLocked) {
+        fsModal.style.display = "flex";
+      }
+    }
+  }
+
+  ["fullscreenchange", "webkitfullscreenchange", "mozfullscreenchange", "MSFullscreenChange"].forEach((evt) => {
+    document.addEventListener(evt, handleFullscreenChange);
   });
+
   window.addEventListener("blur", () => reportEvent("FOCUS_LOST", "Exam window lost focus"));
 
   const finishForm = document.getElementById("finish-exam-form");
@@ -1028,7 +1133,9 @@
   loadActiveQuestionDetails();
   renderTestcaseDrawer();
   showLock(Boolean(data.isLocked), data.lockReason);
+  ensureFullscreen();
   document.getElementById("open-exam-editor").addEventListener("click", (event) => {
+    ensureFullscreen();
     const button = event.currentTarget;
     button.disabled = true;
     const loader = document.createElement("script");

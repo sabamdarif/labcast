@@ -569,7 +569,25 @@ def test_workspace_view_exposes_infraction_status(client, teacher, batch):
     assert resp.status_code == 200
     assert resp.context["has_infractions"] is True
     assert resp.context["infraction_count"] == 1
-    assert "exam-infraction-active" in resp.content.decode("utf-8")
+    content = resp.content.decode("utf-8")
+    assert "exam-infraction-active" in content
+    assert 'id="fullscreen-barrier-modal"' in content
+    expected_barrier = (
+        'id="fullscreen-barrier-modal" class="modal-overlay"\n'
+        '  style="display: flex;'
+    )
+    assert expected_barrier in content
+
+    participant.is_locked = True
+    participant.lock_reason = "Test lock"
+    participant.save(update_fields=["is_locked", "lock_reason"])
+    resp_locked = client.get(url)
+    content_locked = resp_locked.content.decode("utf-8")
+    expected_locked_barrier = (
+        'id="fullscreen-barrier-modal" class="modal-overlay"\n'
+        '  style="display: none;'
+    )
+    assert expected_locked_barrier in content_locked
 
 
 @pytest.mark.django_db
