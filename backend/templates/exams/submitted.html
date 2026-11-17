@@ -1,4 +1,9 @@
 {% extends "base.html" %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Review view for student's submitted exam answers.
+{% endcomment %}
 {% block title %}Submitted: {{ exam.title }} | LabCast{% endblock %}
 
 {% block extra_css %}
@@ -32,31 +37,12 @@
 {% endblock %}
 
 {% block content %}
-<div class="class-header mb-3 flex items-center justify-between">
-  <div>
-    <h1 class="mb-0">{{ exam.title }}</h1>
-    <p class="text-sm text-muted">
-      Participant: <strong>{{ participant.name }}</strong> ({{ participant.roll_number }})
-      &middot; Submitted at {{ participant.submitted_at|date:"Y-m-d H:i:s" }}
-    </p>
-  </div>
-  <span class="badge badge-success"><i class="fa-solid fa-circle-check"></i> Submitted</span>
-</div>
-
-<div class="card mb-3" style="border-left: 4px solid var(--success);">
-  <div class="card-body">
-    <div class="flex items-center gap-2">
-      <div style="font-size: 2.25rem; color: var(--success);">
-        <i class="fa-solid fa-circle-check"></i>
-      </div>
-      <div>
-        <h3 class="mb-0" style="color: var(--success-foreground);">Your exam has been submitted!</h3>
-        <p class="text-sm text-muted mb-0">
-          Your solutions and test results are recorded with the instructor. You may review your answers below.
-        </p>
-      </div>
-    </div>
-  </div>
+<div class="class-header mb-3">
+  <h1 class="mb-0">{{ exam.title }}</h1>
+  <p class="text-sm text-muted">
+    Participant: <strong>{{ participant.name }}</strong> ({{ participant.roll_number }})
+    &middot; Submitted at {{ participant.submitted_at|date:"Y-m-d H:i:s" }}
+  </p>
 </div>
 
 <h2 class="mb-2">Your Submitted Solutions</h2>
@@ -67,24 +53,11 @@
     <div>
       <strong>Q{{ item.question.order }}: {{ item.question.title }}</strong>
     </div>
+    {% if item.submission %}
     <div>
-      {% if item.attempt.status == "queued" or item.attempt.status == "running" %}
-      <span class="badge badge-pending">Grading in progress</span>
-      {% elif item.attempt.status == "error" %}
-      <span class="badge badge-danger">Grader unavailable</span>
-      {% elif item.submission and not item.submission.verified and item.submission.code %}
-      <span class="badge badge-pending">Historical grade · Unverified</span>
-      {% elif item.submission.verified and item.submission.passed %}
-      <span class="badge badge-success">Passed All Test Cases</span>
-      {% elif item.submission.verified %}
-      <span class="badge badge-danger">Some tests did not pass</span>
-      {% else %}
-      <span class="badge badge-pending">Incomplete</span>
-      {% endif %}
-      {% if item.submission %}
       <span class="badge badge-outline">{{ item.submission.language|upper }}</span>
-      {% endif %}
     </div>
+    {% endif %}
   </div>
   {% if item.source.code %}
   <pre class="submission-code-box"><code>{{ item.source.code }}</code></pre>
@@ -102,13 +75,3 @@
 </div>
 {% endblock %}
 
-{% block scripts %}
-{% if grading_pending %}
-<script nonce="{{ csp_nonce }}">
-  setTimeout(() => {
-    if (!document.hidden) location.reload();
-    else document.addEventListener("visibilitychange", () => location.reload(), { once: true });
-  }, 6500 + Math.random() * 2500);
-</script>
-{% endif %}
-{% endblock %}
