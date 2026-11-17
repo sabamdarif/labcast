@@ -258,7 +258,7 @@ def test_cannot_create_multiple_pending_or_active_classes(client):
 
     response = client.post(reverse("batch-detail", kwargs={"pk": batch.pk}), follow=True)
     assert LabClass.objects.filter(batch=batch).count() == 1
-    assert "already running" in response.content.decode()
+    assert any("already running" in str(m) for m in response.context["messages"])
 
 
 @pytest.mark.django_db
@@ -295,7 +295,7 @@ def test_cannot_create_class_when_pending_in_other_batch(client):
 
     response = client.post(reverse("batch-detail", kwargs={"pk": batch2.pk}), follow=True)
     assert LabClass.objects.filter(batch=batch2).count() == 0
-    assert "not started yet" in response.content.decode()
+    assert any("not started yet" in str(m) for m in response.context["messages"])
 
 
 @pytest.mark.django_db

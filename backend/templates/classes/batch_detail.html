@@ -667,24 +667,6 @@
     }
   }
 
-  function showFlashMessage(text, type) {
-    var container = document.querySelector('.messages');
-    if (!container) {
-      container = document.createElement('div');
-      container.className = 'messages mb-3';
-      var main = document.querySelector('main.container');
-      if (main) {
-        main.insertBefore(container, main.firstChild);
-      }
-    }
-    if (!container) return;
-    var alert = document.createElement('div');
-    alert.className = 'alert alert-' + (type || 'success');
-    alert.textContent = text;
-    container.innerHTML = '';
-    container.appendChild(alert);
-  }
-
   function openCreateExamModal() {
     var modal = document.getElementById('create-exam-modal');
     if (modal) {
@@ -793,7 +775,6 @@
               var bansEmpty = document.getElementById('bans-empty-card');
               if (bansEmpty) bansEmpty.style.display = 'block';
             }
-            showFlashMessage(roll + ' may join again.', 'success');
           })
           .catch(function (err) {
             alert('Failed to unban student. Please try again.');
@@ -831,7 +812,6 @@
             if (totalBadge) totalBadge.textContent = allRows.length;
 
             filterSemester(activeYear, activeSem);
-            showFlashMessage('Class deleted.', 'success');
           })
           .catch(function (err) {
             alert('Failed to delete class. Please try again.');

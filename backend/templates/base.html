@@ -128,13 +128,6 @@
     </nav>
   </header>
   <main class="container">
-    {% if messages %}
-    <div class="messages mb-3">
-      {% for message in messages %}
-      <div class="alert alert-{{ message.tags }}">{{ message }}</div>
-      {% endfor %}
-    </div>
-    {% endif %}
     {% block content %}{% endblock %}
   </main>
   {% endblock %}
