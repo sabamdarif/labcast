@@ -1,4 +1,9 @@
 {% extends "base.html" %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Teacher live monitoring and submission inspection for one exam.
+{% endcomment %}
 {% load static %}
 {% block title %}Monitor: {{ exam.title }} | LabCast{% endblock %}
 
@@ -104,11 +109,6 @@
 {% endblock %}
 
 {% block content %}
-<form method="post" action="{% url 'exams:duplicate' exam.pk %}" class="inline-form">
-  {% csrf_token %}
-  <button class="btn btn-outline">Duplicate exam</button>
-</form>
-
 <a href="{% url 'batch-detail' exam.batch.pk %}" class="back-link">
   <i class="fa-solid fa-arrow-left"></i> {{ exam.batch.name }}
 </a>
