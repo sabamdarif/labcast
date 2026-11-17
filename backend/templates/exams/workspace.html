@@ -161,7 +161,6 @@
       </div>
     </div>
 
-    <button type="button" id="open-exam-editor" class="btn btn-primary">Open code editor</button>
     <div id="monaco-host"></div>
 
     
@@ -328,6 +327,7 @@
 <script src="{% static 'vendor/marked/marked.min.js' %}"></script>
 <script src="{% static 'js/markdown.js' %}"></script>
 <script src="{% static 'js/question_types.js' %}"></script>
+<script src="{% static 'vendor/monaco/vs/loader.js' %}"></script>
 
 {{ questions_data|json_script:"exam-questions" }}
 {{ allowed_languages|json_script:"exam-languages" }}

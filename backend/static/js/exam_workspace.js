@@ -1134,21 +1134,16 @@
   renderTestcaseDrawer();
   showLock(Boolean(data.isLocked), data.lockReason);
   ensureFullscreen();
-  document.getElementById("open-exam-editor").addEventListener("click", (event) => {
-    ensureFullscreen();
-    const button = event.currentTarget;
-    button.disabled = true;
+  if (typeof require === "function") {
+    setupMonaco();
+  } else {
     const loader = document.createElement("script");
-    loader.src = data.monacoLoader;
-    loader.onload = () => {
-      button.remove();
-      setupMonaco();
-    };
+    loader.src = data.monacoLoader || "/static/vendor/monaco/vs/loader.js";
+    loader.onload = () => setupMonaco();
     loader.onerror = () => {
-      button.disabled = false;
-      runStatus.textContent = "Editor failed to load. Try again.";
+      runStatus.textContent = "Editor failed to load. Reload to retry.";
     };
     document.head.append(loader);
-  });
+  }
   setTimeout(poll, 1000 + Math.random() * 1500);
 })();
