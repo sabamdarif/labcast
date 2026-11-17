@@ -29,8 +29,11 @@ services:
     container_name: labcast-django
     command: >
       sh -c "/opt/labcast/bin/python manage.py migrate --noinput &&
-             /opt/labcast/bin/gunicorn --bind 0.0.0.0:8000 --workers 4
-             --timeout 60 config.wsgi:application"
+             if [ \"$$DEBUG\" = \"True\" ] || [ \"$$DEBUG\" = \"true\" ] || [ \"$$DEBUG\" = \"1\" ]; then
+               exec /opt/labcast/bin/python manage.py runserver 0.0.0.0:8000
+             else
+               exec /opt/labcast/bin/gunicorn --bind 0.0.0.0:8000 --workers 4 --timeout 60 config.wsgi:application
+             fi"
     environment:
       - LABCAST_IMMUTABLE=
       - LIVEKIT_API_KEY=${LIVEKIT_API_KEY}

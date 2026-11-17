@@ -605,7 +605,7 @@ _native_stop() {
             if [ "$svc" = postgres ]; then
                 kill -INT "$pid" 2>/dev/null || true
             else
-                kill "$pid" 2>/dev/null || true
+                kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
             fi
             for ((n = 0; n < 50; n++)); do
                 case "$(ps -p "$pid" -o stat= 2>/dev/null)" in
@@ -1201,8 +1201,13 @@ cmd_up_native() {
         _native_stop
         return 1
     fi
+    local runserver_flags="--noreload"
+    local debug_val="${DEBUG:-$(_env_get DEBUG "$ENV_FILE" 2>/dev/null || true)}"
+    if [ "$debug_val" = "True" ] || [ "$debug_val" = "true" ] || [ "$debug_val" = "1" ]; then
+        runserver_flags=""
+    fi
     _native_launch django "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/backend/manage.py" \
-        runserver "${django_bind}:${HOST_DJANGO_PORT}" --noreload
+        runserver "${django_bind}:${HOST_DJANGO_PORT}" ${runserver_flags}
     _native_wait_http django "http://${django_bind}:${HOST_DJANGO_PORT}/ready/" || {
         _native_stop
         return 1
