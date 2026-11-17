@@ -29,7 +29,6 @@ from security.models import BannedRoll
 from security.payloads import csv_text, json_object
 
 from .forms import ExamCreateForm
-from .grading import finalize, grader_ready, grading_enabled, queue_grade
 from .models import (
     Exam,
     ExamDraft,
@@ -38,14 +37,25 @@ from .models import (
     ExamQuestion,
     ExamStatus,
     ExamSubmission,
-    GradeAttempt,
-    GradeStatus,
     InfractionType,
     ParticipantStatus,
     QuestionTestCase,
 )
 
 EXAM_SESSION_KEY = "labcast_exam"
+
+
+def finalize(participant: ExamParticipant) -> None:
+    """Commit latest drafts into final submissions and mark participant submitted."""
+    if participant.status == ParticipantStatus.SUBMITTED:
+        return
+    for draft in participant.drafts.order_by("question_id").select_related("question"):
+        ExamSubmission.objects.update_or_create(
+            participant=participant,
+            question=draft.question,
+            defaults={"language": draft.language, "code": draft.code},
+        )
+    participant.mark_submitted()
 
 
 FUNCTION_TYPES = {"int", "float", "str", "bool", "list[int]", "list[str]", "list[list[int]]"}
@@ -347,9 +357,6 @@ class ExamPublishView(TeacherRequiredMixin, View):
         exam = get_object_or_404(Exam.objects.select_for_update(), pk=pk, teacher=request.user)
         if exam.status != ExamStatus.DRAFT:
             return redirect("batch-detail", pk=exam.batch_id)
-        if not grading_enabled():
-            messages.error(request, "Connect the grading server before starting an exam.")
-            return redirect("exams:builder", pk=exam.pk)
         questions = exam.questions.prefetch_related("test_cases")
         if not questions.exists():
             messages.error(request, "Add at least one question before publishing.")
@@ -365,23 +372,6 @@ class ExamPublishView(TeacherRequiredMixin, View):
                 )
                 return redirect("exams:builder", pk=exam.pk)
 
-            if q.function_name != "main":
-                if "c" in exam.allowed_languages and q.return_type.startswith("list["):
-                    messages.error(request, f"For C, set “{q.title}” to print its array output.")
-                    return redirect("exams:builder", pk=exam.pk)
-                for case in q.test_cases.all():
-                    if not all(
-                        isinstance(param, dict)
-                        and param.get("type") in FUNCTION_TYPES
-                        and param.get("name") in case.input_params
-                        and valid_case_value(case.input_params[param["name"]], param["type"])
-                        for param in q.parameters
-                    ):
-                        messages.error(request, f"Check the function inputs for “{q.title}”.")
-                        return redirect("exams:builder", pk=exam.pk)
-        if not grader_ready():
-            messages.error(request, "The grading server is unavailable. Try again later.")
-            return redirect("exams:builder", pk=exam.pk)
         exam.publish_and_start()
         messages.success(request, f"Exam “{exam.title}” is now live! PIN: {exam.code}")
         return redirect("exams:monitor", pk=exam.pk)
@@ -434,14 +424,14 @@ class ExamLockStudentAPI(TeacherRequiredMixin, View):
 
 
 def _monitor_participants(exam):
-    solved = ExamSubmission.objects.filter(
-        participant=OuterRef("pk"), verified=True, passed=True,
-    ).order_by().values("participant").annotate(total=Count("pk")).values("total")
+    submitted = ExamSubmission.objects.filter(
+        participant=OuterRef("pk"),
+    ).exclude(code="").order_by().values("participant").annotate(total=Count("pk")).values("total")
     flags = ExamInfraction.objects.filter(participant=OuterRef("pk")).order_by().values(
         "participant",
     ).annotate(total=Count("pk")).values("total")
     return exam.participants.annotate(
-        solved_count=Coalesce(Subquery(solved, output_field=IntegerField()), 0),
+        solved_count=Coalesce(Subquery(submitted, output_field=IntegerField()), 0),
         infraction_count=Coalesce(Subquery(flags, output_field=IntegerField()), 0),
     ).order_by("roll_number")
 
@@ -595,7 +585,7 @@ class ExamForceSubmitStudentAPI(TeacherRequiredMixin, View):
 
 
 class ExamStudentSubmissionDetailAPI(TeacherRequiredMixin, View):
-    """GET: JSON payload of one student's code and test case outputs for review."""
+    """GET: JSON payload of one student's code and submissions for review."""
 
     def get(self, request: HttpRequest, pk: int, participant_id: int) -> JsonResponse:
         exam = _teacher_exam(request, pk)
@@ -610,11 +600,8 @@ class ExamStudentSubmissionDetailAPI(TeacherRequiredMixin, View):
                     "question_id": q.pk,
                     "order": q.order,
                     "title": q.title,
-                    "passed": sub.passed if sub else False,
-                    "verified": sub.verified if sub else False,
                     "language": sub.language if sub else "-",
                     "code": sub.code if sub else "",
-                    "test_results": sub.test_results if sub else [],
                     "submitted_at": sub.submitted_at.strftime("%H:%M:%S") if sub else "-",
                 }
             )
@@ -686,7 +673,7 @@ class ExamExportCSVView(TeacherRequiredMixin, View):
             .annotate(
                 solved_count=Count(
                     "submissions",
-                    filter=Q(submissions__passed=True, submissions__verified=True),
+                    filter=~Q(submissions__code=""),
                     distinct=True,
                 ),
                 infraction_count=Count("infractions", distinct=True),
@@ -751,11 +738,6 @@ class ExamWorkspaceView(View):
         if participant.status == ParticipantStatus.SUBMITTED:
             submissions = {s.question_id: s for s in participant.submissions.all()}
             drafts = {d.question_id: d for d in participant.drafts.all()}
-            attempts = {
-                attempt.question_id: attempt for attempt in
-                GradeAttempt.objects.filter(participant=participant, samples_only=False)
-                .order_by("pk").defer("code", "results")
-            }
             questions_data = []
             for q in exam.questions.all():
                 sub = submissions.get(q.pk)
@@ -764,7 +746,6 @@ class ExamWorkspaceView(View):
                         "question": q,
                         "submission": sub,
                         "source": drafts.get(q.pk) or sub,
-                        "attempt": attempts.get(q.pk),
                     }
                 )
             return render(
@@ -774,10 +755,6 @@ class ExamWorkspaceView(View):
                     "exam": exam,
                     "participant": participant,
                     "questions_data": questions_data,
-                    "grading_pending": any(
-                        attempt.status in (GradeStatus.QUEUED, GradeStatus.RUNNING)
-                        for attempt in attempts.values()
-                    ),
                 },
             )
 
@@ -802,8 +779,6 @@ class ExamWorkspaceView(View):
                     "takes_input": q.takes_input,
                     "parameters": q.parameters,
                     "starter_code": q.starter_code,
-                    "passed": sub.passed if sub else False,
-                    "verified": sub.verified if sub else False,
                     "submitted_code": source.code if source else "",
                     "submitted_language": source.language if source else "",
                     "test_cases": [
@@ -897,7 +872,7 @@ class ExamInfractionLogAPI(View):
 
 
 class ExamSubmitQuestionAPI(View):
-    """Save source and optionally enqueue an authenticated grading attempt."""
+    """Save participant draft or submitted solution for a question."""
 
     @transaction.atomic
     def post(self, request: HttpRequest, code: str) -> JsonResponse:
@@ -922,7 +897,7 @@ class ExamSubmitQuestionAPI(View):
             source = data.get("code")
             language = data.get("language")
             if (
-                action not in ("draft", "samples", "submit")
+                action not in ("draft", "submit")
                 or type(question_id) is not int
                 or not isinstance(source, str)
                 or len(source.encode("utf-8")) > 64 * 1024
@@ -931,40 +906,22 @@ class ExamSubmitQuestionAPI(View):
                 or (action != "draft" and not source.strip())
             ):
                 raise ValueError
-            request_id = uuid.UUID(data["request_id"]) if action != "draft" else None
         except (ValueError, KeyError, TypeError, AttributeError):
             return JsonResponse({"error": "Enter valid code in an allowed language."}, status=400)
         question = get_object_or_404(exam.questions, pk=question_id)
-        attempt = None
-        changed = True
-        if action != "draft":
-            if not grading_enabled():
-                return JsonResponse({"error": "Grading is unavailable."}, status=503)
-            if request_id is not None and not GradeAttempt.objects.filter(
-                request_id=request_id,
-            ).exists():
-                active = GradeAttempt.objects.filter(
-                    participant=participant,
-                    status__in=(GradeStatus.QUEUED, GradeStatus.RUNNING),
-                )
-                if active.count() >= 5:
-                    return JsonResponse(
-                        {"error": "Wait for the queued runs to finish."}, status=429,
-                    )
-            try:
-                attempt, changed = queue_grade(
-                    participant, question, language, source,
-                    request_id=request_id, samples_only=action == "samples",
-                )
-            except ValueError as error:
-                return JsonResponse({"error": str(error)}, status=409)
-        if changed:
-            ExamDraft.objects.update_or_create(
-                participant=participant, question=question,
-                defaults={"language": language, "code": source if source.strip() else ""},
+        clean_code = source if source.strip() else ""
+        ExamDraft.objects.update_or_create(
+            participant=participant,
+            question=question,
+            defaults={"language": language, "code": clean_code},
+        )
+        if action == "submit":
+            ExamSubmission.objects.update_or_create(
+                participant=participant,
+                question=question,
+                defaults={"language": language, "code": clean_code},
             )
-        if attempt:
-            return JsonResponse({"id": attempt.pk, "status": attempt.status}, status=202)
+            return JsonResponse({"status": "submitted"})
         return JsonResponse({"status": "saved"})
 
 
@@ -981,7 +938,7 @@ class ExamFinishView(View):
         exam.refresh_from_db(fields=["status"])
         if exam.status == ExamStatus.ACTIVE and not participant.is_locked:
             finalize(participant)
-            messages.success(request, "Exam turned in. Grades may still be processing.")
+            messages.success(request, "Exam turned in successfully.")
         return redirect("exams:workspace", code=code)
 
 
@@ -1046,20 +1003,12 @@ class ExamStudentSessionStatusAPI(View):
         if not participant:
             return JsonResponse({"error": "Unauthorized session."}, status=401)
 
-
-        attempts = GradeAttempt.objects.filter(participant=participant)
-        attempt_id = request.GET.get("attempt", "")
-        if 0 < len(attempt_id) <= 18 and attempt_id.isascii() and attempt_id.isdigit():
-            attempts = attempts.filter(pk=attempt_id)
-        else:
-            attempts = attempts.none()
         return JsonResponse(
             {
                 "is_locked": participant.is_locked,
                 "lock_reason": participant.lock_reason,
                 "status": participant.status,
                 "exam_status": exam.status,
-                "attempts": list(attempts.values("id", "status", "passed", "results")),
-                "solved_count": participant.submissions.filter(verified=True, passed=True).count(),
+                "solved_count": participant.submissions.exclude(code="").count(),
             }
         )

@@ -137,8 +137,6 @@ if redis_url := os.environ.get("REDIS_URL"):
     }}
     SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
 
-GRADER_URL = os.environ.get("GRADER_URL", "")
-GRADER_KEY = os.environ.get("GRADER_KEY", "")
 AUTHENTICATION_BACKENDS = ["allauth.account.auth_backends.AuthenticationBackend"]
 ACCOUNT_ADAPTER = "accounts.invitations.AccountAdapter"
 SOCIALACCOUNT_ADAPTER = "accounts.invitations.GoogleAdapter"

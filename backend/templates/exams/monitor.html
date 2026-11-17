@@ -585,7 +585,7 @@ Teacher live monitoring and submission inspection for one exam.
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'question-pill-tab' + (idx === activeModalQIdx ? ' active' : '');
-      var statusIcon = q.passed ? ' ✓' : '';
+      var statusIcon = q.code ? ' ✓' : '';
       btn.textContent = 'Q' + (idx + 1) + statusIcon;
       btn.addEventListener('click', function () {
         activeModalQIdx = idx;
@@ -595,9 +595,9 @@ Teacher live monitoring and submission inspection for one exam.
     });
 
     var activeQ = currentModalQuestions[activeModalQIdx];
-    var statusText = activeQ.passed
-      ? '<span class="badge badge-success">Passed All Test Cases</span>'
-      : '<span class="badge badge-pending">Not Passed</span>';
+    var statusText = activeQ.code
+      ? '<span class="badge badge-success">Submitted</span>'
+      : '<span class="badge badge-pending">Not Submitted</span>';
 
     bodyEl.innerHTML =
       '<div class="flex items-center justify-between mb-2">' +

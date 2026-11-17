@@ -36,7 +36,6 @@ NATIVE_LOG_DIR="${LABCAST_STATE_DIR}/log"
 NATIVE_VENV="${LABCAST_STATE_DIR}/venv"
 NATIVE_POSTGRES="${LABCAST_STATE_DIR}/postgres"
 NATIVE_PG_SOCKET="${LABCAST_STATE_DIR}/pg-socket"
-HOST_GRADER_PORT="${HOST_GRADER_PORT:-8090}"
 
 LIVEKIT_VERSION="${LIVEKIT_VERSION:-1.13.11}"
 
@@ -86,7 +85,6 @@ Run modes:
   Default          Production Docker Compose, managed by labcast.service.
                    Use 'setup --lan' for the local Docker stack instead.
   LOCAL_TESTING=1  Run detached local processes as the current user.
-                   Add '--grader' to setup and up for verified exam testing.
                    Ports move above 1024 (no root needed):
                      http   ${HOST_HTTP_PORT}    https  ${HOST_HTTPS_PORT}
                      tunnel ${HOST_TUNNEL_PORT}  django ${HOST_DJANGO_PORT}  livekit ${HOST_LIVEKIT_PORT}
@@ -575,27 +573,11 @@ _native_django_env() {
     local env_debug
     env_debug="$(_env_get DEBUG "$ENV_FILE" 2>/dev/null || true)"
     export DEBUG="${DEBUG:-${env_debug:-True}}"
-    local grader_url="${GRADER_URL:-$(_env_get GRADER_URL "$ENV_FILE" 2>/dev/null || true)}"
-    if [ -z "$grader_url" ]; then
-        _err "GRADER_URL environment variable is required in $ENV_FILE."
-        return 1
-    fi
-    export GRADER_URL="$grader_url"
-    if [ -s "$LABCAST_STATE_DIR/grader.key" ]; then
-        GRADER_KEY="$(cat "$LABCAST_STATE_DIR/grader.key")" || return 1
-    else
-        GRADER_KEY="$(_env_get GRADER_KEY "$ENV_FILE" 2>/dev/null || true)"
-    fi
-    if [ -z "$GRADER_KEY" ]; then
-        _err "GRADER_KEY environment variable is required in $ENV_FILE."
-        return 1
-    fi
-    export GRADER_KEY
 }
 
 _native_stop() {
     local svc pid_file pid n
-    for svc in caddy django worker grader postgres livekit; do
+    for svc in caddy django worker postgres livekit; do
         pid_file="${NATIVE_RUN_DIR}/${svc}.pid"
         [ -f "$pid_file" ] || continue
         pid="$(cat "$pid_file" 2>/dev/null || true)"
@@ -628,64 +610,15 @@ _native_launch() {
     awk '{print $22}' "/proc/$pid/stat" >"${NATIVE_RUN_DIR}/${svc}.pid.start" 2>/dev/null || true
 }
 
-_native_grader_deps() {
-    local tool missing=()
-    for tool in bwrap prlimit gcc g++; do
-        command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
-    done
-    if [ "${#missing[@]}" -gt 0 ]; then
-        if [ "${1:-}" = install ]; then
-            _setup_grader_packages "${missing[@]}" || return 1
-            _native_grader_deps
-            return
-        fi
-        _err "Install these programs for local exam grading: ${missing[*]}. See README.md."
-        return 1
-    fi
-}
-
-_native_grader() {
-    _native_grader_deps || return 1
-    if [ ! -s "$LABCAST_STATE_DIR/grader.key" ]; then
-        local env_grader_key
-        env_grader_key="$(_env_get GRADER_KEY "$ENV_FILE" 2>/dev/null || true)"
-        if [ -n "$env_grader_key" ]; then
-            (umask 077; printf '%s' "$env_grader_key" >"$LABCAST_STATE_DIR/grader.key") || return 1
-        else
-            (umask 077; "$NATIVE_VENV/bin/python" -c 'import secrets; print(secrets.token_hex(32))' \
-                >"$LABCAST_STATE_DIR/grader.key") || return 1
-        fi
-    fi
-    _native_django_env
-    local grader_bind="${GRADER_BIND:-$(_env_get GRADER_BIND "$ENV_FILE" 2>/dev/null || true)}"
-    if [ -z "$grader_bind" ]; then
-        _err "GRADER_BIND environment variable is required in $ENV_FILE."
-        return 1
-    fi
-    local grader_port="${GRADER_PORT:-$(_env_get GRADER_PORT "$ENV_FILE" 2>/dev/null || true)}"
-    if [ -z "$grader_port" ]; then
-        _err "GRADER_PORT environment variable is required in $ENV_FILE."
-        return 1
-    fi
-    _native_launch grader env GRADER_LOCAL=1 GRADER_BIND="$grader_bind" GRADER_PORT="$grader_port" \
-        GRADER_CONCURRENCY=2 GRADER_KEY="$GRADER_KEY" "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/grader/server.py"
-    _native_wait_http grader "$GRADER_URL/ready" 8 || {
-        _err "The local sandbox did not start. See $NATIVE_LOG_DIR/grader.log."
-        return 1
-    }
-}
-
 _native_wait_http() {
     local name="$1" url="$2" tries="${3:-30}" i=0
     local code
     local headers=()
     case "$name" in
-        grader) headers=(-H @-) ;;
         django) headers=(-H "X-Forwarded-Proto: https") ;;
     esac
     while [ "$i" -lt "$tries" ]; do
-        code="$(curl -fsS -o /dev/null -w '%{http_code}' -m 7 "${headers[@]}" "$url" \
-            2>/dev/null <<< "Authorization: Bearer ${GRADER_KEY:-}" || true)"
+        code="$(curl -fsS -o /dev/null -w '%{http_code}' -m 7 "${headers[@]}" "$url" 2>/dev/null || true)"
         if [[ "$code" == 2?? || ( "$name" == caddy && "$code" == 301 ) ]]; then
             _ok "${name} is up"
             return 0
@@ -1116,7 +1049,7 @@ cmd_clean() {
         rm -rf "$LABCAST_STATE_DIR"
         echo "+ Stopped and logs wiped."
         echo "  Run LOCAL_TESTING=1 ./labcast setup to reinstall the local tools."
-        echo "  The SQLite database is kept. The local grader's PostgreSQL data was removed."
+        echo "  The SQLite database is kept."
         return 0
     fi
     if _production_mode; then
@@ -1131,13 +1064,11 @@ cmd_clean() {
 
 cmd_up_native() {
     echo "Starting LabCast directly (LOCAL_TESTING)..."
-    case "${1:-}" in
-        ""|--grader) ;;
-        *) _err "Usage: LOCAL_TESTING=1 ./labcast up [--grader]"; return 1 ;;
-    esac
+    if [ "$#" != 0 ]; then
+        _err "Usage: LOCAL_TESTING=1 ./labcast up"; return 1
+    fi
 
     _native_check_deps || return 1
-    _native_grader_deps || return 1
     if [ ! -x "$NATIVE_VENV/bin/python" ]; then
         _err "Python environment missing. Run LOCAL_TESTING=1 ./labcast setup."
         return 1
@@ -1173,7 +1104,6 @@ cmd_up_native() {
     export ALLOWED_HOSTS="${allowed_hosts:+$allowed_hosts,}localhost,127.0.0.1${local_ip:+,$local_ip}${DOMAIN:+,$DOMAIN}"
 
     export LIVEKIT_KEYS="${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
-    _native_grader || { _native_stop; return 1; }
     _native_launch livekit livekit-server --config "${LABCAST_STATE_DIR}/livekit.yaml"
     local livekit_bind="${LIVEKIT_BIND:-$(_env_get LIVEKIT_BIND "$ENV_FILE" 2>/dev/null || true)}"
     if [ -z "$livekit_bind" ]; then
@@ -1234,7 +1164,7 @@ cmd_up() {
     fi
     if _production_mode; then
         if [ "$#" != 0 ]; then
-            _err 'Use ./labcast up for production or LOCAL_TESTING=1 ./labcast up --grader.'
+            _err 'Use ./labcast up for production or LOCAL_TESTING=1 ./labcast up.'
             return 1
         fi
         _production_service start

@@ -24,8 +24,8 @@ and exam result exports.
 | --------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | [Local Docker](#local-docker)                       | Development and classroom broadcast testing       | Caddy, Django, LiveKit, and SQLite                                                    |
 | [Local without Docker](#local-without-docker)       | Development with native processes                 | Caddy, Django, LiveKit, and a separate SQLite database                                |
-| [Production or staging](#production-or-staging)     | Public access and verified exams                  | Caddy, Django, LiveKit, PostgreSQL, Redis, and a worker connected to a private grader |
-| [Verified exams on a LAN](#verified-exams-on-a-lan) | Exams in classrooms with no internet during class | The production stack with local DNS, trusted HTTPS, and a LAN grader                  |
+| [Production or staging](#production-or-staging)     | Public access and exams                           | Caddy, Django, LiveKit, PostgreSQL, Redis, and a worker                               |
+| [Exams on a LAN](#exams-on-a-lan)                   | Exams in classrooms with no internet during class | The production stack with local DNS and trusted HTTPS                                 |
 
 Caddy is the browser entry point for pages and LiveKit signaling at
 `/livekit`. Browsers exchange WebRTC media directly with LiveKit, with TURN
@@ -73,8 +73,7 @@ with the server running.
 Open [the local portal](http://localhost/accounts/login/), choose
 **Teacher Sign In**, and enter `teacher@example.test` and the test password.
 Use a separate browser profile or private window to test student guest access.
-The default local stack supports broadcasts, practice, and exam authoring.
-Starting an exam requires the [local background grader](#test-verified-exams-locally) or the [verified deployment](#production-or-staging).
+The default local stack supports broadcasts, practice, and exams.
 
 ### Use LabCast from another device
 
@@ -166,12 +165,9 @@ LOCAL_TESTING=1 ./labcast setup
 LOCAL_TESTING=1 ./labcast up
 ```
 
-This starts the local grading service in the background alongside Caddy,
-LiveKit, and Django using SQLite. Open the test portal at `http://127.0.0.1:8080`.
-The launcher generates the shared key in `.labcast/grader.key` and configures
-the URL automatically. Start an exam and submit a sample answer as a
-guest.
-For real student submissions, use the production grader on a private host.
+This starts Caddy, LiveKit, and Django in the background using SQLite. Open the
+test portal at `http://127.0.0.1:8080`. Start an exam and submit a sample answer
+as a guest.
 
 | Listener                   | Default | Override            |
 | -------------------------- | ------- | ------------------- |
@@ -190,8 +186,7 @@ SQLite files.
 
 Use a Linux VM with systemd, a stable public address, and a DNS name for
 LabCast. Setup needs administrator access to register and enable the system
-service. Deploy the grader on a private Linux VM with Docker and the gVisor
-`runsc` runtime. Set up SMTP for invitations, verification, and password resets.
+service. Set up SMTP for invitations, verification, and password resets.
 If you enable Google sign-in, register this OAuth callback for each deployment hostname.
 
 ```text
@@ -206,12 +201,11 @@ https://<host>/accounts/auth/google/login/callback/
 ./labcast manage bootstrap_operator --email operator@example.edu
 ```
 
-The wizard asks for the public hostname, IPv4 media address, private grader
-URL, and optional SMTP, Google OAuth, and coturn settings. It generates the
-Django, PostgreSQL, and LiveKit credentials and can generate a key for a new
-grader. Use the same `GRADER_KEY` on the grader host. The wizard writes a
-protected `.env`. If you already keep production settings elsewhere, export
-`LABCAST_ENV_FILE=/secure/location/labcast.env` before running the commands.
+The wizard asks for the public hostname, IPv4 media address, and optional
+SMTP, Google OAuth, and coturn settings. It generates the Django, PostgreSQL,
+and LiveKit credentials and writes a protected `.env`. If you already keep
+production settings elsewhere, export `LABCAST_ENV_FILE=/secure/location/labcast.env`
+before running the commands.
 
 Setup enables `labcast.service` for future boots. `./labcast up` starts it
 using [compose.production.yml](compose.production.yml). A one-off service
@@ -223,28 +217,25 @@ its volumes. After rerunning setup on a running deployment, use
 Caddy uses TCP 80 for HTTP and TCP 443 for HTTPS. LiveKit accepts media on TCP
 7881 and UDP 7882. For TURN fallback, configure coturn with trusted TLS on
 TCP 5349 on the same hostname. Keep Django, LiveKit signaling, PostgreSQL,
-and Redis on the private Compose network. Allow access to the grader's
-TCP 8090 only from the application host.
+and Redis on the private Compose network.
 
 Check `/ready/` over HTTPS to confirm Django can reach PostgreSQL and Redis.
-Verify the private grader separately. Sign in with the operator email once
-bootstrap completes and use **Teacher invitations** in the account menu.
-Enter a legacy teacher's username when inviting that account to preserve
-its batches, classes, and exams.
+Sign in with the operator email once bootstrap completes and use
+**Teacher invitations** in the account menu. Enter a legacy teacher's username
+when inviting that account to preserve its batches, classes, and exams.
 
 Keep the deployment private until you have verified SMTP and configured
-OAuth, screen sharing and TURN, sandbox grading in all four languages, backup
-and restore, and the launch load and usability targets. Follow the
-[production runbook](docs/production.md) for grader setup, ports, migration,
-rollback, monitoring, and release tests.
+OAuth, screen sharing and TURN, backup and restore, and the launch load and
+usability targets. Follow the [production runbook](docs/production.md) for
+ports, migration, rollback, monitoring, and release tests.
 
-## Verified exams on a LAN
+## Exams on a LAN
 
-Run the production stack and grader on the LAN. Point the LabCast hostname
-to the LAN server in local DNS and set `LIVEKIT_NODE_IP` to its reachable LAN
-address. Use Caddy's internal CA and install the root certificate on
-classroom devices. The [verified LAN procedure](docs/production.md#staging-infrastructure)
-covers the Caddy configuration override and certificate setup.
+Run the production stack on the LAN. Point the LabCast hostname to the LAN
+server in local DNS and set `LIVEKIT_NODE_IP` to its reachable LAN address.
+Use Caddy's internal CA and install the root certificate on classroom devices.
+The [LAN procedure](docs/production.md#staging-infrastructure) covers the
+Caddy configuration override and certificate setup.
 
 Build or preload the images before taking the network offline. Previously
 verified teachers can sign in with email and password offline. Google
@@ -276,11 +267,9 @@ sign-in and email delivery depend on access to those services.
    questions with a prompt and at least one visible sample case. Add
    hidden tests as needed. Use **Publish & Start** to lock the questions and
    open the exam.
-5. **Turn in and review.** Students can run samples, save drafts in Python,
-   C, C++, or Java, and turn in their latest saved work. The grader
-   evaluates submissions and the teacher can check progress, review
-   results, and export grades. Historical browser grades are marked
-   unverified.
+5. **Turn in and review.** Students can save drafts in Python, C, C++,
+   or Java, and turn in their latest saved work. The teacher can check
+   progress, review code submissions, and export answers.
 
 | Page                             | Path                                                    |
 | -------------------------------- | ------------------------------------------------------- |
@@ -324,8 +313,8 @@ uv run pytest
 uv run manage.py makemigrations
 ```
 
-Django code lives in `backend/`, proxy settings in `caddy/`, media settings
-in `livekit/`, and the isolated grading service in `grader/`.
+Django code lives in `backend/`, proxy settings in `caddy/`, and media settings
+in `livekit/`.
 
 ## License
 

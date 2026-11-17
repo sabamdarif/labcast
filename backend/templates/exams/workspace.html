@@ -104,7 +104,7 @@
   </div>
 
   <div class="flex items-center gap-1">
-    <span class="text-xs text-muted" id="exam-progress-text">0 / {{ questions|length }} Solved</span>
+    <span class="text-xs text-muted" id="exam-progress-text">0 / {{ questions|length }} Answered</span>
     <button type="button" class="btn btn-sm btn-primary" id="btn-submit-exam" data-action="openFinishExamModal">
       <i class="fa-solid fa-paper-plane"></i> Submit Exam
     </button>
@@ -148,10 +148,9 @@
           <option value="{{ lang }}">{{ lang|upper }}</option>
           {% endfor %}
         </select>
-        <button type="button" id="btn-run" class="btn btn-primary btn-sm" title="Run test cases">
-          <i class="fa-solid fa-play"></i> Run samples
+        <button type="button" id="btn-submit-code" class="btn btn-primary btn-sm">
+          <i class="fa-solid fa-cloud-arrow-up"></i> Submit code
         </button>
-        <button type="button" id="btn-submit-code" class="btn btn-outline btn-sm">Submit code</button>
         <span id="run-status" class="run-status-text" role="status"></span>
       </div>
       <div class="toolbar-right">

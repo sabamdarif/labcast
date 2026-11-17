@@ -4,7 +4,6 @@
 
 import re
 from datetime import timedelta
-from unittest.mock import Mock
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -19,8 +18,7 @@ from accounts.models import TeacherInvitation, User
 from broadcast.token import student_identity, student_token
 from classes.guest import CLASS_SESSION, signaling_binding
 from classes.models import Batch, BatchStudent, ClassStatus, LabClass
-from exams.grading import grade
-from exams.models import Exam, ExamQuestion, ExamStatus, GradeAttempt, GradeStatus, QuestionTestCase
+from exams.models import Exam, ExamQuestion, ExamStatus, QuestionTestCase
 
 from .conftest import private_join
 
@@ -176,43 +174,3 @@ def test_question_save_retry_keeps_identity_and_rejects_stale_revision(client):
     other_tab = {"id": first["id"], "revision": first["revision"], "title": "Other edit"}
     assert client.post(url, other_tab, content_type="application/json").status_code == 409
 
-
-def test_grader_only_commits_latest_verdict_and_redacts_hidden_output(
-    client, settings, monkeypatch,
-):
-    settings.GRADER_URL = "http://grader.local"
-    settings.GRADER_KEY = "test"
-    teacher = User.objects.create_user("teacher", is_teacher=True)
-    batch = Batch.objects.create(teacher=teacher, name="2025-29")
-    student = BatchStudent.objects.create(batch=batch, roll_number="R1", name="Student")
-    exam = Exam.objects.create(teacher=teacher, batch=batch, status=ExamStatus.ACTIVE)
-    question = ExamQuestion.objects.create(exam=exam, title="Sum", function_name="main")
-    QuestionTestCase.objects.create(question=question, expected_output="secret", is_hidden=True)
-    private_join(client, exam, student.roll_number)
-    participant = exam.participants.get()
-    older, current = [
-        GradeAttempt.objects.create(
-            participant=participant, question=question, request_id=uuid4(),
-            language="python", code=source,
-        )
-        for source in ("print('first')", "print('latest')")
-    ]
-    response = Mock()
-    response.json.return_value = {
-        "passed": True,
-        "results": [{"passed": False, "actual_output": "secret", "error": "secret"}],
-    }
-    post = Mock(return_value=response)
-    monkeypatch.setattr("exams.grading.requests.post", post)
-    grade(current.pk)
-    grade(older.pk)
-    grade(current.pk)
-    current.refresh_from_db()
-    assert current.status == GradeStatus.GRADED
-    submission = participant.submissions.get()
-    assert submission.verified and not submission.passed
-    assert submission.code == current.code
-    assert submission.test_results == [{"passed": False, "is_hidden": True}]
-    url = reverse("exams:session-status-api", args=[exam.code])
-    assert b"secret" not in client.get(url, {"attempt": current.pk}).content
-    assert post.call_count == 2

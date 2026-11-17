@@ -290,7 +290,7 @@ class ExamParticipant(models.Model):
 
 
 class ExamSubmission(models.Model):
-    """A student's solution and test results for a specific question."""
+    """A student's solution for a specific question."""
 
     participant = models.ForeignKey(
         ExamParticipant,
@@ -304,9 +304,6 @@ class ExamSubmission(models.Model):
     )
     language = models.CharField(max_length=20)
     code = models.TextField()
-    passed = models.BooleanField(default=False)
-    verified = models.BooleanField(default=False)
-    test_results = models.JSONField(default=list, blank=True)
     submitted_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -319,8 +316,7 @@ class ExamSubmission(models.Model):
         ]
 
     def __str__(self) -> str:
-        status_text = "Passed" if self.passed else "Failed"
-        return f"{self.participant.roll_number} - {self.question.title} [{status_text}]"
+        return f"{self.participant.roll_number} - {self.question.title}"
 
 
 class InfractionType(models.TextChoices):
@@ -372,27 +368,3 @@ class ExamDraft(models.Model):
             models.UniqueConstraint(fields=["participant", "question"], name="unique_exam_draft")
         ]
 
-
-class GradeStatus(models.TextChoices):
-    QUEUED = "queued", "Queued"
-    RUNNING = "running", "Running"
-    GRADED = "graded", "Graded"
-    ERROR = "error", "Grader unavailable"
-
-
-class GradeAttempt(models.Model):
-    """Immutable source with a verdict produced by the private grader."""
-
-    participant = models.ForeignKey(ExamParticipant, on_delete=models.CASCADE)
-    question = models.ForeignKey(ExamQuestion, on_delete=models.CASCADE)
-    request_id = models.UUIDField(unique=True, editable=False)
-    language = models.CharField(max_length=20)
-    code = models.TextField()
-    samples_only = models.BooleanField(default=False)
-    status = models.CharField(max_length=12, choices=GradeStatus, default=GradeStatus.QUEUED)
-    results = models.JSONField(default=list)
-    passed = models.BooleanField(default=False)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        indexes = [models.Index(fields=["participant", "question", "-id"])]

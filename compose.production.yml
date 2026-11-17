@@ -14,8 +14,6 @@ x-app: &app
     POSTGRES_HOST: db
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
     REDIS_URL: redis://cache:6379/0
-    GRADER_URL: ${GRADER_URL:?Set private grader URL}
-    GRADER_KEY: ${GRADER_KEY:?Set grader key}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     EMAIL_HOST: ${EMAIL_HOST:-localhost}
@@ -52,7 +50,7 @@ services:
   worker:
     <<: *app
     restart: unless-stopped
-    command: ["/opt/labcast/bin/python", "manage.py", "procrastinate", "worker", "--queues", "grading,maintenance", "--concurrency", "${GRADER_CONCURRENCY:-16}"]
+    command: ["/opt/labcast/bin/python", "manage.py", "procrastinate", "worker", "--queues", "maintenance", "--concurrency", "${WORKER_CONCURRENCY:-4}"]
     depends_on:
       migrate:
         condition: service_completed_successfully

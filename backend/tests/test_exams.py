@@ -253,9 +253,7 @@ def test_author_question_without_inputs(client, teacher, batch):
 
 
 @pytest.mark.django_db
-def test_publish_validation_and_start(client, teacher, batch, settings, monkeypatch):
-    settings.GRADER_URL = "http://grader.local"
-    settings.GRADER_KEY = "test"
+def test_publish_validation_and_start(client, teacher, batch):
     client.force_login(teacher)
     exam = Exam.objects.create(teacher=teacher, batch=batch, title="Algorithm Test")
 
@@ -272,12 +270,6 @@ def test_publish_validation_and_start(client, teacher, batch, settings, monkeypa
     assert exam.status == ExamStatus.DRAFT
 
     QuestionTestCase.objects.create(question=q, order=1, expected_output="42")
-    monkeypatch.setattr("exams.views.grader_ready", lambda: False)
-    client.post(publish_url)
-    exam.refresh_from_db()
-    assert exam.status == ExamStatus.DRAFT
-
-    monkeypatch.setattr("exams.views.grader_ready", lambda: True)
     resp = client.post(publish_url)
     assert resp.status_code == 302
     exam.refresh_from_db()
@@ -316,16 +308,7 @@ def test_student_join_by_pin_unified(client, batch):
 
 
 @pytest.mark.django_db
-def test_student_submit_and_finish_exam(client, batch, monkeypatch, settings):
-    from unittest.mock import Mock
-    from uuid import uuid4
-
-    from exams.tasks import evaluate
-
-    settings.GRADER_URL = "http://grader.local"
-    settings.GRADER_KEY = "test"
-    enqueue = Mock()
-    monkeypatch.setattr(evaluate, "defer", enqueue)
+def test_student_submit_and_finish_exam(client, batch):
     exam = Exam.objects.create(
         teacher=batch.teacher, batch=batch, title="Live Exam", status=ExamStatus.ACTIVE,
     )
@@ -335,21 +318,16 @@ def test_student_submit_and_finish_exam(client, batch, monkeypatch, settings):
     url = reverse("exams:submit-api", kwargs={"code": exam.code})
     payload = {
         "question_id": question.pk, "language": "python", "code": "print(10)",
-        "request_id": str(uuid4()), "passed": True, "test_results": [{"passed": True}],
     }
-    first = client.post(url, payload, content_type="application/json")
     draft = {**payload, "action": "draft", "code": "print(11)"}
     assert client.post(url, draft, content_type="application/json").status_code == 200
-    retry = client.post(url, payload, content_type="application/json")
-    assert first.status_code == retry.status_code == 202
-    assert first.json() == retry.json()
     assert participant.drafts.get().code == "print(11)"
-    enqueue.assert_called_once()
-    assert not participant.submissions.exists()
+    submit = {**payload, "action": "submit", "code": "print(42)"}
+    assert client.post(url, submit, content_type="application/json").status_code == 200
+    assert participant.submissions.get().code == "print(42)"
     client.post(reverse("exams:finish", kwargs={"code": exam.code}))
     participant.refresh_from_db()
     assert participant.status == ParticipantStatus.SUBMITTED
-    assert enqueue.call_count == 2
 
 
 @pytest.mark.django_db
@@ -377,7 +355,6 @@ def test_teacher_monitoring_and_csv_export(client, teacher, batch):
         question=q1,
         language="python",
         code="print('OK')",
-        passed=True, verified=True,
     )
 
     poll_url = reverse("exams:api-submissions", kwargs={"pk": exam.pk})
@@ -661,34 +638,3 @@ def test_exam_end_auto_submits_unsubmitted_students(client, teacher, batch):
     assert not p1.submissions.exists()
     assert not p2_locked.submissions.exists()
 
-
-@pytest.mark.django_db(transaction=True)
-def test_sqlite_queue_grade_spawns_thread(batch, monkeypatch, settings):
-    import time
-
-    from exams.grading import queue_grade
-    from exams.models import Exam, ExamParticipant, ExamQuestion, ExamStatus
-
-    settings.GRADER_URL = "http://grader.local"
-    settings.GRADER_KEY = "test"
-    exam = Exam.objects.create(
-        teacher=batch.teacher, batch=batch, title="Thread Exam", status=ExamStatus.ACTIVE,
-    )
-    question = ExamQuestion.objects.create(exam=exam, title="Q1", function_name="main")
-    student = batch.students.create(roll_number="21BCS099", name="Test Student")
-    participant = ExamParticipant.objects.create(
-        exam=exam, student=student, roll_number=student.roll_number, name=student.name,
-    )
-    called = []
-
-    def fake_grade(attempt_id):
-        called.append(attempt_id)
-
-    monkeypatch.setattr("exams.grading.grade", fake_grade)
-    attempt, created = queue_grade(participant, question, "python", "print(1)")
-    assert created
-    for _ in range(50):
-        if called:
-            break
-        time.sleep(0.02)
-    assert called == [attempt.pk]

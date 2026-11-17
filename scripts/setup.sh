@@ -69,19 +69,6 @@ _setup_packages() {
         { _err "Install these dependencies and rerun setup: ${packages[*]}."; return 1; }
 }
 
-_setup_grader_packages() {
-    local tool packages=()
-    for tool in "$@"; do
-        case "$tool" in
-            bwrap) packages+=(bubblewrap) ;;
-            prlimit) packages+=(util-linux) ;;
-            gcc | g++) packages+=(g++:gcc) ;;
-            java | javac) packages+=(default-jdk-headless:jdk-openjdk) ;;
-        esac
-    done
-    _setup_packages "${packages[@]}"
-}
-
 _setup_docker() {
     local mode="$1" packages=() docker_package=docker.io compose_package=docker-compose-v2
     local buildx_package=docker-buildx
@@ -158,7 +145,6 @@ _setup_native() {
         _native_deps || return 1
     fi
     _native_check_deps || return 1
-    _native_grader_deps install || return 1
     _native_python_env
 }
 
@@ -265,7 +251,7 @@ _setup_smtp() {
 }
 
 _setup_production_env() {
-    local host address detected grader_url grader_key slots turn_secret
+    local host address detected turn_secret
     local hostname_pattern='^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$'
     _setup_input host 'Public DNS hostname for LabCast (without https:// or a port)' "$hostname_pattern" \
         "$(_env_get LABCAST_PUBLIC_HOST "$setup_env")" || return 1
@@ -278,22 +264,6 @@ _setup_production_env() {
         _dialog --msgbox 'Enter a valid IPv4 address.' 0 \
             "$(_dialog_width 'Enter a valid IPv4 address.')" || { _clear_screen; return 1; }
     done
-    while true; do
-        _setup_input grader_url 'Private grader URL (for example http://10.0.0.20:8090)' \
-            '^https?://([A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:]+\])(:[0-9]{1,5})?/?$' \
-            "${grader_url:-$(_env_get GRADER_URL "$setup_env")}" || return 1
-        if [[ ! "$grader_url" =~ :([0-9]+)/*$ ]] ||
-            (( 10#${BASH_REMATCH[1]} >= 1 && 10#${BASH_REMATCH[1]} <= 65535 )); then
-            break
-        fi
-        _dialog --msgbox 'Enter a grader URL with a port from 1 to 65535.' 0 \
-            "$(_dialog_width 'Enter a grader URL with a port from 1 to 65535.')" || { _clear_screen; return 1; }
-    done
-    _setup_optional_input grader_key 'Shared key from the private grader (32 characters or more). Leave blank to keep the current key or generate one for a new grader.' \
-        '^([[:graph:]]{32,})?$' '' --passwordbox || return 1
-    slots="$(_env_get GRADER_CONCURRENCY "$setup_env")"
-    _setup_input slots 'Number of simultaneous sandboxes supported by the private grader' \
-        '^[1-9][0-9]{0,3}$' "${slots:-16}" || return 1
     _setup_smtp || return 1
     _setup_google_oauth || return 1
     _setup_optional_input turn_secret 'Shared secret from the coturn relay (leave blank to keep the current value or skip TURN)' \
@@ -302,11 +272,7 @@ _setup_production_env() {
         _env_put LABCAST_PUBLIC_HOST "$host" "$setup_env" &&
         _env_put LIVEKIT_NODE_IP "$address" "$setup_env" &&
         _env_put LIVEKIT_URL "ws://livekit:7880" "$setup_env" &&
-        _env_put GRADER_URL "${grader_url%/}" "$setup_env" &&
-        _env_put GRADER_CONCURRENCY "$slots" "$setup_env" &&
-        _setup_save_input GRADER_KEY "$grader_key" &&
         _setup_save_input TURN_SECRET "$turn_secret" &&
-        _setup_secret GRADER_KEY 32 &&
         _setup_secret POSTGRES_PASSWORD 32
 }
 
@@ -355,13 +321,6 @@ _setup_local_env() {
         _env_put LIVEKIT_URL "ws://127.0.0.1:${HOST_LIVEKIT_PORT:-7880}" "$setup_env" || return 1
         _env_put DJANGO_BIND "127.0.0.1" "$setup_env" || return 1
         _env_put LIVEKIT_BIND "127.0.0.1" "$setup_env" || return 1
-        _env_put GRADER_BIND "127.0.0.1" "$setup_env" || return 1
-        _env_put GRADER_PORT "${HOST_GRADER_PORT:-8090}" "$setup_env" || return 1
-        local grader_url="http://127.0.0.1:${HOST_GRADER_PORT:-8090}"
-        _env_put GRADER_URL "$grader_url" "$setup_env" || return 1
-        if [ -s "$LABCAST_STATE_DIR/grader.key" ] && [ -z "$(_env_get GRADER_KEY "$setup_env")" ]; then
-            _env_put GRADER_KEY "$(cat "$LABCAST_STATE_DIR/grader.key")" "$setup_env" || return 1
-        fi
     fi
     hosts="$(printf '%s\n' "localhost,127.0.0.1${hosts:+,$hosts}" | tr ',' '\n' | awk '!seen[$0]++' | paste -sd, -)"
     _env_put CLOUDFLARE_TURN_KEY_ID "$turn_id" "$setup_env" &&
@@ -429,7 +388,7 @@ _setup_service() (
 cmd_setup() (
     local mode=production target source_env setup_env packages=()
     case "$LOCAL_TESTING:${1:-}:$#" in
-        1::0|1:--grader:1) mode=local ;;
+        1::0) mode=local ;;
         0::0) ;;
         0:--lan:1) mode=lan ;;
         *) _err 'Use ./labcast setup [--lan] or LOCAL_TESTING=1 ./labcast setup.'; return 1 ;;
@@ -445,10 +404,6 @@ cmd_setup() (
     if [ "$mode" = production ] &&
         { ! command -v systemctl >/dev/null || [ ! -d /run/systemd/system ]; }; then
         _err 'Production setup requires a running systemd system manager.'
-        return 1
-    fi
-    if [ "$grading" = 1 ] && [ "$EUID" = 0 ]; then
-        _err 'Run local grader setup as a regular user so PostgreSQL can start.'
         return 1
     fi
     if ! command -v dialog >/dev/null; then
@@ -502,11 +457,6 @@ cmd_setup() (
     _setup_secret SECRET_KEY 48 && _setup_secret LIVEKIT_API_KEY 16 &&
         _setup_secret LIVEKIT_API_SECRET 32 || return 1
     if [ "$mode" = local ]; then
-        _setup_secret GRADER_KEY 32 || return 1
-        local saved_grader_key
-        saved_grader_key="$(_env_get GRADER_KEY "$setup_env")" || return 1
-        mkdir -p "$LABCAST_STATE_DIR"
-        (umask 077; printf '%s' "$saved_grader_key" >"$LABCAST_STATE_DIR/grader.key") || return 1
         _setup_native || return 1
     else
         _setup_docker "$mode" || return 1
@@ -529,7 +479,4 @@ cmd_setup() (
         start="LOCAL_TESTING=1 $start"
     fi
     _ok "Saved $target. Start with $start."
-    if [ "$mode" = production ]; then
-        _info 'Use the same GRADER_KEY on the private grader host.'
-    fi
 )

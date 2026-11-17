@@ -21,7 +21,6 @@
   const markdownViewEl = document.getElementById("question-markdown-view");
   const sampleCasesEl = document.getElementById("sample-cases-container");
   const langSelect = document.getElementById("code-language");
-  const runBtn = document.getElementById("btn-run");
   const resetCodeBtn = document.getElementById("btn-reset-code");
   const runStatus = document.getElementById("run-status");
 
@@ -159,7 +158,6 @@
   const draftTimers = new Map();
   const dirty = new Map();
   let writes = Promise.resolve();
-  let pendingAttempt = null;
 
   function getSavedCode(q, lang) {
     const saved = dirty.get(q.id) || { language: q.submitted_language, code: q.submitted_code };
@@ -279,7 +277,7 @@
       monacoInstance.addCommand(
         monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter,
         function () {
-          if (runBtn) runBtn.click();
+          if (submitBtn) submitBtn.click();
         },
       );
     });
@@ -411,17 +409,18 @@
 
   function renderNavigationPills() {
     pillsContainer.innerHTML = "";
-    let solvedCount = 0;
+    let answeredCount = 0;
 
     questions.forEach((q, idx) => {
-      if (q.passed) solvedCount++;
+      const isAnswered = Boolean(q.submitted || (q.submitted_code && q.submitted_code.trim()));
+      if (isAnswered) answeredCount++;
       const pill = document.createElement("button");
       pill.type = "button";
       pill.className =
         "q-pill" +
         (idx === activeQIndex ? " active" : "") +
-        (q.passed ? " passed" : "");
-      pill.innerHTML = `<span>Q${idx + 1}</span>${q.passed ? '<i class="fa-solid fa-check"></i>' : ""}`;
+        (isAnswered ? " passed" : "");
+      pill.innerHTML = `<span>Q${idx + 1}</span>${isAnswered ? '<i class="fa-solid fa-check"></i>' : ""}`;
       pill.title = q.title || `Question ${idx + 1}`;
       pill.addEventListener("click", () => {
         selectQuestion(idx);
@@ -429,7 +428,7 @@
       pillsContainer.appendChild(pill);
     });
 
-    progressTextEl.textContent = `${solvedCount} / ${questions.length} Solved`;
+    progressTextEl.textContent = `${answeredCount} / ${questions.length} Answered`;
   }
 
   function selectQuestion(idx) {
@@ -535,120 +534,34 @@
 
   const submitBtn = document.getElementById("btn-submit-code");
 
-  async function run(action) {
+  async function submitActiveCode() {
     if (!monacoInstance || !questions[activeQIndex] || isSessionLocked) return;
     const q = questions[activeQIndex];
     const source = {
-      action,
+      action: "submit",
       question_id: q.id,
       language: langSelect.value,
       code: monacoInstance.getValue(),
     };
-    runBtn.disabled = submitBtn.disabled = true;
-    runStatus.textContent = "Sending…";
+    if (submitBtn) submitBtn.disabled = true;
+    runStatus.textContent = "Saving…";
     try {
       await flushDrafts();
-      const fingerprint = JSON.stringify(source);
-      if (lastRequest?.fingerprint !== fingerprint) {
-        lastRequest = { fingerprint, request_id: crypto.randomUUID() };
-      }
-      const result = await sendSource({ ...source, request_id: lastRequest.request_id });
-      lastRequest = null;
-      pendingAttempt = { id: result.id, question: q, action };
-      runStatus.textContent = "Queued";
+      await sendSource(source);
+      q.submitted = true;
+      q.submitted_code = source.code;
+      q.submitted_language = source.language;
+      runStatus.textContent = "Submitted";
+      renderNavigationPills();
     } catch (error) {
       runStatus.textContent = error.message;
-      runBtn.disabled = submitBtn.disabled = false;
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
   }
 
-  let lastRequest = null;
-  runBtn.addEventListener("click", () => run("samples"));
-  submitBtn.addEventListener("click", () => run("submit"));
-
-  function renderGrade(attempt, pending) {
-    const graded = attempt.status === "graded";
-    runStatus.textContent = graded
-      ? (attempt.passed ? "Passed" : "Some tests failed")
-      : "Grader unavailable. You can retry.";
-    if (pending.action === "submit" && graded) {
-      pending.question.passed = attempt.passed;
-      renderNavigationPills();
-    }
-    if (questions[activeQIndex] === pending.question) {
-      tabResultsBtn.click();
-      resultStatusBanner.textContent = runStatus.textContent;
-      lastTestResults = (attempt.results || []).filter((test) => !test.is_hidden);
-      activeResultCaseIndex = 0;
-      resultCaseTabsContainer.replaceChildren();
-      resultCaseTabsContainer.style.display = lastTestResults.length ? "flex" : "none";
-      resultCaseDetail.textContent = "";
-      lastTestResults.forEach((test, index) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "leetcode-case-btn";
-        button.textContent = `Sample ${index + 1} ${test.passed ? "passed" : "failed"}`;
-        button.addEventListener("click", () => {
-          activeResultCaseIndex = index;
-          renderResultTabsSelection();
-          renderActiveResultCaseDetail(pending.question);
-        });
-        resultCaseTabsContainer.append(button);
-      });
-      renderActiveResultCaseDetail(pending.question);
-    }
-    runBtn.disabled = submitBtn.disabled = false;
-  }
-
-  function renderResultTabsSelection() {
-    const btns = resultCaseTabsContainer.querySelectorAll("button");
-    btns.forEach((btn, idx) => {
-      btn.className =
-        "leetcode-case-btn" + (idx === activeResultCaseIndex ? " active" : "");
-    });
-  }
-
-  function renderActiveResultCaseDetail(q) {
-    if (!lastTestResults || !lastTestResults[activeResultCaseIndex]) return;
-    const r = lastTestResults[activeResultCaseIndex];
-
-    let inputHtml = "";
-    if (q.takes_input !== false) {
-      const params = q.parameters || [];
-      if (params.length > 0) {
-        params.forEach((p) => {
-          const val =
-            r.input_params && r.input_params[p.name] !== undefined
-              ? r.input_params[p.name]
-              : "";
-          inputHtml += `
-            <div class="leetcode-label">${escapeHtml(p.name)} =</div>
-            <div class="leetcode-box">${escapeHtml(val || "(none)")}</div>
-          `;
-        });
-      } else {
-        inputHtml = `
-          <div class="leetcode-label">input =</div>
-          <div class="leetcode-box">${escapeHtml(r.input_data || "(none)")}</div>
-        `;
-      }
-    } else {
-      inputHtml = `
-        <div class="leetcode-label">input =</div>
-        <div class="leetcode-box">(No input required)</div>
-      `;
-    }
-
-    const outputColor = r.passed ? "var(--success)" : "var(--destructive)";
-    resultCaseDetail.innerHTML = `
-      ${inputHtml}
-      <div class="leetcode-label">output =</div>
-      <div class="leetcode-box" style="color: ${outputColor}; font-weight: 600;">${escapeHtml(r.actual_output || "(No output)")}</div>
-      <div class="leetcode-label">expected =</div>
-      <div class="leetcode-box">${escapeHtml(r.expected_output || "")}</div>
-      ${r.stdout ? `<div class="leetcode-label">stdout =</div><div class="leetcode-box">${escapeHtml(r.stdout)}</div>` : ""}
-      ${r.error ? `<div class="leetcode-label" style="color: var(--destructive);">error =</div><div class="leetcode-box" style="color: var(--destructive);">${escapeHtml(r.error)}</div>` : ""}
-    `;
+  if (submitBtn) {
+    submitBtn.addEventListener("click", submitActiveCode);
   }
 
   window.openFinishExamModal = function () {
@@ -656,10 +569,12 @@
     const msgEl = document.getElementById("finish-exam-modal-msg");
     const confirmBtn = document.getElementById("btn-confirm-finish");
 
-    const solvedCount = questions.filter((q) => q.passed).length;
+    const answeredCount = questions.filter(
+      (q) => q.submitted || (q.submitted_code && q.submitted_code.trim())
+    ).length;
     const totalCount = questions.length;
 
-    msgEl.textContent = `${solvedCount} of ${totalCount} questions have passed grading. Turn in the current answers, including partial work?`;
+    msgEl.textContent = `${answeredCount} of ${totalCount} questions submitted. Turn in the exam now? You cannot modify your answers after submitting.`;
     confirmBtn.disabled = false;
 
     if (modal) modal.style.display = "flex";
@@ -1051,9 +966,7 @@
 
   async function poll() {
     try {
-      const url = new URL(data.sessionStatusUrl, location.href);
-      if (pendingAttempt) url.searchParams.set("attempt", pendingAttempt.id);
-      const response = await fetch(url, { cache: "no-store" });
+      const response = await fetch(data.sessionStatusUrl, { cache: "no-store" });
       if (response.status === 401 || response.status === 403) {
         location.reload();
         return;
@@ -1064,18 +977,7 @@
         return;
       }
       showLock(result.is_locked, result.lock_reason);
-      const attempt = result.attempts?.[0];
-      if (attempt && pendingAttempt?.id === attempt.id) {
-        if (attempt.status === "graded" || attempt.status === "error") {
-          renderGrade(attempt, pendingAttempt);
-          pendingAttempt = null;
-        } else {
-          runStatus.textContent = attempt.status === "running" ? "Running tests…" : "Queued";
-        }
-      }
-    } catch (_) {
-      if (pendingAttempt) runStatus.textContent = "Waiting for connection…";
-    }
+    } catch (_) {}
     setTimeout(poll, (document.hidden ? 10000 : 3000) + Math.random() * 1200);
   }
 
