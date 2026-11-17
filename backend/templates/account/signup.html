@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% load static %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Teacher account registration page with email/password and Google OAuth.
+{% endcomment %}
+
+{% block title %}LabCast: Teacher Sign Up{% endblock %}
+{% block body_class %}unified-portal-body{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{% static 'css/landing.css' %}">
+{% endblock %}
+
+{% block layout %}
+  <header class="portal-nav">
+    <div class="portal-nav__inner">
+      <a href="{% url 'accounts:login' %}" class="portal-brand">
+        <span class="portal-brand__icon">
+          <img src="{% static 'images/apple-touch-icon.png' %}" width="30" height="30" alt="LabCast">
+        </span>
+        <span class="portal-brand__text">LabCast</span>
+      </a>
+
+      <div class="portal-nav__actions">
+        <a href="{% url 'accounts:login' %}?role=student" class="portal-nav-link">Student Access</a>
+        <a href="{% url 'accounts:login' %}?role=teacher" class="portal-nav-link">Teacher Sign In</a>
+      </div>
+    </div>
+  </header>
+
+  {% if messages %}
+    <div class="toast-container" id="toast-container">
+      {% for message in messages %}
+        <div class="toast toast--{{ message.tags|default:'info' }}" role="alert">
+          <span class="toast__icon">
+            {% if message.tags == 'success' %}<i class="fa-solid fa-circle-check"></i>
+            {% elif message.tags == 'error' %}<i class="fa-solid fa-circle-xmark"></i>
+            {% elif message.tags == 'warning' %}<i class="fa-solid fa-triangle-exclamation"></i>
+            {% else %}<i class="fa-solid fa-circle-info"></i>{% endif %}
+          </span>
+          <div class="toast__content">
+            <p class="toast__message">{{ message }}</p>
+          </div>
+          <button class="toast__dismiss" aria-label="Dismiss notification"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <main class="portal-wrapper">
+    <div class="portal-card-container">
+      <div class="auth-card">
+        
+        <div class="auth-card__icon-badge">
+          <i class="fa-solid fa-video" style="font-size: 1.5rem; color: #2563eb; margin: 0;"></i>
+        </div>
+
+        <div class="auth-card__header">
+          <h1 class="auth-card__title">Create Teacher Account</h1>
+          <p class="auth-card__subtitle">
+            Sign up with your instructor email to broadcast screens and manage classrooms
+          </p>
+        </div>
+
+        <form class="auth-form active" method="POST" action="{% url 'accounts:signup' %}">
+          {% csrf_token %}
+          {% if redirect_field_value %}
+            <input type="hidden" name="{{ redirect_field_name }}" value="{{ redirect_field_value }}">
+          {% endif %}
+
+          <div class="form-group">
+            <label class="form-label" for="signup-email">Email</label>
+            <input class="form-input" type="email" id="signup-email" name="email"
+                   placeholder="Teacher email address" required autocomplete="email"
+                   value="{{ form.email.value|default:'' }}">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="signup-password1">Password</label>
+            <input class="form-input" type="password" id="signup-password1" name="password1"
+                   placeholder="Create a password" required autocomplete="new-password">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="signup-password2">Confirm Password</label>
+            <input class="form-input" type="password" id="signup-password2" name="password2"
+                   placeholder="Confirm your password" required autocomplete="new-password">
+          </div>
+
+          {% if form.errors %}
+            <div class="form-error-banner">
+              <span class="form-error-icon"><i class="fa-solid fa-circle-exclamation"></i></span>
+              <div>
+                {% for error in form.non_field_errors %}
+                  <p class="form-error-text">{{ error }}</p>
+                {% empty %}
+                  {% for field in form %}
+                    {% for error in field.errors %}
+                      <p class="form-error-text">{{ error }}</p>
+                    {% endfor %}
+                  {% endfor %}
+                {% endfor %}
+              </div>
+            </div>
+          {% endif %}
+
+          <button type="submit" class="btn btn-primary btn-full btn-lg mt-1">
+            <span>Sign Up as Teacher</span>
+            <i class="fa-solid fa-arrow-right btn-arrow"></i>
+          </button>
+        </form>
+
+        <div id="teacher-account-options" style="margin-top: 1rem;">
+          <div class="auth-card-links" style="justify-content: center;">
+            <a href="{% url 'accounts:login' %}?role=teacher" class="auth-card-link">
+              Already have an account? <span class="auth-card-link-primary">Sign in</span>
+            </a>
+          </div>
+          {% if google_enabled %}
+          <form method="post" action="{% url 'google_login' %}">
+            {% csrf_token %}
+            <button class="btn btn-outline btn-full" type="submit">Continue with Google</button>
+          </form>
+          {% endif %}
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <footer class="portal-footer">
+    <div class="portal-footer__inner">
+      <div class="portal-footer__brand">
+        LabCast &bull; Real-Time Classroom Screen Broadcast
+      </div>
+    </div>
+  </footer>
+{% endblock %}

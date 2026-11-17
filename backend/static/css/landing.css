@@ -336,6 +336,36 @@ body.unified-portal-body {
   line-height: 1.45;
 }
 
+.auth-card-links {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 1rem;
+  margin-bottom: 1.125rem;
+  font-size: 0.8125rem;
+}
+
+.auth-card-link {
+  color: var(--on-surface-variant);
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.auth-card-link:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+
+.auth-card-link-primary {
+  color: var(--primary-container);
+  font-weight: 600;
+}
+
+.auth-card-link-primary:hover {
+  color: var(--primary-hover);
+}
+
 
 .portal-footer {
   height: 52px;
@@ -578,6 +608,22 @@ body.unified-portal-body {
 
 [data-theme="dark"] .form-caption {
   color: #71717a;
+}
+
+[data-theme="dark"] .auth-card-link {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .auth-card-link:hover {
+  color: #ffffff;
+}
+
+[data-theme="dark"] .auth-card-link-primary {
+  color: #60a5fa;
+}
+
+[data-theme="dark"] .auth-card-link-primary:hover {
+  color: #93c5fd;
 }
 
 [data-theme="dark"] .portal-footer {

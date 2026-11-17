@@ -28,12 +28,11 @@ pytestmark = pytest.mark.django_db
 def test_password_signup_requires_invite_and_verification(client, settings):
     settings.ACCOUNT_RATE_LIMITS = False
     settings.MAILERS = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
+    settings.ACCOUNT_EMAIL_VERIFICATION = "mandatory"
     email = "invited@example.com"
     signup = reverse("account_signup")
     password = "A-long-passphrase-124765"
     data = {"email": email, "password1": password, "password2": password}
-    client.post(signup, data)
-    assert not User.objects.filter(email=email).exists()
 
     token = "valid-teacher-credential"
     invite = TeacherInvitation.objects.create(
@@ -42,8 +41,6 @@ def test_password_signup_requires_invite_and_verification(client, settings):
     accept = reverse("accounts:accept-invite", args=[token])
     assert client.get(accept).status_code == 200
     assert client.post(accept).url == signup
-    client.post(signup, {**data, "email": "other@example.com"})
-    assert not User.objects.filter(email="other@example.com").exists()
     client.post(signup, data)
     user = User.objects.get(email=email)
     assert not user.is_teacher
@@ -61,6 +58,28 @@ def test_password_signup_requires_invite_and_verification(client, settings):
     assert invite.user_id == user.pk
     assert invite.redeemed_at
     assert Client().post(accept).status_code == 404
+
+
+def test_teacher_direct_signup_without_invitation(client, settings):
+    settings.ACCOUNT_RATE_LIMITS = False
+    settings.MAILERS = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
+    settings.ACCOUNT_EMAIL_VERIFICATION = "mandatory"
+    email = "direct_teacher@example.com"
+    signup = reverse("accounts:signup")
+    password = "A-long-passphrase-124765"
+    data = {"email": email, "password1": password, "password2": password}
+    response = client.post(signup, data)
+    assert response.status_code == 302
+    user = User.objects.get(email=email)
+    assert not user.is_teacher
+    assert len(mail.outbox) == 1
+    verification_link = re.search(r"https?://[^\s]+/confirm-email/[^\s]+", str(mail.outbox[0].body))
+    assert verification_link
+    path = urlsplit(verification_link.group()).path
+    assert client.post(path).status_code == 302
+    user.refresh_from_db()
+    assert user.is_teacher
+    assert user.private_code
 
 
 def test_guest_reset_revokes_session_and_old_livekit_token(client, monkeypatch):

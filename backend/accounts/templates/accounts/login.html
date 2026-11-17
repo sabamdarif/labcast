@@ -180,13 +180,12 @@
             <span>Sign In as Teacher</span>
             <i class="fa-solid fa-arrow-right btn-arrow"></i>
           </button>
-
-          <p class="form-caption">
-            New teachers can sign up using the invitation from their administrator.
-          </p>
         </form>
         <div id="teacher-account-options" data-role="teacher" {% if active_role != 'teacher' %}hidden{% endif %}>
-          <a href="{% url 'account_reset_password' %}">Forgot password?</a>
+          <div class="auth-card-links">
+            <a href="{% url 'account_reset_password' %}" class="auth-card-link">Forgot password?</a>
+            <a href="{% url 'accounts:signup' %}" class="auth-card-link auth-card-link-primary">Create account</a>
+          </div>
           {% if google_enabled %}
           <form method="post" action="{% url 'google_login' %}">
             {% csrf_token %}

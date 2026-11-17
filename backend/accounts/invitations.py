@@ -39,8 +39,13 @@ def pending(request):
 
 
 def pending_invitations(request):
+    session_digest = (
+        request.session.get(INVITE_SESSION, "")
+        if request and hasattr(request, "session")
+        else ""
+    )
     return TeacherInvitation.objects.filter(
-        digest=request.session.get(INVITE_SESSION, ""),
+        digest=session_digest,
         expires_at__gt=timezone.now(),
         redeemed_at__isnull=True,
     )
@@ -56,6 +61,9 @@ def activate(user, email):
             user.save(update_fields=["is_teacher"])
             invite.redeemed_at = timezone.now()
             invite.save(update_fields=["redeemed_at"])
+        elif user:
+            user.is_teacher = True
+            user.save(update_fields=["is_teacher"])
 
 
 class AccountAdapter(DefaultAccountAdapter):
@@ -69,8 +77,7 @@ class AccountAdapter(DefaultAccountAdapter):
         return super().get_client_ip(request)
 
     def is_open_for_signup(self, request):
-        invite = pending(request)
-        return bool(invite and not invite.user_id)
+        return True
 
     def clean_email(self, email):
         return super().clean_email(email).lower()
@@ -79,18 +86,19 @@ class AccountAdapter(DefaultAccountAdapter):
     def save_user(self, request, user, form, commit=True):
         if not commit:
             return super().save_user(request, user, form, commit=False)
-        from allauth.core.exceptions import ImmediateHttpResponse
-
-        invite = pending_invitations(request).select_for_update().filter(
-            email=form.cleaned_data.get("email", "").lower(),
-            user__isnull=True,
-        ).first()
-        if not invite:
-            messages.error(request, "Use the email address from your teacher invitation.")
-            raise ImmediateHttpResponse(redirect("accounts:login"))
-        user = super().save_user(request, user, form)
-        invite.user = user
-        invite.save(update_fields=["user"])
+        email = form.cleaned_data.get("email", "").lower() if form else ""
+        invite = None
+        if request and email:
+            invite = pending_invitations(request).select_for_update().filter(
+                email=email,
+                user__isnull=True,
+            ).first()
+        user = super().save_user(request, user, form, commit=True)
+        if invite:
+            invite.user = user
+            invite.save(update_fields=["user"])
+        if getattr(settings, "ACCOUNT_EMAIL_VERIFICATION", "mandatory") == "none":
+            activate(user, email)
         return user
 
 
@@ -101,29 +109,25 @@ def activate_teacher(sender, request, email_address, **kwargs):
 
 class GoogleAdapter(DefaultSocialAccountAdapter):
     def is_open_for_signup(self, request, sociallogin):
-        invite = pending(request)
-        return bool(invite and not invite.user_id and any(
-            address.verified and address.email.lower() == invite.email
-            for address in sociallogin.email_addresses
-        ))
+        return True
 
     @transaction.atomic
     def save_user(self, request, sociallogin, form=None):
-        from allauth.core.exceptions import ImmediateHttpResponse
-
-        invite = pending_invitations(request).select_for_update().filter(
-            user__isnull=True,
-        ).first()
-        if not invite or not any(
-            address.verified and address.email.lower() == invite.email
-            for address in sociallogin.email_addresses
-        ) or (form is not None and form.cleaned_data.get("email", "").lower() != invite.email):
-            messages.error(request, "Sign in to Google with the email on your invitation.")
-            raise ImmediateHttpResponse(redirect("accounts:login"))
+        invite = None
+        if request:
+            invite = pending_invitations(request).select_for_update().filter(
+                user__isnull=True,
+            ).first()
         user = super().save_user(request, sociallogin, form)
-        invite.user = user
-        invite.save(update_fields=["user"])
-        activate(user, invite.email)
+        user.is_teacher = True
+        user.save(update_fields=["is_teacher"])
+        if invite:
+            invite.user = user
+            invite.redeemed_at = timezone.now()
+            invite.save(update_fields=["user", "redeemed_at"])
+            activate(user, invite.email)
+        else:
+            activate(user, user.email)
         return user
 
 

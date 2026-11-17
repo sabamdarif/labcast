@@ -196,3 +196,51 @@ def test_direct_join_link_and_regenerate_passcode(client):
     assert regen_resp.status_code == 302
     teacher.refresh_from_db()
     assert teacher.private_code != old_code
+
+
+@pytest.mark.django_db
+def test_teacher_signup_page_renders_with_form(client):
+    """The teacher signup page renders successfully with email and password fields."""
+    url = reverse("accounts:signup")
+    response = client.get(url)
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert 'name="email"' in content
+    assert 'name="password1"' in content
+    assert 'name="password2"' in content
+    assert "Sign Up as Teacher" in content
+
+
+@pytest.mark.django_db
+def test_login_page_links_to_signup(client):
+    """The login page contains links for teachers to create an account."""
+    url = reverse("accounts:login")
+    response = client.get(url)
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert reverse("accounts:signup") in content
+
+
+@pytest.mark.django_db
+def test_google_adapter_allows_signup_and_activates_teacher(rf):
+    """GoogleAdapter allows open registration and activates new users as teachers."""
+    from allauth.socialaccount.models import SocialAccount, SocialLogin
+    from django.contrib.sessions.middleware import SessionMiddleware
+    from django.http import HttpResponse
+
+    from accounts.invitations import GoogleAdapter
+
+    adapter = GoogleAdapter()
+    request = rf.get("/accounts/auth/google/login/")
+    middleware = SessionMiddleware(lambda _req: HttpResponse())
+    middleware.process_request(request)
+    request.session.save()
+
+    user = User(username="google_prof", email="google_prof@example.com")
+    sociallogin = SocialLogin(user=user, account=SocialAccount(provider="google", uid="g123"))
+
+    assert adapter.is_open_for_signup(request, sociallogin) is True
+
+    saved = adapter.save_user(request, sociallogin)
+    assert saved.is_teacher is True
+    assert bool(saved.private_code) is True

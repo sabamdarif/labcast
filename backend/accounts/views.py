@@ -5,7 +5,7 @@
 Authentication and dashboard views for teachers and administrators.
 """
 
-from allauth.account.views import LoginView
+from allauth.account.views import LoginView, SignupView
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
@@ -54,6 +54,20 @@ class UnifiedLoginView(LoginView):
             ctx["active_role"] = self.request.GET.get("role", "student")
         else:
             ctx["active_role"] = "student"
+        return ctx
+
+
+class TeacherSignupView(SignupView):
+    """
+    Teacher registration view.
+    Renders instructor account creation with email/password and Google.
+    """
+
+    template_name = "account/signup.html"
+
+    def get_context_data(self, **kwargs):  # type: ignore[override]
+        ctx = super().get_context_data(**kwargs)
+        ctx["google_enabled"] = bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
         return ctx
 
 
