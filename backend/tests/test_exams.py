@@ -638,3 +638,37 @@ def test_exam_end_auto_submits_unsubmitted_students(client, teacher, batch):
     assert not p1.submissions.exists()
     assert not p2_locked.submissions.exists()
 
+
+@pytest.mark.django_db
+def test_exam_workspace_ui_elements(client, teacher, batch):
+    exam = Exam.objects.create(
+        teacher=teacher,
+        batch=batch,
+        title="UI UX Test Exam",
+        status=ExamStatus.ACTIVE,
+        code="998877",
+    )
+    student = batch.students.first()
+    assert student is not None
+    participant = ExamParticipant.objects.create(
+        exam=exam,
+        student=student,
+        roll_number=student.roll_number,
+        name=student.name,
+    )
+    private_join(client, exam, participant.roll_number)
+    url = reverse("exams:workspace", kwargs={"code": exam.code})
+    resp = client.get(url)
+    assert resp.status_code == 200
+    content = resp.content.decode("utf-8")
+    assert 'id="btn-run-code"' in content
+    assert "Run Sample" in content
+    assert 'id="btn-submit-code"' in content
+    assert 'id="btn-collapse-video"' in content
+    assert 'id="btn-collapse-editor"' in content
+    assert 'id="gutter-restore-btn"' in content
+    assert 'id="compiler-download-overlay"' in content
+    assert "js/leetcode_drawer.js" in content
+    assert "js/test_evaluator.js" in content
+
+

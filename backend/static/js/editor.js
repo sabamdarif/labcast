@@ -200,8 +200,10 @@
         scrollBeyondLastLine: false,
         roundedSelection: true,
         tabSize: 4,
+        contextmenu: false,
       });
       window.monacoInstance = monacoInstance;
+      container.addEventListener("contextmenu", (e) => e.preventDefault());
 
       monacoInstance.onDidChangeModelContent(() => {
         if (currentMode === "challenge" && activeQuestion) {

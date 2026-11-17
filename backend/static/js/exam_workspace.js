@@ -22,6 +22,8 @@
   const sampleCasesEl = document.getElementById("sample-cases-container");
   const langSelect = document.getElementById("code-language");
   const resetCodeBtn = document.getElementById("btn-reset-code");
+  const runBtn = document.getElementById("btn-run-code");
+  const submitBtn = document.getElementById("btn-submit-code");
   const runStatus = document.getElementById("run-status");
 
   const tabTestcaseBtn = document.getElementById("tab-btn-testcase");
@@ -42,6 +44,60 @@
   );
   const resultCaseDetail = document.getElementById("result-case-detail");
 
+  const collapseVideoBtn = document.getElementById("btn-collapse-video");
+  const collapseEditorBtn = document.getElementById("btn-collapse-editor");
+  const gutterRestoreBtn = document.getElementById("gutter-restore-btn");
+  const gutterRestoreIcon = document.getElementById("gutter-restore-icon");
+  const toggleConsoleBtn = document.getElementById("btn-toggle-drawer-console");
+
+  const downloadOverlay = document.getElementById("compiler-download-overlay");
+  const downloadCompilerIcon = document.getElementById(
+    "download-compiler-icon",
+  );
+  const downloadTitleText = document.getElementById("download-title-text");
+  const downloadCompilerName = document.getElementById(
+    "download-compiler-name",
+  );
+  const downloadCompilerFile = document.getElementById(
+    "download-compiler-file",
+  );
+  const downloadCompilerFileWrapper = document.getElementById(
+    "download-compiler-file-wrapper",
+  );
+  const downloadBar = document.getElementById("compiler-download-bar");
+  const downloadPct = document.getElementById("compiler-download-pct");
+  const downloadBytes = document.getElementById("compiler-download-bytes");
+  const compilerDownloadBadge = document.getElementById(
+    "compiler-download-badge",
+  );
+
+  const COMPILER_SPECS = {
+    python: {
+      name: "Pyodide Python 3 runtime",
+      file: "pyodide.asm.wasm",
+      url: "/static/vendor/compilers/pyodide/pyodide.asm.wasm",
+      estimatedBytes: 10170000,
+    },
+    c: {
+      name: "Clang C compiler",
+      file: "clang",
+      url: "/static/vendor/compilers/clang/clang",
+      estimatedBytes: 35750000,
+    },
+    cpp: {
+      name: "Clang C++ compiler",
+      file: "clang",
+      url: "/static/vendor/compilers/clang/clang",
+      estimatedBytes: 35750000,
+    },
+    java: {
+      name: "Java runtime",
+      file: "java.min.js",
+      url: "/static/vendor/compilers/java.min.js",
+      estimatedBytes: 3100,
+    },
+  };
+
   window.switchDrawerTab = (tab) => {
     const results = tab === "results";
     drawerTestcase.style.display = results ? "none" : "block";
@@ -52,8 +108,348 @@
 
   let monacoInstance = null;
   let loadingQuestion = false;
-  let codeWorker = null;
+  let isExecuting = false;
   let activeExecutionId = 0;
+
+  function formatBytes(bytes) {
+    if (!bytes || bytes <= 0) return "0 KB";
+    if (bytes >= 1048576) {
+      return (bytes / 1048576).toFixed(1) + " MB";
+    }
+    return Math.round(bytes / 1024) + " KB";
+  }
+
+  function getLangDisplayName(lang) {
+    if (lang === "python") return "Python 3";
+    if (lang === "cpp") return "C++";
+    if (lang === "c") return "C";
+    if (lang === "java") return "Java";
+    return (lang || "").toUpperCase();
+  }
+
+  function getLangBadge(lang) {
+    if (lang === "python") return "Pyodide WebAssembly";
+    if (lang === "c" || lang === "cpp") return "Clang WebAssembly";
+    if (lang === "java") return "Java Runner";
+    return "In-Browser Execution";
+  }
+
+  function showExecutionProgress(action, name, stageText, pct, badgeText) {
+    if (!downloadOverlay) return;
+    if (downloadCompilerIcon) {
+      downloadCompilerIcon.className = "fa-solid fa-gear fa-spin";
+    }
+    if (downloadTitleText) {
+      downloadTitleText.textContent = action || "Compiling & Running";
+    }
+    if (downloadCompilerName) {
+      downloadCompilerName.textContent = name ? " " + name : "";
+    }
+    if (downloadCompilerFileWrapper) {
+      downloadCompilerFileWrapper.style.display = "none";
+    }
+    if (downloadPct) {
+      downloadPct.textContent = pct != null ? `${pct}%` : "";
+    }
+    if (downloadBar) {
+      downloadBar.style.width = pct != null ? `${pct}%` : "100%";
+      downloadBar.classList.add("is-animated");
+    }
+    if (downloadBytes) {
+      downloadBytes.textContent = stageText || "Executing…";
+    }
+    if (compilerDownloadBadge) {
+      compilerDownloadBadge.textContent = badgeText || "In-Browser Execution";
+    }
+    downloadOverlay.hidden = false;
+  }
+
+  function hideExecutionProgress() {
+    if (!downloadOverlay) return;
+    downloadOverlay.hidden = true;
+    if (downloadBar) {
+      downloadBar.classList.remove("is-animated");
+    }
+    if (downloadCompilerFileWrapper) {
+      downloadCompilerFileWrapper.style.display = "";
+    }
+  }
+
+  async function isCompilerCached(spec) {
+    if (!spec) return true;
+    try {
+      if ("caches" in window) {
+        const cache = await caches.open("labcast-compilers-v1");
+        const match = await cache.match(spec.url);
+        if (match) return true;
+      }
+      if (localStorage.getItem("labcast_cached_" + spec.file) === "true") {
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  async function downloadCompilerWithProgress(spec, currentId) {
+    if (downloadOverlay) {
+      if (downloadCompilerIcon) {
+        downloadCompilerIcon.className = "fa-solid fa-cloud-arrow-down";
+      }
+      if (downloadTitleText) {
+        downloadTitleText.textContent = "Downloading";
+      }
+      if (downloadCompilerName) {
+        downloadCompilerName.textContent = " " + spec.name;
+      }
+      if (downloadCompilerFile) {
+        downloadCompilerFile.textContent = spec.file;
+      }
+      if (downloadCompilerFileWrapper) {
+        downloadCompilerFileWrapper.style.display = "";
+      }
+      if (downloadBar) {
+        downloadBar.style.width = "0%";
+        downloadBar.classList.remove("is-animated");
+      }
+      if (downloadPct) downloadPct.textContent = "0%";
+      if (downloadBytes) {
+        downloadBytes.textContent = `0 KB / ${formatBytes(spec.estimatedBytes)}`;
+      }
+      if (compilerDownloadBadge) {
+        compilerDownloadBadge.textContent = "Offline LAN Cache";
+      }
+      downloadOverlay.hidden = false;
+    }
+
+    try {
+      const resp = await fetch(spec.url);
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
+      }
+      const headerLen = resp.headers.get("content-length");
+      const totalBytes = headerLen
+        ? parseInt(headerLen, 10)
+        : spec.estimatedBytes;
+
+      const reader = resp.body ? resp.body.getReader() : null;
+      const chunks = [];
+      let loadedBytes = 0;
+
+      if (reader) {
+        while (true) {
+          if (activeExecutionId !== currentId) {
+            reader.cancel();
+            hideExecutionProgress();
+            return false;
+          }
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          loadedBytes += value.length;
+
+          const pct =
+            totalBytes > 0
+              ? Math.min(100, Math.round((loadedBytes / totalBytes) * 100))
+              : 100;
+          if (downloadBar) downloadBar.style.width = pct + "%";
+          if (downloadPct) downloadPct.textContent = pct + "%";
+          if (downloadBytes) {
+            downloadBytes.textContent = `${formatBytes(loadedBytes)} / ${formatBytes(totalBytes)} (${pct}%)`;
+          }
+          if (runStatus) runStatus.textContent = `Downloading ${pct}%`;
+        }
+      } else {
+        const blob = await resp.blob();
+        chunks.push(new Uint8Array(await blob.arrayBuffer()));
+        loadedBytes = blob.size;
+      }
+
+      if (downloadBar) downloadBar.style.width = "100%";
+      if (downloadPct) downloadPct.textContent = "100%";
+      if (downloadBytes) {
+        downloadBytes.textContent = `${formatBytes(loadedBytes)} / ${formatBytes(loadedBytes)} (100%)`;
+      }
+
+      const finalBlob = new Blob(chunks, { type: "application/javascript" });
+      if ("caches" in window) {
+        try {
+          const cache = await caches.open("labcast-compilers-v1");
+          await cache.put(
+            spec.url,
+            new Response(finalBlob, {
+              headers: {
+                "Content-Type": "application/javascript",
+                "Content-Length": String(loadedBytes),
+              },
+            }),
+          );
+        } catch (_) {}
+      }
+
+      try {
+        localStorage.setItem("labcast_cached_" + spec.file, "true");
+      } catch (_) {}
+
+      const lang = langSelect ? langSelect.value : "";
+      showExecutionProgress(
+        "Compiling & Testing",
+        getLangDisplayName(lang),
+        "Initializing compiler environment…",
+        20,
+        getLangBadge(lang),
+      );
+      return true;
+    } catch (err) {
+      hideExecutionProgress();
+      if (runStatus) {
+        runStatus.textContent = `Download note: ${err.message || String(err)}`;
+      }
+      return false;
+    }
+  }
+
+  function stopExecution(reason) {
+    if (!isExecuting) return;
+    activeExecutionId++;
+    isExecuting = false;
+    hideExecutionProgress();
+    if (window.TestEvaluator) {
+      window.TestEvaluator.stopAllTests();
+    }
+    if (runBtn) {
+      runBtn.disabled = false;
+      runBtn.classList.remove("btn-danger");
+      runBtn.classList.add("btn-primary");
+      runBtn.innerHTML =
+        '<i class="fa-solid fa-play"></i> Run Sample <kbd>Ctrl+Enter</kbd>';
+    }
+    if (submitBtn) submitBtn.disabled = false;
+    if (runStatus) {
+      runStatus.textContent = reason === "interrupted" ? "Stopped" : "";
+    }
+    if (resultStatusBanner) {
+      resultStatusBanner.innerHTML =
+        '<div class="text-xs text-muted">Evaluation stopped.</div>';
+    }
+  }
+
+  async function runSampleTests() {
+    if (isExecuting) {
+      stopExecution("user-click");
+      return;
+    }
+    if (!monacoInstance || !questions[activeQIndex] || isSessionLocked) return;
+
+    const q = questions[activeQIndex];
+    const lang = langSelect ? langSelect.value : "python";
+    const code = monacoInstance.getValue();
+    const spec = COMPILER_SPECS[lang];
+
+    activeExecutionId++;
+    const currentId = activeExecutionId;
+    isExecuting = true;
+
+    window.switchDrawerTab("results");
+    if (resultStatusBanner) {
+      resultStatusBanner.innerHTML =
+        '<div class="text-xs text-muted"><i class="fa-solid fa-rotate-right fa-spin"></i> Running test cases...</div>';
+    }
+    if (runStatus) runStatus.textContent = "Testing…";
+    if (runBtn) {
+      runBtn.disabled = false;
+      runBtn.classList.remove("btn-primary");
+      runBtn.classList.add("btn-danger");
+      runBtn.innerHTML =
+        '<i class="fa-solid fa-stop"></i> Stop <kbd>Ctrl+C</kbd>';
+    }
+    if (submitBtn) submitBtn.disabled = true;
+
+    const cached = await isCompilerCached(spec);
+    if (!cached && spec) {
+      if (runStatus) runStatus.textContent = "Downloading compiler…";
+      const downloaded = await downloadCompilerWithProgress(spec, currentId);
+      if (activeExecutionId !== currentId || !downloaded) {
+        if (isExecuting && activeExecutionId === currentId) {
+          stopExecution("download-error");
+        }
+        return;
+      }
+    } else {
+      showExecutionProgress(
+        "Compiling & Testing",
+        getLangDisplayName(lang),
+        "Preparing test cases…",
+        15,
+        getLangBadge(lang),
+      );
+    }
+
+    if (activeExecutionId !== currentId) return;
+
+    if (!window.TestEvaluator) {
+      isExecuting = false;
+      hideExecutionProgress();
+      if (runBtn) {
+        runBtn.disabled = false;
+        runBtn.classList.remove("btn-danger");
+        runBtn.classList.add("btn-primary");
+        runBtn.innerHTML =
+          '<i class="fa-solid fa-play"></i> Run Sample <kbd>Ctrl+Enter</kbd>';
+      }
+      if (submitBtn) submitBtn.disabled = false;
+      if (runStatus) runStatus.textContent = "Runner unavailable";
+      return;
+    }
+
+    window.TestEvaluator.runAllTests({
+      question: q,
+      code: code,
+      language: lang,
+      onAllDone: (results, allPassed, durationMs) => {
+        if (activeExecutionId !== currentId) return;
+        isExecuting = false;
+        hideExecutionProgress();
+        lastTestResults = results;
+        activeResultCaseIndex = 0;
+
+        if (runBtn) {
+          runBtn.disabled = false;
+          runBtn.classList.remove("btn-danger");
+          runBtn.classList.add("btn-primary");
+          runBtn.innerHTML =
+            '<i class="fa-solid fa-play"></i> Run Sample <kbd>Ctrl+Enter</kbd>';
+        }
+        if (submitBtn) submitBtn.disabled = false;
+
+        if (runStatus) {
+          const passedCount = results.filter((r) => r.passed).length;
+          runStatus.textContent = `${passedCount}/${results.length} passed (${durationMs}ms)`;
+        }
+
+        if (window.LeetCodeDrawer && window.LeetCodeDrawer.renderResults) {
+          window.LeetCodeDrawer.renderResults(
+            resultStatusBanner,
+            resultCaseTabsContainer,
+            resultCaseDetail,
+            q,
+            results,
+            activeResultCaseIndex,
+            (newIdx) => {
+              activeResultCaseIndex = newIdx;
+              window.LeetCodeDrawer.renderResults(
+                resultStatusBanner,
+                resultCaseTabsContainer,
+                resultCaseDetail,
+                q,
+                lastTestResults,
+                activeResultCaseIndex,
+              );
+            },
+          );
+        }
+      },
+    });
+  }
 
   function mapCppType(pyType) {
     const t = (pyType || "").trim();
@@ -243,14 +639,18 @@
         theme: getMonacoTheme(),
         automaticLayout: true,
         minimap: { enabled: false },
-        fontSize: 13,
-        fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
+        fontSize: 14,
+        fontFamily: "'JetBrains Mono', monospace",
         tabSize: 4,
         insertSpaces: true,
         lineNumbers: "on",
         scrollBeyondLastLine: false,
+        roundedSelection: true,
         contextmenu: false,
       });
+
+      window.monacoInstance = monacoInstance;
+      container.addEventListener("contextmenu", (e) => e.preventDefault());
 
       monacoInstance.updateOptions({ readOnly: isSessionLocked });
 
@@ -277,9 +677,26 @@
       monacoInstance.addCommand(
         monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter,
         function () {
-          if (submitBtn) submitBtn.click();
+          runSampleTests();
         },
       );
+
+      monacoInstance.addCommand(
+        monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter,
+        function () {
+          submitActiveCode();
+        },
+      );
+
+      monacoInstance.onKeyDown((e) => {
+        if ((e.ctrlKey || e.metaKey) && e.keyCode === monaco.KeyCode.KeyC) {
+          if (isExecuting && monacoInstance.getSelection().isEmpty()) {
+            e.preventDefault();
+            e.stopPropagation();
+            stopExecution("interrupted");
+          }
+        }
+      });
     });
   }
 
@@ -341,6 +758,20 @@
 
     const q = questions[activeQIndex];
     if (!q) return;
+
+    if (window.LeetCodeDrawer && window.LeetCodeDrawer.renderTestcaseDrawer) {
+      window.LeetCodeDrawer.renderTestcaseDrawer(
+        testcaseTabsContainer,
+        testcaseParamsDisplay,
+        q,
+        activeTestcaseIndex,
+        (idx) => {
+          activeTestcaseIndex = idx;
+          renderTestcaseDrawer();
+        },
+      );
+      return;
+    }
 
     const testCases = (q.test_cases || []).filter((tc) => !tc.is_hidden);
     if (testCases.length === 0) {
@@ -434,6 +865,10 @@
   function selectQuestion(idx) {
     if (idx === activeQIndex && monacoInstance) return;
 
+    if (isExecuting) {
+      stopExecution("question-change");
+    }
+
     if (monacoInstance && questions[activeQIndex]) {
       const prevLang = langSelect.value;
       saveCode(questions[activeQIndex].id, prevLang, monacoInstance.getValue());
@@ -451,8 +886,20 @@
   }
 
   function clearResultsDrawer() {
+    if (window.LeetCodeDrawer && window.LeetCodeDrawer.clearResults) {
+      window.LeetCodeDrawer.clearResults(
+        resultStatusBanner,
+        resultCaseTabsContainer,
+        resultCaseDetail,
+      );
+      if (resultStatusBanner) {
+        resultStatusBanner.innerHTML =
+          "<div class='text-xs text-muted'>Click <strong>Run Sample</strong> to evaluate against test cases.</div>";
+      }
+      return;
+    }
     resultStatusBanner.innerHTML =
-      "<div class='text-xs text-muted'>Click <strong>Run</strong> to evaluate against test cases.</div>";
+      "<div class='text-xs text-muted'>Click <strong>Run Sample</strong> to evaluate against test cases.</div>";
     resultCaseTabsContainer.style.display = "none";
     resultCaseTabsContainer.innerHTML = "";
     resultCaseDetail.innerHTML = "";
@@ -532,9 +979,10 @@
     }
   }
 
-  const submitBtn = document.getElementById("btn-submit-code");
-
   async function submitActiveCode() {
+    if (isExecuting) {
+      stopExecution("submitting");
+    }
     if (!monacoInstance || !questions[activeQIndex] || isSessionLocked) return;
     const q = questions[activeQIndex];
     const source = {
@@ -562,6 +1010,10 @@
 
   if (submitBtn) {
     submitBtn.addEventListener("click", submitActiveCode);
+  }
+
+  if (runBtn) {
+    runBtn.addEventListener("click", runSampleTests);
   }
 
   window.openFinishExamModal = function () {
@@ -825,12 +1277,149 @@
   window.addEventListener("mouseup", endRowDrag);
   window.addEventListener("touchend", endRowDrag);
 
+  let collapsedPane = null;
+
+  const CHEVRON_RIGHT_SVG =
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>';
+  const CHEVRON_LEFT_SVG =
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
+
+  function updateCollapseState() {
+    if (collapsedPane === "left") {
+      leftPane.classList.add("pane-collapsed");
+      leftPane.classList.remove("pane-full");
+      rightPane.classList.add("pane-full");
+      rightPane.classList.remove("pane-collapsed");
+
+      gutter.classList.add("gutter-collapsed-left");
+      gutter.classList.remove("gutter-collapsed-right");
+
+      if (gutterRestoreBtn && gutterRestoreIcon) {
+        gutterRestoreIcon.innerHTML = CHEVRON_RIGHT_SVG;
+        gutterRestoreBtn.title = "Restore Question";
+        gutterRestoreBtn.setAttribute("aria-label", "Restore Question");
+        gutterRestoreBtn.hidden = false;
+      }
+
+      if (collapseVideoBtn) {
+        collapseVideoBtn.disabled = true;
+      }
+      if (collapseEditorBtn) {
+        collapseEditorBtn.disabled = true;
+        collapseEditorBtn.title =
+          "Cannot collapse editor while question is collapsed";
+      }
+    } else if (collapsedPane === "editor") {
+      rightPane.classList.add("pane-collapsed");
+      rightPane.classList.remove("pane-full");
+      leftPane.classList.add("pane-full");
+      leftPane.classList.remove("pane-collapsed");
+
+      gutter.classList.add("gutter-collapsed-right");
+      gutter.classList.remove("gutter-collapsed-left");
+
+      if (gutterRestoreBtn && gutterRestoreIcon) {
+        gutterRestoreIcon.innerHTML = CHEVRON_LEFT_SVG;
+        gutterRestoreBtn.title = "Restore Editor";
+        gutterRestoreBtn.setAttribute("aria-label", "Restore Editor");
+        gutterRestoreBtn.hidden = false;
+      }
+
+      if (collapseEditorBtn) {
+        collapseEditorBtn.disabled = true;
+      }
+      if (collapseVideoBtn) {
+        collapseVideoBtn.disabled = true;
+        collapseVideoBtn.title =
+          "Cannot collapse question while editor is collapsed";
+      }
+    } else {
+      leftPane.classList.remove("pane-collapsed", "pane-full");
+      rightPane.classList.remove("pane-collapsed", "pane-full");
+
+      gutter.classList.remove(
+        "gutter-collapsed-left",
+        "gutter-collapsed-right",
+      );
+
+      if (gutterRestoreBtn) {
+        gutterRestoreBtn.hidden = true;
+      }
+
+      if (collapseVideoBtn) {
+        collapseVideoBtn.disabled = false;
+        collapseVideoBtn.title = "Collapse question pane to code full screen";
+      }
+      if (collapseEditorBtn) {
+        collapseEditorBtn.disabled = false;
+        collapseEditorBtn.title = "Collapse editor for full screen question";
+      }
+
+      if (window.innerWidth >= 900) {
+        const curSplit = parseFloat(
+          localStorage.getItem("labcast_exam_split") || "0.45",
+        );
+        setSplitRatio(curSplit);
+      }
+    }
+
+    updateMonacoLayout();
+  }
+
+  function collapseLeftPane() {
+    if (collapsedPane === "editor") return;
+    collapsedPane = "left";
+    updateCollapseState();
+  }
+
+  function collapseEditor() {
+    if (collapsedPane === "left") return;
+    collapsedPane = "editor";
+    updateCollapseState();
+  }
+
+  function restorePanes() {
+    collapsedPane = null;
+    updateCollapseState();
+  }
+
+  if (collapseVideoBtn) {
+    collapseVideoBtn.addEventListener("click", collapseLeftPane);
+  }
+  if (collapseEditorBtn) {
+    collapseEditorBtn.addEventListener("click", collapseEditor);
+  }
+  if (gutterRestoreBtn) {
+    gutterRestoreBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      restorePanes();
+    });
+  }
+  if (toggleConsoleBtn) {
+    toggleConsoleBtn.addEventListener("click", () => {
+      const curHeight = consoleDrawer.getBoundingClientRect().height;
+      if (curHeight <= 45) {
+        const saved = parseFloat(
+          localStorage.getItem("labcast_exam_console_height") ||
+            String(DEFAULT_CONSOLE_HEIGHT),
+        );
+        setConsoleHeight(saved > 45 ? saved : DEFAULT_CONSOLE_HEIGHT);
+      } else {
+        setConsoleHeight(36);
+      }
+    });
+  }
+
   window.addEventListener("resize", () => {
     if (window.innerWidth >= 900) {
-      const currentSplit = parseFloat(
-        localStorage.getItem("labcast_exam_split") || "0.45",
-      );
-      setSplitRatio(currentSplit);
+      if (collapsedPane) {
+        updateCollapseState();
+      } else {
+        const currentSplit = parseFloat(
+          localStorage.getItem("labcast_exam_split") || "0.45",
+        );
+        setSplitRatio(currentSplit);
+      }
     } else {
       if (leftPane) {
         leftPane.style.flex = "";
@@ -937,7 +1526,39 @@
     }
   });
 
-  window.addEventListener("keydown", () => {
+  window.addEventListener("keydown", (e) => {
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      e.shiftKey &&
+      e.key === "Enter" &&
+      (!monacoInstance || !monacoInstance.hasTextFocus())
+    ) {
+      e.preventDefault();
+      submitActiveCode();
+      return;
+    }
+
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      !e.shiftKey &&
+      e.key === "Enter" &&
+      (!monacoInstance || !monacoInstance.hasTextFocus())
+    ) {
+      e.preventDefault();
+      runSampleTests();
+      return;
+    }
+
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      (e.key === "c" || e.key === "C") &&
+      isExecuting &&
+      (!monacoInstance || monacoInstance.getSelection().isEmpty())
+    ) {
+      stopExecution("interrupted");
+      return;
+    }
+
     if (!isFullscreen() && !isSessionLocked) {
       ensureFullscreen();
     }

@@ -114,12 +114,20 @@
 
 <div id="student-workspace" class="workspace-split">
   
-  <section id="workspace-video-pane" class="workspace-pane">
+  <section id="workspace-video-pane" class="workspace-pane" style="position: relative;">
     <div class="workspace-pane-header">
-      <span class="workspace-pane-title" id="pane-question-title">
-        <i class="fa-solid fa-file-lines"></i> Question
-      </span>
-      <div id="pane-question-status"></div>
+      <div class="flex items-center gap-1">
+        <span class="workspace-pane-title" id="pane-question-title">
+          <i class="fa-solid fa-file-lines"></i> Question
+        </span>
+        <div id="pane-question-status"></div>
+      </div>
+      <div class="pane-actions">
+        <button type="button" id="btn-collapse-video" class="btn btn-outline btn-xs"
+          title="Collapse question pane to code full screen" aria-label="Collapse question pane">
+          <i class="fa-solid fa-arrow-left"></i>
+        </button>
+      </div>
     </div>
     <div class="question-specs-container p-2" style="height: calc(100% - 40px); overflow-y: auto;">
       <div id="question-markdown-view" class="markdown-body">
@@ -134,8 +142,11 @@
   </section>
 
   
-  <div id="workspace-gutter" class="workspace-gutter" title="Drag to resize">
+  <div id="workspace-gutter" class="workspace-gutter" title="Drag to resize, double-click to reset">
     <div class="gutter-handle"></div>
+    <button type="button" id="gutter-restore-btn" class="gutter-restore-btn" hidden title="Restore view">
+      <span id="gutter-restore-icon"></span>
+    </button>
   </div>
 
   
@@ -143,19 +154,27 @@
     <div class="workspace-pane-header editor-toolbar">
       <div class="toolbar-left">
         <label for="code-language" class="visually-hidden">Language</label>
-        <select id="code-language" class="form-select-sm">
+        <select id="code-language" class="form-select-sm" aria-label="Programming language">
           {% for lang in allowed_languages %}
           <option value="{{ lang }}">{{ lang|upper }}</option>
           {% endfor %}
         </select>
-        <button type="button" id="btn-submit-code" class="btn btn-primary btn-sm">
-          <i class="fa-solid fa-cloud-arrow-up"></i> Submit code
+        <button type="button" id="btn-run-code" class="btn btn-primary btn-sm">
+          <i class="fa-solid fa-play"></i> Run Sample <kbd>Ctrl+Enter</kbd>
+        </button>
+        <button type="button" id="btn-submit-code" class="btn btn-success btn-sm"
+          title="Submit solution (Ctrl+Shift+Enter)">
+          <i class="fa-solid fa-paper-plane"></i> Submit <kbd>Ctrl+Shift+Enter</kbd>
+        </button>
+        <button type="button" id="btn-reset-code" class="btn btn-outline btn-xs" title="Reset to template">
+          Reset
         </button>
         <span id="run-status" class="run-status-text" role="status"></span>
       </div>
       <div class="toolbar-right">
-        <button type="button" id="btn-reset-code" class="btn btn-outline btn-xs" title="Reset to template">
-          Reset
+        <button type="button" id="btn-collapse-editor" class="btn btn-outline btn-xs"
+          title="Collapse editor for full screen question" aria-label="Collapse editor">
+          <i class="fa-solid fa-arrow-right"></i>
         </button>
       </div>
     </div>
@@ -163,13 +182,35 @@
     <div id="monaco-host"></div>
 
     
-    <div id="console-gutter" class="console-gutter" title="Drag to resize console">
+    <div id="console-gutter" class="console-gutter" title="Drag to resize console, double-click to reset">
       <div class="console-gutter-handle"></div>
     </div>
 
     
     <div id="console-drawer" class="console-drawer">
       {% include "exams/_leetcode_drawer.html" %}
+
+      <!-- Compiler Download / Execution Progress Overlay -->
+      <div id="compiler-download-overlay" class="compiler-download-overlay" hidden>
+        <div class="compiler-download-card">
+          <div class="compiler-download-header">
+            <span class="compiler-download-title">
+              <i id="download-compiler-icon" class="fa-solid fa-cloud-arrow-down"></i>
+              <span id="download-title-text">Downloading</span>
+              <span id="download-compiler-name">Compiler</span>
+              <span id="download-compiler-file-wrapper">(<span id="download-compiler-file">wasm</span>)...</span>
+            </span>
+            <span class="compiler-download-pct" id="compiler-download-pct">0%</span>
+          </div>
+          <div class="compiler-download-track">
+            <div class="compiler-download-bar" id="compiler-download-bar" style="width: 0%;"></div>
+          </div>
+          <div class="compiler-download-stats">
+            <span id="compiler-download-bytes">0 KB / 0 KB</span>
+            <span class="compiler-download-badge" id="compiler-download-badge">Offline LAN Cache</span>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 </div>
@@ -326,6 +367,8 @@
 <script src="{% static 'vendor/marked/marked.min.js' %}"></script>
 <script src="{% static 'js/markdown.js' %}"></script>
 <script src="{% static 'js/question_types.js' %}"></script>
+<script src="{% static 'js/leetcode_drawer.js' %}"></script>
+<script src="{% static 'js/test_evaluator.js' %}"></script>
 <script src="{% static 'vendor/monaco/vs/loader.js' %}"></script>
 
 {{ questions_data|json_script:"exam-questions" }}
