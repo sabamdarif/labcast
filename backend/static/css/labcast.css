@@ -2181,28 +2181,18 @@ body.student-workspace-active:not(.exam-workspace-active) .workspace-split {
 
 #workspace-gutter.gutter-collapsed-left,
 #workspace-gutter.gutter-collapsed-right {
-  flex: 0 0 20px;
-  width: 20px;
-  cursor: pointer;
-  z-index: 15;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
+  flex: 0 0 0;
+  width: 0;
+  cursor: default;
+  z-index: 20;
+  background: transparent;
+  border: none;
   padding: 0;
-}
-
-#workspace-gutter.gutter-collapsed-left {
-  border-left: none;
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-}
-
-#workspace-gutter.gutter-collapsed-right {
-  border-right: none;
-  border-radius: var(--radius-md) 0 0 var(--radius-md);
 }
 
 #workspace-gutter.gutter-collapsed-left:hover,
 #workspace-gutter.gutter-collapsed-right:hover {
-  background: var(--surface-container-high, rgba(0, 0, 0, 0.05));
+  background: transparent;
 }
 
 #workspace-gutter.gutter-collapsed-left .gutter-handle,
@@ -2211,26 +2201,63 @@ body.student-workspace-active:not(.exam-workspace-active) .workspace-split {
 }
 
 .gutter-restore-btn {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 44px;
+  width: 22px;
+  height: 36px;
   padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: var(--primary);
-  color: #ffffff;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
   cursor: pointer;
   box-shadow: var(--shadow-sm);
-  transition:
-    transform 0.15s ease,
-    filter 0.15s ease;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 25;
+  transition: all 0.15s ease;
+  line-height: 1;
 }
 
 .gutter-restore-btn:hover {
-  filter: brightness(1.15);
-  transform: scale(1.05);
+  background: var(--surface-container-low);
+  border-color: var(--border-hover);
+  color: var(--foreground);
+}
+
+#workspace-gutter.gutter-collapsed-left .gutter-restore-btn {
+  left: 0;
+  border-left: none;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+#workspace-gutter.gutter-collapsed-right .gutter-restore-btn {
+  right: 0;
+  border-right: none;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+
+.gutter-restore-btn #gutter-restore-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.gutter-restore-btn #gutter-restore-icon svg {
+  display: block;
+  margin: 0;
+}
+
+.gutter-restore-btn #gutter-restore-icon i,
+.gutter-restore-btn #gutter-restore-icon .fa-solid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
 .gutter-restore-btn[hidden] {

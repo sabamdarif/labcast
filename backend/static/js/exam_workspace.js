@@ -1279,10 +1279,10 @@
 
   let collapsedPane = null;
 
-  const CHEVRON_RIGHT_SVG =
-    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>';
-  const CHEVRON_LEFT_SVG =
-    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
+  const RESTORE_ARROW_RIGHT =
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>';
+  const RESTORE_ARROW_LEFT =
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>';
 
   function updateCollapseState() {
     if (collapsedPane === "left") {
@@ -1293,9 +1293,10 @@
 
       gutter.classList.add("gutter-collapsed-left");
       gutter.classList.remove("gutter-collapsed-right");
+      gutter.removeAttribute("title");
 
       if (gutterRestoreBtn && gutterRestoreIcon) {
-        gutterRestoreIcon.innerHTML = CHEVRON_RIGHT_SVG;
+        gutterRestoreIcon.innerHTML = RESTORE_ARROW_RIGHT;
         gutterRestoreBtn.title = "Restore Question";
         gutterRestoreBtn.setAttribute("aria-label", "Restore Question");
         gutterRestoreBtn.hidden = false;
@@ -1317,9 +1318,10 @@
 
       gutter.classList.add("gutter-collapsed-right");
       gutter.classList.remove("gutter-collapsed-left");
+      gutter.removeAttribute("title");
 
       if (gutterRestoreBtn && gutterRestoreIcon) {
-        gutterRestoreIcon.innerHTML = CHEVRON_LEFT_SVG;
+        gutterRestoreIcon.innerHTML = RESTORE_ARROW_LEFT;
         gutterRestoreBtn.title = "Restore Editor";
         gutterRestoreBtn.setAttribute("aria-label", "Restore Editor");
         gutterRestoreBtn.hidden = false;
@@ -1341,6 +1343,7 @@
         "gutter-collapsed-left",
         "gutter-collapsed-right",
       );
+      gutter.setAttribute("title", "Drag to resize, double-click to reset");
 
       if (gutterRestoreBtn) {
         gutterRestoreBtn.hidden = true;
