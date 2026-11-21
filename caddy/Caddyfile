@@ -3,6 +3,8 @@
 # LabCast Caddy Configuration
 {
 	auto_https off
+	local_certs
+	tls_automate_names {$LABCAST_TLS_HOSTS}
 }
 
 http://:{$LABCAST_HTTP_PORT} {

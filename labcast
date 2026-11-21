@@ -526,6 +526,12 @@ _caddy_env() {
     export LABCAST_HTTPS_PORT="$HOST_HTTPS_PORT"
     export LABCAST_TUNNEL_PORT="$HOST_TUNNEL_PORT"
     export LABCAST_TUNNEL_BIND=127.0.0.1
+    LABCAST_TLS_HOSTS="$(_env_get ALLOWED_HOSTS "$ENV_FILE" | tr ',' ' ')" || return 1
+    if [ -z "$LABCAST_TLS_HOSTS" ]; then
+        _err "ALLOWED_HOSTS is required in $ENV_FILE. Rerun setup."
+        return 1
+    fi
+    export LABCAST_TLS_HOSTS
     local django_bind="${DJANGO_BIND:-$(_env_get DJANGO_BIND "$ENV_FILE" 2>/dev/null || true)}"
     local livekit_bind="${LIVEKIT_BIND:-$(_env_get LIVEKIT_BIND "$ENV_FILE" 2>/dev/null || true)}"
     if [ -z "$django_bind" ]; then
@@ -565,16 +571,18 @@ _native_django_env() {
         return 1
     fi
     export LIVEKIT_URL="$livekit_url"
-    mkdir -p "${SCRIPT_DIR}/backend/data"
-    export DB_PATH="${DB_PATH:-$(_env_get DB_PATH "$ENV_FILE")}"
-    if [ -z "$DB_PATH" ]; then
+    local db_path="${DB_PATH:-$(_env_get DB_PATH "$ENV_FILE")}"
+    if [ -z "$db_path" ]; then
         _err "DB_PATH is required in $ENV_FILE. Rerun setup."
         return 1
     fi
+    DB_PATH="$(realpath -m -- "$db_path")" || return 1
     mkdir -p "$(dirname -- "$DB_PATH")" || return 1
+    export DB_PATH
     export DJANGO_SETTINGS_MODULE="config.settings"
     export LOCAL_TESTING=1
-    export LABCAST_ENV_FILE="$ENV_FILE"
+    LABCAST_ENV_FILE="$(realpath -- "$ENV_FILE")" || return 1
+    export LABCAST_ENV_FILE
 }
 
 _native_stop() {
@@ -618,10 +626,11 @@ _native_wait_http() {
     local headers=()
     case "$name" in
         django) headers=(-H "X-Forwarded-Proto: https") ;;
+        caddy) headers=(--cacert "$LABCAST_STATE_DIR/caddy-data/caddy/pki/authorities/local/root.crt") ;;
     esac
     while [ "$i" -lt "$tries" ]; do
         code="$(curl -fsS -o /dev/null -w '%{http_code}' -m 7 "${headers[@]}" "$url" 2>/dev/null || true)"
-        if [[ "$code" == 2?? || ( "$name" == caddy && "$code" == 301 ) ]]; then
+        if [[ "$code" == 2?? ]]; then
             _ok "${name} is up"
             return 0
         fi
@@ -1181,7 +1190,7 @@ cmd_up_native() {
     _native_launch caddy env XDG_DATA_HOME="$LABCAST_STATE_DIR/caddy-data" \
         XDG_CONFIG_HOME="$LABCAST_STATE_DIR/caddy-config" caddy run \
         --config "$NATIVE_CADDYFILE" --adapter caddyfile
-    _native_wait_http "caddy" "http://127.0.0.1:${HOST_HTTP_PORT}/health/" || {
+    _native_wait_http "caddy" "https://localhost:${HOST_HTTPS_PORT}/ready/" || {
         _native_stop
         return 1
     }

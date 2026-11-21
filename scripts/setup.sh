@@ -220,6 +220,16 @@ _setup_google_oauth() {
     fi
 }
 
+_setup_smtp_input() {
+    local target_name="$1" env_key="$2" label="$3" widget_type="${4:---inputbox}" existing
+    existing="$(_env_get "$env_key" "$setup_env")" || return 1
+    if [[ "$existing" =~ ^[[:space:]]*$ || "$existing" == "''" || "$existing" == '""' ]]; then
+        _setup_input "$target_name" "$label (required)" '^.*[^[:space:]].*$' '' "$widget_type"
+    else
+        _setup_input "$target_name" "$label (blank keeps the current value)" '^.*$' '' "$widget_type"
+    fi
+}
+
 _setup_smtp() {
     local smtp port smtp_user smtp_password sender transport
     _setup_input smtp 'SMTP server hostname (required in every mode)' \
@@ -231,9 +241,9 @@ _setup_smtp() {
     fi
     transport="$(_dialog --menu 'SMTP transport encryption' 0 0 2 \
         starttls 'STARTTLS (usually port 587)' ssl 'Implicit TLS (usually port 465)')" || return 1
-    _setup_optional_input smtp_user 'SMTP username (blank keeps the current value)' '^.*$' || return 1
-    _setup_optional_input smtp_password 'SMTP password (blank keeps the current value)' '^.*$' '' --passwordbox || return 1
-    _setup_optional_input sender 'Sender email address (blank keeps the current value)' '^.*$' || return 1
+    _setup_smtp_input smtp_user EMAIL_HOST_USER 'SMTP username' || return 1
+    _setup_smtp_input smtp_password EMAIL_HOST_PASSWORD 'SMTP password' --passwordbox || return 1
+    _setup_smtp_input sender DEFAULT_FROM_EMAIL 'Sender email address' || return 1
     _env_put EMAIL_HOST "$smtp" "$setup_env" &&
         _env_put EMAIL_PORT "$((10#$port))" "$setup_env" &&
         _setup_save_input EMAIL_HOST_USER "$smtp_user" &&
@@ -244,13 +254,6 @@ _setup_smtp() {
     else
         _env_put EMAIL_USE_TLS false "$setup_env" && _env_put EMAIL_USE_SSL true "$setup_env" || return 1
     fi
-    local key
-    for key in EMAIL_HOST_USER EMAIL_HOST_PASSWORD DEFAULT_FROM_EMAIL; do
-        if [ -z "$(_env_get "$key" "$setup_env")" ]; then
-            _err "$key is required. Rerun setup to configure SMTP."
-            return 1
-        fi
-    done
 }
 
 _setup_fill_from_example() {
@@ -465,11 +468,12 @@ cmd_setup() (
     trap 'rm -f -- "$setup_env"' EXIT
     cp -- "$source_env" "$setup_env" || return 1
     if [ "$mode" = production ]; then
-        _setup_production_env || { _clear_screen; return 1; }
+        _setup_production_env || return 1
     else
-        _setup_local_env || { _clear_screen; return 1; }
+        _setup_local_env || return 1
     fi
     _clear_screen
+    _info "Configuration entered. Checking setup requirements..."
     _setup_secret SECRET_KEY 48 && _setup_secret LIVEKIT_API_KEY 16 &&
         _setup_secret LIVEKIT_API_SECRET 32 || return 1
     if [ -z "$(_env_get MFA_ENCRYPTION_KEY "$setup_env")" ]; then
