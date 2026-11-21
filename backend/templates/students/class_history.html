@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Past class challenges and the student's submitted answers.
+{% endcomment %}
+{% block title %}{{ lab_class.name }} · LabCast{% endblock %}
+{% block content %}
+<a href="{% url 'students:dashboard' %}">Past classes</a>
+<h1>{{ lab_class.name }}</h1>
+<p>{{ lab_class.started_at|date:"j M Y" }} · {{ attendance }}</p>
+<section class="stats-grid mt-3" aria-label="Challenge progress">
+  <div class="stat-card"><h2>Assigned</h2><span class="stat-value">{{ rows|length }}</span></div>
+  <div class="stat-card"><h2>Attempted</h2><span class="stat-value">{{ attempted }}</span></div>
+  <div class="stat-card"><h2>Unanswered</h2><span class="stat-value">{{ unanswered }}</span></div>
+  <div class="stat-card"><h2>Solved</h2><span class="stat-value">{{ solved }}</span></div>
+</section>
+{% for question, attempts in rows %}
+<section class="card card-body mt-3">
+  <h2>{{ question.title }}</h2>
+  <p><a class="btn btn-sm btn-outline" href="{% url 'students:practice-submit' lab_class.code question.pk %}">Open challenge</a></p>
+  {% for attempt in attempts %}
+  <details class="mt-2">
+    <summary>{{ attempt.submitted_at|date:"j M Y, H:i" }} · {{ attempt.get_origin_display }} · {{ attempt.get_verdict_display }}</summary>
+    <p>{{ attempt.language }} · Student browser tests: {{ attempt.get_browser_check_display }}</p>
+    <pre><code>{{ attempt.code }}</code></pre>
+  </details>
+  {% empty %}<p>Unanswered</p>{% endfor %}
+</section>
+{% empty %}
+<p class="mt-3">The teacher presented no Live Challenges in this class.</p>
+{% endfor %}
+{% endblock %}

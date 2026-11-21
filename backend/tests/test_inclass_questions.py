@@ -2,6 +2,7 @@
 """Tests for live in-broadcast question authoring, delivery, and submission."""
 
 import json
+from uuid import uuid4
 
 import pytest
 from django.urls import reverse
@@ -16,7 +17,7 @@ from classes.models import (
     ClassTestCase,
     LabClass,
 )
-from tests.conftest import private_join
+from tests.conftest import student_join
 
 
 @pytest.fixture
@@ -53,7 +54,7 @@ def student_client(client, active_class, batch):
         name=student.name,
         roll_number=student.roll_number,
     )
-    private_join(client, active_class, student.roll_number)
+    student_join(client, active_class, student.roll_number)
     return client, attendance
 
 
@@ -286,16 +287,17 @@ def test_student_submit_api(student_client, teacher, active_class):
     payload = {
         "language": "python",
         "code": "def solve(s): return s == s[::-1]",
-        "passed": True,
+        "browser_check": "passed",
+        "request_id": str(uuid4()),
         "test_results": [{"passed": True, "durationMs": 12}],
     }
     resp = client.post(submit_url, data=json.dumps(payload), content_type="application/json")
     assert resp.status_code == 200
     assert resp.json()["status"] == "ok"
-    assert resp.json()["passed"] is True
+    assert resp.json()["verdict"] == "pending"
 
     sub = ClassQuestionSubmission.objects.get(attendance=attendance, question=q)
-    assert sub.passed is True
+    assert sub.browser_check == "passed"
     assert sub.language == "python"
 
     client.force_login(teacher)
@@ -307,10 +309,10 @@ def test_student_submit_api(student_client, teacher, active_class):
     assert resp_res.status_code == 200
     res_data = resp_res.json()
     assert res_data["submitted_count"] == 1
-    assert res_data["passed_count"] == 1
+    assert res_data["correct_count"] == 0
     assert len(res_data["submissions"]) == 1
     assert res_data["submissions"][0]["roll_number"] == attendance.roll_number
-    assert res_data["submissions"][0]["passed"] is True
+    assert res_data["submissions"][0]["browser_check"] == "All passed"
     assert res_data["submissions"][0]["code"] == "def solve(s): return s == s[::-1]"
     assert len(res_data["submissions"][0]["test_results"]) == 1
 

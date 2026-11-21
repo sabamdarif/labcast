@@ -11,7 +11,7 @@ from django_rq import get_queue
 from redis import Redis
 from rq import SimpleWorker
 
-from classes.guest import request_limited
+from classes.admission import request_limited
 from exams.tasks import disconnect_class
 
 pytestmark = [

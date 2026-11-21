@@ -17,10 +17,10 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.shortcuts import redirect
 from django.utils.decorators import method_decorator
-from django.views.generic import TemplateView, View
+from django.views.generic import TemplateView
 
 from classes.forms import BatchForm
 from classes.models import Batch, BatchStudent, ClassStatus, LabClass
@@ -41,11 +41,17 @@ class TeacherRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
         return cast(Any, verified_email_required)(super().dispatch)(request, *args, **kwargs)
 
 
-class RootRedirectView(LoginRequiredMixin, TemplateView):
-    """Landing at '/': signed-in teachers go to their dashboard."""
+class RootRedirectView(TemplateView):
+    """Route the landing page to the current account's dashboard."""
 
     def get(self, request):  # type: ignore[override]
-        return redirect("dashboard")
+        from .student_auth import current_account
+
+        if request.user.is_authenticated:
+            return redirect("dashboard")
+        if current_account(request):
+            return redirect("students:dashboard")
+        return redirect("accounts:login")
 
 
 class UnifiedLoginView(LoginView):
@@ -59,8 +65,6 @@ class UnifiedLoginView(LoginView):
     def get_context_data(self, **kwargs):  # type: ignore[override]
         ctx = super().get_context_data(**kwargs)
         ctx["google_enabled"] = bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
-        ctx["initial_code"] = self.request.GET.get("code", "")
-        ctx["initial_passcode"] = self.request.GET.get("passcode", "")
 
         if ctx.get("form") and ctx["form"].errors:
             ctx["active_role"] = "teacher"
@@ -95,15 +99,16 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
         ctx = super().get_context_data(**kwargs)
         user = self.request.user
         assert isinstance(user, User)
-        if user.is_teacher and not user.private_code:
-            user.regenerate_private_code()
-        ctx["teacher_private_code"] = user.private_code
         ctx["batches"] = (
             Batch.objects.filter(teacher=user)
-            .annotate(student_count=Count("students", distinct=True))
+            .annotate(student_count=Count(
+                "students", filter=Q(students__is_enrolled=True), distinct=True,
+            ))
             .order_by("-created_at")
         )
-        ctx["student_count"] = BatchStudent.objects.filter(batch__teacher=user).count()
+        ctx["student_count"] = BatchStudent.objects.filter(
+            batch__teacher=user, is_enrolled=True,
+        ).count()
         ctx["active_class"] = (
             LabClass.objects.filter(teacher=user, status=ClassStatus.ACTIVE)
             .select_related("batch")
@@ -153,17 +158,6 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
                 messages.warning(request, warning)
 
         return redirect("batch-detail", pk=batch.pk)
-
-
-class RegeneratePasscodeView(TeacherRequiredMixin, View):
-    """POST: regenerate teacher private passcode."""
-
-    def post(self, request):
-        user = request.user
-        assert isinstance(user, User)
-        new_code = user.regenerate_private_code()
-        messages.success(request, f"Generated new private passcode: {new_code}")
-        return redirect("dashboard")
 
 
 class AccountSettingsView(TeacherRequiredMixin, TemplateView):

@@ -15,11 +15,11 @@ from django.utils import timezone
 from accounts.invitations import digest
 from accounts.models import TeacherInvitation, User
 from broadcast.token import student_identity, student_token
-from classes.guest import CLASS_SESSION, signaling_binding
+from classes.admission import CLASS_SESSION, signaling_binding
 from classes.models import Batch, BatchStudent, ClassStatus, LabClass
 from exams.models import Exam, ExamQuestion, ExamStatus, QuestionTestCase
 
-from .conftest import private_join
+from .conftest import student_join
 from .test_account_security import verification_code
 
 pytestmark = pytest.mark.django_db
@@ -77,46 +77,27 @@ def test_teacher_direct_signup_without_invitation(client, settings):
     assert client.post(path, {"code": code}).status_code == 302
     user.refresh_from_db()
     assert user.is_teacher
-    assert user.private_code
 
 
-def test_guest_reset_revokes_session_and_old_livekit_token(client, monkeypatch):
+def test_signaling_requires_current_student_session(client):
     teacher = User.objects.create_user("teacher", is_teacher=True)
     batch = Batch.objects.create(teacher=teacher, name="2025-29")
     student = BatchStudent.objects.create(batch=batch, roll_number="R1", name="Student")
     room = LabClass.objects.create(teacher=teacher, batch=batch, status=ClassStatus.ACTIVE)
-    post_res = client.post("/join/", {"code": room.code, "roll_number": student.roll_number})
-    assert post_res.url.startswith("/accounts/login/?role=student")
-    response = private_join(client, room, student.roll_number)
-    assert response.url == f"/{room.code}/"
-    second_res = private_join(Client(), room, student.roll_number)
-    assert second_res.url.startswith("/accounts/login/?role=student")
+    student_join(client, room, student.roll_number)
     attendance = room.attendance.get()
-    def token_for(browser):
-        return student_token(
-            str(room.room_id), student_identity(attendance), student.name,
-            signaling_binding(browser.session[CLASS_SESSION]["owner"]),
-        )
-
-    token = token_for(client)
+    token = student_token(
+        str(room.room_id), student_identity(attendance), student.name,
+        signaling_binding(client.session[CLASS_SESSION]["owner"]),
+    )
     authorize = reverse("broadcast:authorize")
     assert Client().get(authorize, {"access_token": token}).status_code == 403
     assert client.get(authorize, {"access_token": token}).status_code == 204
 
-    monkeypatch.setattr("broadcast.token.remote_participant", lambda *_: True)
-    operator = Client()
-    operator.force_login(teacher)
-    guest_access = reverse("classes:guest-access", args=["classes", room.pk])
-    reset = operator.post(guest_access, {"student": student.pk})
-    assert reset.status_code == 200
-    assert reset.context["link"].endswith("#" + reset.context["passcode"])
+    assert client.post(reverse("students:logout")).status_code == 302
     assert client.get(authorize, {"access_token": token}).status_code == 403
-    second = Client()
-    assert second.post(
-        "/join/", {"passcode": reset.context["passcode"]}
-    )["Location"] == f"/{room.code}/"
-    assert second.get(authorize, {"access_token": token}).status_code == 403
-    assert second.get(authorize, {"access_token": token_for(second)}).status_code == 204
+    student_join(client, room, student.roll_number)
+    assert client.get(authorize, {"access_token": token}).status_code == 403
 
 
 def test_legacy_invitation_preserves_id_and_requires_a_new_password(client, settings):
@@ -160,7 +141,7 @@ def test_exam_payload_escapes_script_and_omits_hidden_cases(client):
     QuestionTestCase.objects.create(
         question=question, expected_output="secret-hidden-output", is_hidden=True,
     )
-    page = private_join(client, exam, student.roll_number, follow=True)
+    page = student_join(client, exam, student.roll_number, follow=True)
     assert page.status_code == 200
     assert b"visible-output" in page.content
     assert b"secret-hidden-output" not in page.content

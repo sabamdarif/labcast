@@ -155,11 +155,6 @@
               <div class="flex gap-1 items-center">
                 <a href="{% url 'classes:detail' cls.code %}"
                   class="btn btn-sm btn-outline btn-fixed-action">Attendance</a>
-                <form method="post" action="{% url 'classes:delete' cls.code %}" class="inline-form class-delete-form"
-                  data-code="{{ cls.code }}" data-confirm="Delete class {{ cls.name }}?">
-                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"
-                    title="Delete class"><i class="fa-solid fa-trash"></i></button>
-                </form>
               </div>
               {% endif %}
             </td>
@@ -308,13 +303,26 @@
       <form method="post" action="{% url 'batch-roster-upload' batch.pk %}" enctype="multipart/form-data">
         {% csrf_token %}
         <div class="form-group">
-          <label class="form-label" for="{{ upload_form.roster.id_for_label }}">Upload Student List CSV (roll, name)</label>
+          <label class="form-label" for="{{ upload_form.roster.id_for_label }}">Upload student list CSV (roll, name, email)</label>
           {{ upload_form.roster }}
           <p class="form-hint">Rows are added or updated by roll number; existing students are kept.</p>
         </div>
         <button type="submit" class="btn btn-primary btn-sm">Upload List</button>
       </form>
     </div>
+  </div>
+
+  <div class="card card-body mb-3">
+    <h2>Student account setup</h2>
+    <p>Share one link with this batch. Each student verifies the email on their roster entry.</p>
+    {% if batch.setup_token %}
+      <label class="form-label" for="batch-setup-url">Batch setup link</label>
+      <input class="form-input mb-3" id="batch-setup-url" readonly value="{{ request.scheme }}://{{ request.get_host }}{% url 'students:setup' batch.setup_token %}">
+    {% endif %}
+    <form method="post" action="{% url 'batch-setup-link' batch.pk %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline btn-sm">{% if batch.setup_token %}Replace setup link{% else %}Create setup link{% endif %}</button>
+    </form>
   </div>
 
   {% if students %}
@@ -325,6 +333,8 @@
           <tr>
             <th scope="col">ROLL</th>
             <th scope="col">NAME</th>
+            <th scope="col">EMAIL</th>
+            <th scope="col">ACCOUNT</th>
             <th scope="col">BANNED</th>
             <th scope="col"><span class="visually-hidden">Actions</span></th>
           </tr>
@@ -334,11 +344,19 @@
           <tr id="roster-row-{{ student.roll_number }}">
             <td class="mono">{{ student.roll_number }}</td>
             <td>{{ student.name }}</td>
+            <td>{{ student.email|default:"" }}</td>
+            <td>{% if student.account_id %}Active{% elif student.email %}Awaiting setup{% else %}Email needed{% endif %}</td>
             <td id="roster-banned-cell-{{ student.roll_number }}">
               {% if student.roll_number in banned_rolls %}<span class="badge badge-blocked">Banned</span>{% endif %}
             </td>
             <td>
               <div class="flex gap-1 items-center" style="justify-content: flex-end;">
+                {% if student.account_id %}
+                <form method="post" action="{% url 'student-send-reset' batch.pk student.pk %}" class="inline-form">
+                  {% csrf_token %}
+                  <button class="btn btn-sm btn-outline" type="submit">Send reset link</button>
+                </form>
+                {% endif %}
                 <button type="button" class="btn btn-sm btn-outline"
                   data-action="openEditStudentModal" data-arg0="{{ student.pk }}" data-arg1="{{ student.roll_number }}" data-arg2="{{ student.name }}">
                   <i class="fa-solid fa-pen-to-square"></i> Edit

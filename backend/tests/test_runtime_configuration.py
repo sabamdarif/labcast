@@ -41,7 +41,7 @@ def test_only_database_debug_and_reload_differ():
 
 @pytest.mark.parametrize("key", [
     "SECRET_KEY", "DB_PATH", "REDIS_URL", "EMAIL_HOST", "EMAIL_HOST_PASSWORD",
-    "DEFAULT_FROM_EMAIL", "MFA_ENCRYPTION_KEY", "LIVEKIT_URL",
+    "DEFAULT_FROM_EMAIL", "MFA_ENCRYPTION_KEY", "LIVEKIT_URL", "LABCAST_TIME_ZONE",
 ])
 def test_required_configuration_fails_clearly(key):
     response = inspect_settings(**{key: "", "LOCAL_TESTING": "1"})
@@ -53,6 +53,7 @@ def test_required_configuration_fails_clearly(key):
     {"EMAIL_USE_TLS": "true", "EMAIL_USE_SSL": "true"},
     {"EMAIL_USE_TLS": "false", "EMAIL_USE_SSL": "false"},
     {"EMAIL_PORT": "70000"},
+    {"LABCAST_TIME_ZONE": "Nowhere/College"},
     {"MFA_ENCRYPTION_KEY": "not-a-key"},
     {"RQ_REDIS_URL": os.environ["REDIS_URL"]},
     {"DEFAULT_FROM_EMAIL": "invalid"},

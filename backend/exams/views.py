@@ -13,16 +13,20 @@ from typing import Any
 
 from django.contrib import messages
 from django.db import transaction
-from django.db.models import Count, IntegerField, OuterRef, Prefetch, Q, Subquery
+from django.db.models import Count, IntegerField, OuterRef, Prefetch, Subquery
 from django.db.models.functions import Coalesce
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from django.views.generic import DetailView, View
 
+from accounts.student_auth import current_account, student_login_redirect, student_memberships
 from accounts.views import TeacherRequiredMixin
-from classes.guest import admission_owned, request_limited
+from classes.admission import remember_room, request_limited, room_membership
+from classes.feedback import BrowserCheck, Verdict
 from classes.models import Batch
 from classes.views import format_away_duration
 from security.models import BannedRoll
@@ -53,7 +57,10 @@ def finalize(participant: ExamParticipant) -> None:
         ExamSubmission.objects.update_or_create(
             participant=participant,
             question=draft.question,
-            defaults={"language": draft.language, "code": draft.code},
+            defaults={
+                "language": draft.language, "code": draft.code,
+                "browser_check": draft.browser_check,
+            },
         )
     participant.mark_submitted()
 
@@ -92,10 +99,11 @@ def _current_participant(request: HttpRequest, exam: Exam) -> ExamParticipant | 
     participant_id = session.get("participant_id")
     if not participant_id:
         return None
-    participant = exam.participants.filter(pk=participant_id).first()
+    participant = exam.participants.filter(
+        pk=participant_id, student__in=student_memberships(request),
+    ).first()
     if (
         participant
-        and admission_owned(session, exam, participant.student_id)
         and not BannedRoll.is_banned(exam.batch_id, participant.roll_number)
     ):
         return participant
@@ -424,14 +432,17 @@ class ExamLockStudentAPI(TeacherRequiredMixin, View):
 
 
 def _monitor_participants(exam):
-    submitted = ExamSubmission.objects.filter(
-        participant=OuterRef("pk"),
-    ).exclude(code="").order_by().values("participant").annotate(total=Count("pk")).values("total")
+    answers = ExamSubmission.objects.filter(participant=OuterRef("pk")).exclude(
+        code="",
+    ).order_by().values("participant")
+    answered = answers.annotate(total=Count("pk")).values("total")
+    correct = answers.filter(verdict=Verdict.CORRECT).annotate(total=Count("pk")).values("total")
     flags = ExamInfraction.objects.filter(participant=OuterRef("pk")).order_by().values(
         "participant",
     ).annotate(total=Count("pk")).values("total")
     return exam.participants.annotate(
-        solved_count=Coalesce(Subquery(submitted, output_field=IntegerField()), 0),
+        answered_count=Coalesce(Subquery(answered, output_field=IntegerField()), 0),
+        correct_count=Coalesce(Subquery(correct, output_field=IntegerField()), 0),
         infraction_count=Coalesce(Subquery(flags, output_field=IntegerField()), 0),
     ).order_by("roll_number")
 
@@ -464,22 +475,15 @@ class ExamMonitorView(TeacherRequiredMixin, DetailView):
         ctx["submitted_count"] = sum(
             1 for p in participants if p.status == ParticipantStatus.SUBMITTED
         )
-        ctx["total_roster"] = exam.batch.students.count()
-        teacher_code = exam.teacher.private_code if exam.teacher else ""
-        if teacher_code and exam.code:
-            ctx["join_url"] = self.request.build_absolute_uri(
-                reverse("classes:direct-link", kwargs={"passcode": teacher_code, "code": exam.code})
-            )
-        else:
-            ctx["join_url"] = self.request.build_absolute_uri(
-                reverse("classes:join", kwargs={"code": exam.code})
-            )
-        ctx["teacher_passcode"] = teacher_code
+        ctx["total_roster"] = exam.batch.students.filter(is_enrolled=True).count()
+        ctx["join_url"] = self.request.build_absolute_uri(
+            reverse("exams:workspace", kwargs={"code": exam.code})
+        )
         return ctx
 
 
 class ExamSubmissionsAPI(TeacherRequiredMixin, View):
-    """GET: JSON payload of student attendance, solved counts, and infractions for live polling."""
+    """GET: JSON payload of student attendance, answer counts, and infractions for live polling."""
 
     def get(self, request: HttpRequest, pk: int) -> JsonResponse:
         exam = _teacher_exam(request, pk)
@@ -507,7 +511,8 @@ class ExamSubmissionsAPI(TeacherRequiredMixin, View):
                     "away_display": away_display,
                     "joined_at": p.joined_at.strftime("%H:%M"),
                     "submitted_at": p.submitted_at.strftime("%H:%M") if p.submitted_at else "-",
-                    "solved_count": getattr(p, "solved_count", 0),
+                    "answered_count": getattr(p, "answered_count", 0),
+                    "correct_count": getattr(p, "correct_count", 0),
                     "total_questions": total_questions,
                     "infraction_count": getattr(p, "infraction_count", 0),
                 }
@@ -600,6 +605,12 @@ class ExamStudentSubmissionDetailAPI(TeacherRequiredMixin, View):
                     "question_id": q.pk,
                     "order": q.order,
                     "title": q.title,
+                    "prompt": q.description_markdown,
+                    "browser_check": sub.get_browser_check_display() if sub else "",
+                    "verdict": sub.get_verdict_display() if sub else "",
+                    "review_url": reverse("exams:review-submission", args=[pk, sub.pk])
+                    if sub and sub.code and participant.status == ParticipantStatus.SUBMITTED
+                    else "",
                     "language": sub.language if sub else "-",
                     "code": sub.code if sub else "",
                     "submitted_at": sub.submitted_at.strftime("%H:%M:%S") if sub else "-",
@@ -614,6 +625,22 @@ class ExamStudentSubmissionDetailAPI(TeacherRequiredMixin, View):
                 "questions": questions_detail,
             }
         )
+
+
+class ExamReviewSubmissionAPI(TeacherRequiredMixin, View):
+    """Mark a finalized, nonblank exam answer in a teacher's own exam."""
+
+    def post(self, request, pk, submission_id):
+        verdict = request.POST.get("verdict")
+        if verdict not in (Verdict.CORRECT, Verdict.INCORRECT):
+            return JsonResponse({"error": "Choose Correct or Incorrect."}, status=400)
+        updated = ExamSubmission.objects.filter(
+            pk=submission_id, participant__exam_id=pk, participant__exam__teacher=request.user,
+            participant__status=ParticipantStatus.SUBMITTED,
+        ).exclude(code="").update(verdict=verdict)
+        if not updated:
+            return JsonResponse({"error": "Finalized submission not found."}, status=404)
+        return JsonResponse({"verdict": Verdict(verdict).label})
 
 
 class ExamEndView(TeacherRequiredMixin, View):
@@ -658,7 +685,8 @@ class ExamExportCSVView(TeacherRequiredMixin, View):
                 "Roll Number",
                 "Student Name",
                 "Status",
-                "Questions Solved",
+                "Answered",
+                "Marked correct",
                 "Total Questions",
                 "Flags",
                 "Away Time",
@@ -668,24 +696,14 @@ class ExamExportCSVView(TeacherRequiredMixin, View):
         )
 
         total_q = exam.questions.count()
-        for p in (
-            exam.participants.all()
-            .annotate(
-                solved_count=Count(
-                    "submissions",
-                    filter=~Q(submissions__code=""),
-                    distinct=True,
-                ),
-                infraction_count=Count("infractions", distinct=True),
-            )
-            .order_by("roll_number")
-        ):
+        for p in _monitor_participants(exam):
             writer.writerow(
                 [
                     csv_text(p.roll_number),
                     csv_text(p.name),
                     p.get_status_display(),
-                    getattr(p, "solved_count", 0),
+                    getattr(p, "answered_count", 0),
+                    getattr(p, "correct_count", 0),
                     total_q,
                     getattr(p, "infraction_count", 0),
                     (
@@ -702,36 +720,43 @@ class ExamExportCSVView(TeacherRequiredMixin, View):
         return response
 
 
+@method_decorator(never_cache, name="dispatch")
 class ExamWorkspaceView(View):
     """Student exam taking workspace."""
 
     template_name = "exams/workspace.html"
 
     def get(self, request: HttpRequest, code: str) -> HttpResponse:
+        if not current_account(request):
+            return student_login_redirect(request)
         exam = get_object_or_404(Exam, code=code)
-        participant = _current_participant(request, exam)
+        student = room_membership(request, exam)
+        if not student:
+            return HttpResponse("This exam is unavailable to your account.", status=403)
+        participant: ExamParticipant | None
+        with transaction.atomic():
+            exam = get_object_or_404(Exam.objects.select_for_update(), pk=exam.pk)
+            participants = exam.participants.select_for_update()
+            if exam.status == ExamStatus.ACTIVE:
+                participant, _ = participants.get_or_create(
+                    exam=exam, student=student,
+                    defaults={"roll_number": student.roll_number, "name": student.name},
+                )
+            else:
+                participant = participants.filter(student=student).first()
+            if participant is None or BannedRoll.is_banned(exam.batch_id, participant.roll_number):
+                return HttpResponse("This exam is unavailable to your account.", status=403)
+            if participant.left_at is not None and not participant.is_locked:
+                participant.mark_rejoined()
 
-        if not participant:
-            teacher_code = exam.teacher.private_code if exam.teacher else ""
-            passcode_arg = f"&passcode={teacher_code}" if teacher_code else ""
-            messages.info(request, "Enter your roll number to join the exam.")
-            return redirect(f"/accounts/login/?role=student&code={code}{passcode_arg}")
-
-        session = request.session.get(EXAM_SESSION_KEY) or {}
-        join_token = session.get("join_token")
-        if not join_token:
-            join_token = uuid.uuid4().hex
-            session["join_token"] = join_token
-            request.session[EXAM_SESSION_KEY] = session
-
-        if participant.left_at is not None:
-            participant.mark_rejoined()
+        remember_room(request, EXAM_SESSION_KEY, exam.code, participant.pk)
+        join_token = request.session[EXAM_SESSION_KEY]["join_token"]
 
         if exam.status == ExamStatus.DRAFT:
             return render(
                 request,
                 "exams/waiting.html",
-                {"exam": exam, "participant": participant},
+                {"exam": exam, "participant": participant, "student_profile": student},
             )
 
 
@@ -755,6 +780,7 @@ class ExamWorkspaceView(View):
                     "exam": exam,
                     "participant": participant,
                     "questions_data": questions_data,
+                    "student_profile": student,
                 },
             )
 
@@ -780,6 +806,8 @@ class ExamWorkspaceView(View):
                     "parameters": q.parameters,
                     "starter_code": q.starter_code,
                     "submitted_code": source.code if source else "",
+                    "browser_check": source.browser_check if source else BrowserCheck.UNCHECKED,
+                    "submitted": bool(sub and sub.code),
                     "submitted_language": source.language if source else "",
                     "test_cases": [
                         {
@@ -811,6 +839,7 @@ class ExamWorkspaceView(View):
                 "is_locked": participant.is_locked,
                 "lock_reason": participant.lock_reason,
                 "join_token": join_token,
+                "student_profile": student,
             },
         )
 
@@ -896,8 +925,10 @@ class ExamSubmitQuestionAPI(View):
             question_id = data.get("question_id")
             source = data.get("code")
             language = data.get("language")
+            browser_check = data.get("browser_check", BrowserCheck.UNCHECKED)
             if (
-                action not in ("draft", "submit")
+                action not in ("draft", "submit", "check")
+                or browser_check not in BrowserCheck.values
                 or type(question_id) is not int
                 or not isinstance(source, str)
                 or len(source.encode("utf-8")) > 64 * 1024
@@ -910,16 +941,42 @@ class ExamSubmitQuestionAPI(View):
             return JsonResponse({"error": "Enter valid code in an allowed language."}, status=400)
         question = get_object_or_404(exam.questions, pk=question_id)
         clean_code = source if source.strip() else ""
-        ExamDraft.objects.update_or_create(
-            participant=participant,
-            question=question,
-            defaults={"language": language, "code": clean_code},
+        if action == "check":
+            updated = ExamDraft.objects.filter(
+                participant=participant, question=question, language=language, code=clean_code,
+            ).update(browser_check=browser_check)
+            if not updated:
+                if (
+                    participant.drafts.filter(question=question).exists()
+                    or not participant.submissions.filter(
+                        question=question, language=language, code=clean_code,
+                    ).exists()
+                ):
+                    return JsonResponse({
+                        "error": "This answer changed. Reload before turning it in.",
+                    }, status=409)
+                ExamDraft.objects.create(
+                    participant=participant, question=question, language=language,
+                    code=clean_code, browser_check=browser_check,
+                )
+            return JsonResponse({"status": "checked"})
+        draft, created = ExamDraft.objects.get_or_create(
+            participant=participant, question=question,
+            defaults={"language": language, "code": clean_code, "browser_check": browser_check},
         )
+        if action == "submit" or (
+            not created and (draft.code != clean_code or draft.language != language)
+        ):
+            draft.code = clean_code
+            draft.language = language
+            draft.browser_check = browser_check if action == "submit" else BrowserCheck.UNCHECKED
+            draft.save(update_fields=["code", "language", "browser_check"])
         if action == "submit":
             ExamSubmission.objects.update_or_create(
-                participant=participant,
-                question=question,
-                defaults={"language": language, "code": clean_code},
+                participant=participant, question=question,
+                defaults={
+                    "language": language, "code": clean_code, "browser_check": draft.browser_check,
+                },
             )
             return JsonResponse({"status": "submitted"})
         return JsonResponse({"status": "saved"})
@@ -933,10 +990,15 @@ class ExamFinishView(View):
         exam = get_object_or_404(Exam, code=code)
         participant = _current_participant(request, exam)
         if not participant:
-            return redirect(f"/accounts/login/?role=student&code={code}")
+            return student_login_redirect(request)
         participant = exam.participants.select_for_update().get(pk=participant.pk)
         exam.refresh_from_db(fields=["status"])
         if exam.status == ExamStatus.ACTIVE and not participant.is_locked:
+            if participant.drafts.filter(browser_check=BrowserCheck.UNCHECKED).exclude(
+                code="",
+            ).exists():
+                messages.error(request, "Some answers changed. Run their checks before turning in.")
+                return redirect("exams:workspace", code=code)
             finalize(participant)
             messages.success(request, "Exam turned in successfully.")
         return redirect("exams:workspace", code=code)
@@ -1009,6 +1071,6 @@ class ExamStudentSessionStatusAPI(View):
                 "lock_reason": participant.lock_reason,
                 "status": participant.status,
                 "exam_status": exam.status,
-                "solved_count": participant.submissions.exclude(code="").count(),
+                "answered_count": participant.submissions.exclude(code="").count(),
             }
         )

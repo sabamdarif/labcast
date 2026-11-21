@@ -1,19 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+"""Batch creation and roster import forms."""
+
 from django import forms
 from django.utils import timezone
-
-
-class JoinForm(forms.Form):
-    """
-    Student entry: the class code plus their roll number.
-
-    The name is never asked for: it is read from the batch roster, so a student
-    cannot invent an identity and only the teacher's own list admits anyone.
-    """
-
-    code = forms.CharField(max_length=6, label="Class code")
-    passcode = forms.CharField(max_length=16, label="Private passcode")
-    roll_number = forms.CharField(max_length=50, label="Roll number")
 
 
 def get_start_year_choices() -> list[tuple[str, str]]:
@@ -51,7 +40,7 @@ class BatchForm(forms.Form):
     )
     roster = forms.FileField(
         required=False,
-        label="Upload student list CSV (roll, name)",
+        label="Upload student list CSV (roll, name, email)",
     )
 
     def __init__(self, *args, teacher=None, **kwargs):
@@ -91,4 +80,4 @@ class BatchForm(forms.Form):
 class RosterUploadForm(forms.Form):
     """Replace or add to a batch's roster."""
 
-    roster = forms.FileField(label="Upload student list CSV (roll, name)")
+    roster = forms.FileField(label="Upload student list CSV (roll, name, email)")

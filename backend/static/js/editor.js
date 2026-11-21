@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 // Monaco editor integration, split-view resizing, LeetCode challenge runner, and code runner.
 
@@ -85,6 +86,9 @@
   let activeTestcaseIndex = 0;
   let activeResultCaseIndex = 0;
   let lastChallengeResults = [];
+  const challengeDrafts = new Map();
+  let submittingChallenge = false;
+  let pendingAttempt = null;
 
   const tabBtnStream = document.getElementById("tab-btn-stream");
   const tabBtnChallenge = document.getElementById("tab-btn-challenge");
@@ -150,22 +154,15 @@
 
   function getChallengeCode(q, lang) {
     if (!q) return "";
-    const key = `labcast_class_${getRoomId()}_q${q.id}_${lang}`;
-    const saved = localStorage.getItem(key);
-    if (saved) return saved;
+    const key = `${q.id}:${lang}`;
+    if (challengeDrafts.has(key)) return challengeDrafts.get(key);
     if (q.submitted_code && q.submitted_language === lang)
       return q.submitted_code;
     return T.getQuestionStarterCode ? T.getQuestionStarterCode(q, lang) : "";
   }
 
   function saveChallengeCode(qId, lang, code) {
-    if (!qId) return;
-    try {
-      localStorage.setItem(
-        `labcast_class_${getRoomId()}_q${qId}_${lang}`,
-        code,
-      );
-    } catch (_) {}
+    if (qId) challengeDrafts.set(`${qId}:${lang}`, code);
   }
 
   function getMonacoTheme() {
@@ -175,7 +172,8 @@
   }
 
   function setupMonaco() {
-    const initialLang = langSelect.value || "python";
+    const initialLang = activeQuestion?.submitted_language || langSelect.value || "python";
+    if (window.AFTER_CLASS_PRACTICE) langSelect.value = initialLang;
     const initialCode =
       currentMode === "challenge" && activeQuestion
         ? getChallengeCode(activeQuestion, initialLang)
@@ -1112,7 +1110,7 @@
   }
 
   function runChallengeTests(onComplete) {
-    if (!activeQuestion || !monacoInstance) return;
+    if (!activeQuestion || !monacoInstance || submittingChallenge) return;
 
     isExecuting = true;
     window.switchDrawerTab("results");
@@ -1135,12 +1133,14 @@
 
     const code = monacoInstance.getValue();
     const lang = langSelect ? langSelect.value : "python";
+    const question = activeQuestion;
 
     TE.runAllTests({
-      question: activeQuestion,
+      question,
       code: code,
       language: lang,
       onAllDone: (results, allPassed, durationMs) => {
+        TE.rememberCheck(question, code, lang, results);
         isExecuting = false;
         lastChallengeResults = results;
         activeResultCaseIndex = 0;
@@ -1199,69 +1199,62 @@
   }
 
   async function submitChallengeSolution() {
-    if (!activeQuestion || !monacoInstance) return;
-    const roomId = getRoomId();
-    if (!roomId) return;
-
-    if (btnSubmitSolution) {
-      btnSubmitSolution.disabled = true;
-      btnSubmitSolution.innerHTML =
-        '<i class="fa-solid fa-rotate-right fa-spin"></i> Submitting…';
+    if (!activeQuestion || !monacoInstance || isExecuting || submittingChallenge) return;
+    const question = activeQuestion;
+    const code = monacoInstance.getValue();
+    const language = langSelect.value;
+    if (!code.trim()) {
+      runStatus.textContent = "Enter your code before submitting.";
+      return;
     }
 
-    runChallengeTests(async (results, allPassed) => {
-      const code = monacoInstance.getValue();
-      const lang = langSelect ? langSelect.value : "python";
-      const submitUrl = `/classes/${encodeURIComponent(roomId)}/questions/${activeQuestion.id}/submit/`;
-
-      try {
-        const resp = await fetch(submitUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-CSRFToken": getCsrfToken(),
-          },
-          body: JSON.stringify({
-            language: lang,
-            code: code,
-            passed: allPassed,
-            test_results: results,
-          }),
-        });
-        const data = await resp.json();
-        if (resp.ok && data.status === "ok") {
-          activeQuestion.submitted_code = code;
-          activeQuestion.submitted_language = lang;
-          activeQuestion.submission_passed = allPassed;
-          if (runStatus) {
-            runStatus.textContent = allPassed
-              ? "Submitted: All Passed!"
-              : "Submitted";
-          }
-          if (btnSubmitSolution) {
-            btnSubmitSolution.innerHTML = allPassed
-              ? '<i class="fa-solid fa-check"></i> Solved'
-              : '<i class="fa-solid fa-paper-plane"></i> Submitted';
-          }
-        } else {
-          if (runStatus)
-            runStatus.textContent = data.error || "Submission failed";
-          if (btnSubmitSolution) {
-            btnSubmitSolution.innerHTML =
-              '<i class="fa-solid fa-paper-plane"></i> Submit';
-          }
-        }
-      } catch (err) {
-        if (runStatus)
-          runStatus.textContent = "Error submitting: " + err.message;
-        if (btnSubmitSolution) {
-          btnSubmitSolution.innerHTML =
-            '<i class="fa-solid fa-paper-plane"></i> Submit';
-        }
-      } finally {
-        if (btnSubmitSolution) btnSubmitSolution.disabled = false;
+    submittingChallenge = true;
+    btnSubmitSolution.disabled = true;
+    runStatus.textContent = "Checking visible tests…";
+    try {
+      const check = await TE.checkSource(question, code, language);
+      if (TE.needsConfirmation(check) && !await TE.confirmSubmission(
+        "Your code didn’t pass all test cases. Submit anyway?",
+      )) {
+        runStatus.textContent = "Keep editing your answer.";
+        return;
       }
-    });
+      if (activeQuestion?.id !== question.id
+          || langSelect.value !== language || monacoInstance.getValue() !== code) {
+        runStatus.textContent = "Your answer changed. Check and submit it again.";
+        return;
+      }
+
+      if (pendingAttempt?.id !== question.id || pendingAttempt.code !== code
+          || pendingAttempt.language !== language) {
+        pendingAttempt = { id: question.id, code, language, requestId: crypto.randomUUID() };
+      }
+      const submitUrl = question.submit_url ||
+        `/classes/${encodeURIComponent(getRoomId())}/questions/${question.id}/submit/`;
+      const response = await fetch(submitUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": getCsrfToken(),
+        },
+        body: JSON.stringify({
+          code, language, request_id: pendingAttempt.requestId,
+          browser_check: check.status,
+          test_results: check.results.map(({ passed }) => ({ passed })),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Submission failed.");
+      pendingAttempt = null;
+      question.submitted_code = code;
+      question.submitted_language = language;
+      runStatus.textContent = "Submitted · Pending review";
+    } catch (error) {
+      runStatus.textContent = error.message;
+    } finally {
+      btnSubmitSolution.disabled = false;
+      submittingChallenge = false;
+    }
   }
 
   function resetChallengeCode() {
@@ -1283,22 +1276,21 @@
     activeResultCaseIndex = 0;
     lastChallengeResults = [];
 
-    if (tabBtnStream) tabBtnStream.style.display = "inline-flex";
+    if (tabBtnStream && !window.AFTER_CLASS_PRACTICE) tabBtnStream.style.display = "inline-flex";
     if (tabBtnChallenge) tabBtnChallenge.style.display = "inline-flex";
-    if (editorModeToggle) editorModeToggle.style.display = "inline-flex";
+    if (editorModeToggle && !window.AFTER_CLASS_PRACTICE) editorModeToggle.style.display = "inline-flex";
 
     renderChallengeSpecs();
     renderDrawerTestcases();
 
-    if (!isInitial) {
+    if (!isInitial || window.AFTER_CLASS_PRACTICE) {
       switchLeftPane("challenge");
       setChallengeMode("challenge");
     } else {
       if (q.submitted_code || q.has_submitted) {
         if (btnSubmitSolution) {
-          btnSubmitSolution.innerHTML = q.submitted_passed
-            ? '<i class="fa-solid fa-check"></i> Solved'
-            : '<i class="fa-solid fa-paper-plane"></i> Submitted';
+          runStatus.textContent = "Answer submitted";
+
         }
       }
     }
@@ -1408,7 +1400,7 @@
       return;
     }
 
-    if (e.altKey && (e.key === "q" || e.key === "Q")) {
+    if (!window.AFTER_CLASS_PRACTICE && e.altKey && (e.key === "q" || e.key === "Q")) {
       e.preventDefault();
       if (!activeQuestion) return;
       const isChallengeActive =

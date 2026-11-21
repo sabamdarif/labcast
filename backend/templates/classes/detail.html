@@ -81,9 +81,6 @@ Teacher class detail view with broadcast controls, questions, and live roster.
 <div class="pin-banner">
   <span class="pin-banner-label">Classroom PIN &middot; Project for Students</span>
   <div class="pin-display">{{ lab_class.code }}</div>
-  {% if teacher_passcode %}
-  <div class="text-sm font-semibold mt-1">Passcode: <span class="mono">{{ teacher_passcode }}</span></div>
-  {% endif %}
   {% if join_url %}
   <div class="pin-banner-link-row">
     <i class="fa-solid fa-link pin-banner-link-icon"></i>
@@ -95,7 +92,7 @@ Teacher class detail view with broadcast controls, questions, and live roster.
     </button>
   </div>
   {% endif %}
-  <p class="pin-banner-hint">Students join at the home page by entering this 6-digit PIN and passcode, or by opening the link above.</p>
+  <p class="pin-banner-hint">Students sign in and open this link or enter the room code on their dashboard.</p>
   <span class="sr-only" data-legacy-url="/class/{{ lab_class.code }}/" style="display:none">/class/{{ lab_class.code
     }}/</span>
 </div>
@@ -211,6 +208,10 @@ Teacher class detail view with broadcast controls, questions, and live roster.
     {% include "exams/_question_builder_form.html" %}
   </div>
 </div>
+{% endif %}
+
+{% if lab_class.status != "PENDING" %}
+<p class="mt-3"><a href="{% url 'live-class-submissions' lab_class.pk %}" class="btn btn-outline">Review live submissions</a></p>
 {% endif %}
 
 {% if lab_class.status == "ENDED" %}
@@ -378,8 +379,10 @@ Teacher class detail view with broadcast controls, questions, and live roster.
         </button>
       </div>
       <pre class="submission-modal-code" id="modal-code-display"><code id="modal-code-content"></code></pre>
+      <div id="modal-attempt-review" class="flex items-center gap-1 mt-3"></div>
+      <div id="modal-attempt-history" class="mt-2"></div>
       <div id="modal-test-results-section" class="mt-3">
-        <h4 class="text-xs font-semibold text-muted mb-1">Test Evaluation:</h4>
+        <h4 class="text-xs font-semibold text-muted mb-1">Student browser tests</h4>
         <div id="modal-test-results-container"></div>
       </div>
     </div>

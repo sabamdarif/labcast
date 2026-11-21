@@ -8,6 +8,7 @@ from email.utils import parseaddr
 from operator import attrgetter
 from pathlib import Path
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from cryptography.fernet import Fernet
 from django.core.exceptions import ImproperlyConfigured, ValidationError
@@ -250,7 +251,11 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = "en-us"
-TIME_ZONE = "UTC"
+TIME_ZONE = required("LABCAST_TIME_ZONE")
+try:
+    ZoneInfo(TIME_ZONE)
+except (ZoneInfoNotFoundError, ValueError) as error:
+    raise ImproperlyConfigured("LABCAST_TIME_ZONE must be an IANA time zone.") from error
 USE_I18N = True
 USE_TZ = True
 

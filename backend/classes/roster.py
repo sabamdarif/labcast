@@ -12,6 +12,8 @@ import io
 from dataclasses import dataclass, field
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 
 _HEADER_ROLLS = {"roll", "roll_number", "roll no", "roll no.", "rollno", "roll number"}
 _HEADER_NAMES = {"name", "student name", "student_name", "full name"}
@@ -47,9 +49,9 @@ def _is_header(cells: list[str]) -> bool:
 
 def parse_roster(raw: bytes) -> RosterParseResult:
     """
-    Parse a `roll,name` CSV.
+    Parse a roster CSV with an optional email column.
 
-    Accepts an optional header row, blank lines, and extra columns (ignored).
+    A header can add email as the third column. Blank lines and other columns are ignored.
     Rows missing either field are skipped and reported as warnings rather than
     failing the whole upload, so one typo does not cost the teacher the roster.
     Duplicate roll numbers keep the last occurrence.
@@ -67,7 +69,8 @@ def parse_roster(raw: bytes) -> RosterParseResult:
     text = _decode(raw)
     reader = csv.reader(io.StringIO(text))
 
-    seen: dict[str, str] = {}
+    seen: dict[str, dict[str, str]] = {}
+    has_email = False
     duplicates: set[str] = set()
     skipped = 0
     total = 0
@@ -76,6 +79,7 @@ def parse_roster(raw: bytes) -> RosterParseResult:
         if not any(cell.strip() for cell in cells):
             continue
         if line_no == 1 and _is_header(cells):
+            has_email = len(cells) > 2 and cells[2].strip().lower() == "email"
             continue
 
         total += 1
@@ -93,9 +97,23 @@ def parse_roster(raw: bytes) -> RosterParseResult:
             skipped += 1
             continue
 
+        if len(roll) > 50 or len(name) > 200:
+            result.error = f"Row {line_no} has a roll number or name that is too long."
+            return result
+        row = {"roll_number": roll, "name": name}
+        if has_email and len(cells) > 2 and cells[2].strip():
+            email = cells[2].strip().lower()
+            try:
+                if len(email) > 254:
+                    raise ValidationError("Email address is too long.")
+                validate_email(email)
+            except ValidationError:
+                result.error = f"Row {line_no} has an invalid email address."
+                return result
+            row["email"] = email
         if roll in seen:
             duplicates.add(roll)
-        seen[roll] = name
+        seen[roll] = row
 
     if skipped:
         result.warnings.append(f"{skipped} row(s) skipped: missing roll number or name.")
@@ -108,5 +126,5 @@ def parse_roster(raw: bytes) -> RosterParseResult:
         result.error = "No usable rows found. Expected two columns: roll number, name."
         return result
 
-    result.rows = [{"roll_number": roll, "name": name} for roll, name in sorted(seen.items())]
+    result.rows = [row for _, row in sorted(seen.items())]
     return result

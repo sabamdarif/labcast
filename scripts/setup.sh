@@ -494,6 +494,10 @@ cmd_setup() (
     else
         _setup_local_env || return 1
     fi
+    local campus_zone
+    _setup_input campus_zone 'Campus IANA time zone (for example Asia/Kolkata)' \
+        '^[A-Za-z0-9_+/-]+$' "$(_env_get LABCAST_TIME_ZONE "$setup_env")" || return 1
+    _env_put LABCAST_TIME_ZONE "$campus_zone" "$setup_env" || return 1
     _clear_screen
     _info "Configuration entered. Checking setup requirements..."
     _setup_secret SECRET_KEY 48 && _setup_secret LIVEKIT_API_KEY 16 &&

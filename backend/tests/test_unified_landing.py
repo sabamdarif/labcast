@@ -8,7 +8,7 @@ from django.urls import reverse
 from accounts.models import User
 from attendance.models import Attendance
 from classes.models import Batch, BatchStudent, ClassStatus, LabClass
-from tests.conftest import private_join
+from tests.conftest import student_join
 
 
 @pytest.mark.django_db
@@ -23,9 +23,8 @@ def test_unified_landing_renders_both_student_and_teacher_forms(client):
     assert 'data-role="student"' in content
     assert 'data-role="teacher"' in content
 
-    assert 'name="code"' in content
-    assert 'name="passcode"' in content
-    assert 'name="roll_number"' in content
+    assert 'name="email"' in content
+    assert 'action="/students/login/"' in content
 
     assert 'name="login"' in content
     assert 'name="password"' in content
@@ -74,19 +73,9 @@ def test_teacher_login_success_redirects_to_dashboard(client):
 
 
 @pytest.mark.django_db
-def test_student_join_invalid_code_redirects_with_error(client):
-    """Student submitting an invalid class code gets redirected back with error message."""
-    url = reverse("classes:join-by-code")
-    payload = {"code": "999999", "roll_number": "R1"}
-    response = client.post(url, payload)
-    assert response.status_code == 302
-    assert "role=student" in response["Location"]
-
-    follow_resp = client.get(response["Location"])
-    assert follow_resp.status_code == 200
-    assert follow_resp.context["active_role"] == "student"
-    messages = [str(m) for m in follow_resp.context["messages"]]
-    assert any("Unable to join" in m for m in messages)
+def test_student_join_code_requires_sign_in(client):
+    response = client.post(reverse("classes:join-by-code"), {"code": "999999"})
+    assert response.url == reverse("students:login")
 
 
 @pytest.mark.django_db
@@ -99,10 +88,9 @@ def test_student_join_with_roll_on_roster_enters_class(client):
     )
     BatchStudent.objects.create(batch=batch, roll_number="CS999", name="Charlie")
 
-    response = private_join(client, cls, "CS999")
+    response = student_join(client, cls, "CS999")
 
-    assert response.status_code == 302
-    assert f"/{cls.code}/" in response["Location"]
+    assert response.status_code == 200
 
     attendance = Attendance.objects.filter(lab_class=cls).first()
     assert attendance is not None
@@ -118,88 +106,16 @@ def test_student_join_with_roll_not_on_roster_is_refused(client):
         teacher=teacher, batch=batch, name="CS101 Lab", status=ClassStatus.ACTIVE
     )
 
-    response = private_join(client, cls, "CS2026", follow=True)
+    response = student_join(client, cls, "CS2026", follow=True)
 
     assert not Attendance.objects.filter(lab_class=cls).exists()
-    messages = [str(m) for m in response.context["messages"]]
-    assert any("Unable to join" in m for m in messages)
+    assert response.status_code == 403
 
 
 @pytest.mark.django_db
-def test_get_join_redirects_to_landing_student_role(client):
-    """Direct GET /join/ seamlessly redirects to unified landing with role=student."""
+def test_get_join_redirects_to_student_dashboard(client):
     response = client.get(reverse("classes:join-by-code"))
-    assert response.status_code == 302
-    assert "/accounts/login/" in response["Location"]
-    assert "role=student" in response["Location"]
-
-
-@pytest.mark.django_db
-def test_teacher_passcode_join_with_roster(client):
-    """Student joins using class PIN + teacher passcode + roll number."""
-    teacher = User.objects.create_user("prof_passcode", password="secretpassword", is_teacher=True)
-    assert len(teacher.private_code) >= 6
-    batch = Batch.objects.create(teacher=teacher, name="2026-30")
-    cls = LabClass.objects.create(
-        teacher=teacher, batch=batch, name="Networks Lab", status=ClassStatus.ACTIVE
-    )
-    BatchStudent.objects.create(batch=batch, roll_number="NET101", name="Alice Smith")
-
-    url = reverse("classes:join-by-code")
-    resp_bad_pass = client.post(
-        url,
-        {"code": cls.code, "passcode": "WRONG1", "roll_number": "NET101"},
-        follow=True,
-    )
-    assert not Attendance.objects.filter(lab_class=cls).exists()
-    assert any("Invalid private passcode" in str(m) for m in resp_bad_pass.context["messages"])
-
-    resp_bad_roll = client.post(
-        url,
-        {"code": cls.code, "passcode": teacher.private_code, "roll_number": "UNKNOWN999"},
-        follow=True,
-    )
-    assert not Attendance.objects.filter(lab_class=cls).exists()
-    assert any("not on the roster" in str(m) for m in resp_bad_roll.context["messages"])
-
-    resp_ok = client.post(
-        url,
-        {"code": cls.code, "passcode": teacher.private_code, "roll_number": "net101"},
-    )
-    assert resp_ok.status_code == 302
-    assert f"/{cls.code}/" in resp_ok["Location"]
-    attendance = Attendance.objects.filter(lab_class=cls).first()
-    assert attendance is not None
-    assert attendance.roll_number == "NET101"
-    assert attendance.name == "Alice Smith"
-
-
-@pytest.mark.django_db
-def test_direct_join_link_and_regenerate_passcode(client):
-    """Direct link /<passcode>/<code>/ redirects to login with prefilled values."""
-    teacher = User.objects.create_user("prof_direct", password="secretpassword", is_teacher=True)
-    batch = Batch.objects.create(teacher=teacher, name="2026-30")
-    cls = LabClass.objects.create(
-        teacher=teacher, batch=batch, name="Cloud Lab", status=ClassStatus.ACTIVE
-    )
-
-    direct_url = f"/{teacher.private_code}/{cls.code}/"
-    resp = client.get(direct_url)
-    assert resp.status_code == 302
-    assert f"code={cls.code}" in resp["Location"]
-    assert f"passcode={teacher.private_code}" in resp["Location"]
-    assert "role=student" in resp["Location"]
-
-    client.force_login(teacher)
-    dash_resp = client.get(reverse("dashboard"))
-    assert dash_resp.status_code == 200
-    assert teacher.private_code in dash_resp.content.decode()
-
-    old_code = teacher.private_code
-    regen_resp = client.post(reverse("regenerate-passcode"))
-    assert regen_resp.status_code == 302
-    teacher.refresh_from_db()
-    assert teacher.private_code != old_code
+    assert response.url == reverse("students:dashboard")
 
 
 @pytest.mark.django_db
@@ -252,4 +168,3 @@ def test_google_adapter_allows_signup_and_activates_teacher(rf):
 
     saved = adapter.save_user(request, sociallogin)
     assert saved.is_teacher is True
-    assert bool(saved.private_code) is True

@@ -12,7 +12,7 @@ from django.utils import timezone
 from accounts.models import User
 from attendance.models import Attendance
 from classes.models import Batch, BatchStudent, LabClass
-from tests.conftest import private_join
+from tests.conftest import student_join
 
 
 def _teacher(name: str = "p9_teacher") -> User:
@@ -98,7 +98,7 @@ def test_student_leave_marks_own_attendance(client):
     teacher = _teacher()
     cls = _class(teacher)
     student = _student(cls, roll="7")
-    private_join(client, cls, "7")
+    student_join(client, cls, "7")
     attendance = Attendance.objects.get(lab_class=cls, student=student)
 
     response = client.post(f"/class/{cls.code}/leave/")
@@ -114,7 +114,7 @@ def test_student_leave_does_not_touch_other_students(client):
     cls = _class(teacher)
     mine_student = _student(cls, roll="2", name="Mine")
     theirs_student = _student(cls, roll="3", name="Theirs")
-    private_join(client, cls, "2")
+    student_join(client, cls, "2")
     mine = Attendance.objects.get(lab_class=cls, student=mine_student)
     theirs = Attendance.objects.create(
         student=theirs_student, lab_class=cls, name="Theirs", roll_number="3"

@@ -11,6 +11,7 @@ from django.conf import settings
 from django.db import models, transaction
 from django.utils import timezone
 
+from classes.feedback import BrowserCheck, Verdict
 from classes.models import Batch, BatchStudent, LabClass
 
 
@@ -304,6 +305,10 @@ class ExamSubmission(models.Model):
     )
     language = models.CharField(max_length=20)
     code = models.TextField()
+    browser_check = models.CharField(
+        max_length=12, choices=BrowserCheck.choices, default=BrowserCheck.UNCHECKED,
+    )
+    verdict = models.CharField(max_length=10, choices=Verdict.choices, default=Verdict.PENDING)
     submitted_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -362,6 +367,10 @@ class ExamDraft(models.Model):
     question = models.ForeignKey(ExamQuestion, on_delete=models.CASCADE)
     language = models.CharField(max_length=20)
     code = models.TextField()
+
+    browser_check = models.CharField(
+        max_length=12, choices=BrowserCheck.choices, default=BrowserCheck.UNCHECKED,
+    )
 
     class Meta:
         constraints = [

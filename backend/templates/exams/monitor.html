@@ -139,9 +139,6 @@ Teacher live monitoring and submission inspection for one exam.
 <div class="pin-banner">
   <span class="pin-banner-label">Classroom PIN &middot; Project for Students</span>
   <div class="pin-display">{{ exam.code }}</div>
-  {% if teacher_passcode %}
-  <div class="text-sm font-semibold mt-1">Passcode: <span class="mono">{{ teacher_passcode }}</span></div>
-  {% endif %}
   {% if join_url %}
   <div class="pin-banner-link-row">
     <i class="fa-solid fa-link pin-banner-link-icon"></i>
@@ -153,7 +150,7 @@ Teacher live monitoring and submission inspection for one exam.
     </button>
   </div>
   {% endif %}
-  <p class="pin-banner-hint">Students join at the home page by entering this 6-digit PIN and passcode, or by opening the link above.</p>
+  <p class="pin-banner-hint">Students sign in and open this link or enter the room code on their dashboard.</p>
 </div>
 {% endif %}
 
@@ -192,7 +189,8 @@ Teacher live monitoring and submission inspection for one exam.
           <th scope="col">STUDENT NAME</th>
           <th scope="col">FLAGS</th>
           <th scope="col">STATUS</th>
-          <th scope="col">SOLVED</th>
+          <th scope="col">ANSWERED</th>
+          <th scope="col">MARKED CORRECT</th>
           <th scope="col">JOINED</th>
           <th scope="col">SUBMITTED</th>
           <th scope="col"><span class="visually-hidden">Actions</span></th>
@@ -237,9 +235,10 @@ Teacher live monitoring and submission inspection for one exam.
           </td>
           <td>
             <span class="badge badge-outline">
-              {{ p.solved_count }} / {{ total_questions }}
+              {{ p.answered_count }} / {{ total_questions }}
             </span>
           </td>
+          <td>{{ p.correct_count }}</td>
           <td class="text-sm text-muted">{{ p.joined_at|date:"H:i" }}</td>
           <td class="text-sm text-muted">
             {% if p.submitted_at %}{{ p.submitted_at|date:"H:i" }}{% else %}-{% endif %}
@@ -263,7 +262,7 @@ Teacher live monitoring and submission inspection for one exam.
         </tr>
         {% empty %}
         <tr id="empty-row">
-          <td colspan="8" class="text-center text-muted" style="padding: 2rem;">
+          <td colspan="9" class="text-center text-muted" style="padding: 2rem;">
             No students joined this exam yet.
           </td>
         </tr>
@@ -353,7 +352,7 @@ Teacher live monitoring and submission inspection for one exam.
 
         var tbody = document.getElementById('participants-table-body');
         if (!data.participants || data.participants.length === 0) {
-          tbody.innerHTML = '<tr id="empty-row"><td colspan="8" class="text-center text-muted" style="padding: 2rem;">No students joined this exam yet.</td></tr>';
+          tbody.innerHTML = '<tr id="empty-row"><td colspan="9" class="text-center text-muted" style="padding: 2rem;">No students joined this exam yet.</td></tr>';
           return;
         }
 
@@ -391,7 +390,8 @@ Teacher live monitoring and submission inspection for one exam.
             '<td>' + escapeHtml(p.name) + '</td>' +
             '<td>' + flagHtml + '</td>' +
             '<td>' + statusBadge + '</td>' +
-            '<td><span class="badge badge-outline">' + p.solved_count + ' / ' + p.total_questions + '</span></td>' +
+            '<td><span class="badge badge-outline">' + p.answered_count + ' / ' + p.total_questions + '</span></td>' +
+            '<td>' + p.correct_count + '</td>' +
             '<td class="text-sm text-muted">' + p.joined_at + '</td>' +
             '<td class="text-sm text-muted">' + p.submitted_at + '</td>' +
             '<td>' + actionsHtml + lockButton + '</td>' +
@@ -607,7 +607,53 @@ Teacher live monitoring and submission inspection for one exam.
       (activeQ.code
         ? '<pre class="submission-modal-code"><code>' + escapeHtml(activeQ.code) + '</code></pre>'
         : '<p class="text-muted">No code submitted for this question yet.</p>') +
-      '<div class="text-xs text-muted mt-1">Submitted at: ' + activeQ.submitted_at + '</div>';
+      '<div class="text-xs text-muted mt-1">Submitted at: ' + escapeHtml(activeQ.submitted_at) + '</div>';
+    if (activeQ.prompt) {
+      const prompt = document.createElement("details");
+      const label = document.createElement("summary");
+      label.textContent = "Question prompt";
+      const content = document.createElement("pre");
+      content.textContent = activeQ.prompt;
+      prompt.append(label, content);
+      bodyEl.prepend(prompt);
+    }
+    if (activeQ.code) {
+      const status = document.createElement("p");
+      status.textContent = "Student browser tests: " + activeQ.browser_check;
+      bodyEl.append(status);
+      if (activeQ.review_url) {
+        const controls = document.createElement("div");
+        controls.className = "flex gap-1";
+        const verdict = document.createElement("strong");
+        verdict.textContent = activeQ.verdict;
+        bodyEl.append(verdict, controls);
+        for (const value of ["correct", "incorrect"]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "btn btn-sm btn-outline";
+          button.textContent = value === "correct" ? "Correct" : "Incorrect";
+          button.addEventListener("click", async () => {
+            for (const control of controls.children) control.disabled = true;
+            try {
+              const response = await fetch(activeQ.review_url, {
+                method: "POST",
+                headers: { "X-CSRFToken": "{{ csrf_token }}" },
+                body: new URLSearchParams({ verdict: value }),
+              });
+              if (!response.ok) throw new Error("Review could not be saved.");
+              activeQ.verdict = (await response.json()).verdict;
+              verdict.textContent = activeQ.verdict;
+              pollSubmissions();
+            } catch (error) {
+              verdict.textContent = error.message;
+            } finally {
+              for (const control of controls.children) control.disabled = false;
+            }
+          });
+          controls.append(button);
+        }
+      }
+    }
   }
 
   window.closeStudentModal = function () {

@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+"""Route class lifecycle, Live Challenges, and signed-in room entry."""
+
 from django.urls import path, re_path
 
 from . import views
-from .guest import GuestCredentialsView, GuestJoinView
+from .admission import JoinByCodeView
 
 app_name = "classes"
 
 urlpatterns = [
-    path("join/", GuestJoinView.as_view(), name="join-by-code"),
-    re_path(
-        r"^dashboard/(?P<kind>classes|exams)/(?P<pk>[0-9]+)/guest-access/$",
-        GuestCredentialsView.as_view(),
-        name="guest-access",
-    ),
+    path("join/", JoinByCodeView.as_view(), name="join-by-code"),
     path("classes/<code>/", views.ClassDetailView.as_view(), name="detail"),
     path("classes/<code>/start/", views.ClassStartView.as_view(), name="start"),
     path("classes/<code>/stop/", views.ClassStopView.as_view(), name="stop"),
@@ -65,11 +62,6 @@ urlpatterns = [
         "classes/<code>/questions/<int:pk>/submit/",
         views.ClassQuestionSubmitAPI.as_view(),
         name="question-submit-api",
-    ),
-    re_path(
-        r"^(?P<passcode>[A-Za-z0-9]{6,8})/(?P<code>\d{6})/?$",
-        views.ClassDirectLinkView.as_view(),
-        name="direct-link",
     ),
     re_path(r"^(?P<code>\d+)/$", views.ClassJoinView.as_view(), name="join"),
     re_path(r"^(?P<code>\d+)$", views.ClassJoinView.as_view()),

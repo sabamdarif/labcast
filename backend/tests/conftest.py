@@ -26,19 +26,24 @@ def _disable_ssl_redirect(settings):
     settings.WHITENOISE_USE_FINDERS = True
 
 
-def private_join(client, room, roll, *, follow=False):
-    """Issue a deterministic test credential for the existing roster entry."""
-    from classes.guest import digest
-    from classes.models import GuestAdmission, LabClass
+def student_join(client, room, roll, *, follow=False):
+    """Give the browser a student session and load the normal room URL."""
+    from accounts.models import StudentAccount
+    from accounts.student_auth import SESSION_KEY
+    from classes.models import LabClass
 
-    passcode = f"test-passcode-{room.code}-{roll}"
     student = room.batch.students.filter(roll_number=roll).first()
+    account, _ = StudentAccount.objects.get_or_create(
+        email=f"student-{student.pk if student else 'outside'}@example.test",
+    )
     if student:
-        room_filter = {"lab_class": room} if isinstance(room, LabClass) else {"exam": room}
-        GuestAdmission.objects.get_or_create(
-            **room_filter, student=student, defaults={"digest": digest(passcode)}
-        )
-    return client.post("/join/", {"code": room.code, "passcode": passcode}, follow=follow)
+        student.account = account
+        student.save(update_fields=["account"])
+    session = client.session
+    session[SESSION_KEY] = {"id": account.pk, "version": account.session_version}
+    session.save()
+    url = f"/{room.code}/" if isinstance(room, LabClass) else f"/exam/{room.code}/"
+    return client.get(url, follow=follow)
 
 
 @pytest.fixture(autouse=True)

@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+"""Store batch rosters, class history, and Live Challenges."""
+
 import random
 import re
 import uuid
@@ -7,6 +9,8 @@ import uuid
 from django.conf import settings
 from django.db import models, transaction
 from django.utils import timezone
+
+from .feedback import BrowserCheck, Verdict
 
 
 class ClassStatus(models.TextChoices):
@@ -29,6 +33,7 @@ class Batch(models.Model):
         on_delete=models.CASCADE,
         related_name="batches",
     )
+    setup_token = models.CharField(max_length=48, unique=True, null=True, blank=True)
     name = models.CharField(max_length=100, help_text='e.g. "2025-29"')
     start_year = models.PositiveIntegerField(
         null=True,
@@ -166,15 +171,35 @@ class BatchStudent(models.Model):
     batch = models.ForeignKey(Batch, on_delete=models.CASCADE, related_name="students")
     roll_number = models.CharField(max_length=50)
     name = models.CharField(max_length=200)
+    email = models.EmailField(blank=True, default="")
+    account = models.ForeignKey(
+        "accounts.StudentAccount", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="enrollments",
+    )
+    is_enrolled = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["roll_number"]
         constraints = [
             models.UniqueConstraint(fields=["batch", "roll_number"], name="unique_roll_per_batch"),
+            models.UniqueConstraint(
+                fields=["batch", "email"],
+                condition=~models.Q(email=""),
+                name="unique_email_per_batch",
+            ),
         ]
 
     def __str__(self) -> str:
         return f"{self.roll_number} - {self.name}"
+
+
+class StudentSetupCode(models.Model):
+    """A short-lived email proof tied to one roster entry and browser."""
+
+    student = models.OneToOneField(BatchStudent, on_delete=models.CASCADE)
+    digest = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
 
 
 def generate_class_code() -> str:
@@ -258,6 +283,8 @@ class LabClass(models.Model):
         db_index=True,
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    roster_recorded = models.BooleanField(default=False)
+    enrolled_students = models.ManyToManyField(BatchStudent, related_name="class_enrollments")
     started_at = models.DateTimeField(null=True, blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)
 
@@ -280,10 +307,15 @@ class LabClass(models.Model):
 
     def start(self) -> None:
         """Mark class as active. Idempotent if already ACTIVE."""
-        if self.status == ClassStatus.PENDING:
-            self.status = ClassStatus.ACTIVE
-            self.started_at = timezone.now()
-            self.save(update_fields=["status", "started_at"])
+        with transaction.atomic():
+            Batch.objects.select_for_update().get(pk=self.batch_id)
+            if LabClass.objects.filter(pk=self.pk, status=ClassStatus.PENDING).update(
+                status=ClassStatus.ACTIVE, started_at=timezone.now(), roster_recorded=True,
+            ):
+                self.enrolled_students.add(
+                    *self.batch.students.filter(is_enrolled=True).values_list("pk", flat=True)
+                )
+            self.refresh_from_db(fields=["status", "started_at", "roster_recorded"])
 
     def end(self) -> None:
         """Mark class as ended. Idempotent if already ENDED."""
@@ -385,34 +417,47 @@ class ClassTestCase(models.Model):
 class ClassQuestionSubmission(models.Model):
     """A student's solution and evaluation results for a live class question."""
 
+    class Origin(models.TextChoices):
+        LIVE = "live", "Live"
+        AFTER_CLASS = "after_class", "After class"
+
     attendance = models.ForeignKey(
         "attendance.Attendance",
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
+        null=True,
         related_name="question_submissions",
+    )
+    student = models.ForeignKey(
+        BatchStudent, null=True, on_delete=models.PROTECT, related_name="challenge_attempts",
     )
     question = models.ForeignKey(
         ClassQuestion,
         on_delete=models.CASCADE,
         related_name="submissions",
     )
+    origin = models.CharField(max_length=12, choices=Origin.choices, default=Origin.LIVE)
     language = models.CharField(max_length=20)
     code = models.TextField()
-    passed = models.BooleanField(default=False, db_index=True)
+    browser_check = models.CharField(
+        max_length=12, choices=BrowserCheck.choices, default=BrowserCheck.UNCHECKED,
+    )
+    verdict = models.CharField(max_length=10, choices=Verdict.choices, default=Verdict.PENDING)
     test_results = models.JSONField(default=list, blank=True)
-    submitted_at = models.DateTimeField(auto_now=True)
+    submitted_at = models.DateTimeField(default=timezone.now)
+    request_id = models.UUIDField(null=True)
 
     class Meta:
-        ordering = ["-submitted_at"]
+        ordering = ["-submitted_at", "-pk"]
         constraints = [
             models.UniqueConstraint(
-                fields=["attendance", "question"],
-                name="unique_class_question_submission",
+                fields=["student", "question", "request_id"],
+                name="unique_challenge_attempt_request",
             ),
         ]
+        indexes = [models.Index(fields=["origin", "-submitted_at"])]
 
     def __str__(self) -> str:
-        status_text = "Passed" if self.passed else "Failed"
-        return f"{self.attendance.roll_number} - {self.question.title} [{status_text}]"
+        return f"{self.question.title} ({self.get_verdict_display()})"  # type: ignore[attr-defined]
 
 
 class GuestAdmission(models.Model):

@@ -30,7 +30,8 @@
   let activeStarterLang = "python";
   let autoSaveTimer = null;
   let resultsPollTimer = null;
-  let latestSubmissionsMap = {};
+  const latestSubmissionsMap = new Map();
+  let resultsQuestionId = null;
 
   const T = window.LabCastTypes || {};
 
@@ -661,7 +662,13 @@
     renderStarterLangTabs();
     loadStarterCodeForLang(activeStarterLang);
     renderTestCases(q.test_cases || []);
-    if (saveStatusEl) saveStatusEl.textContent = "";
+    if (workbenchCard) {
+      for (const input of workbenchCard.querySelectorAll("input, select, textarea, button")) {
+        if (input.id === "tab-btn-preview" || input.id === "tab-btn-write") continue;
+        input.disabled = Boolean(q.published_at);
+      }
+    }
+    if (saveStatusEl) saveStatusEl.textContent = q.published_at ? "Published · Read only" : "";
 
     updateToolbarButtons();
   }
@@ -829,6 +836,7 @@
   }
 
   function scheduleAutoSave() {
+    if (questions[activeIndex]?.published_at) return;
     if (saveStatusEl) {
       saveStatusEl.innerHTML =
         '<i class="fa-solid fa-pen text-muted"></i> Typing...';
@@ -838,9 +846,10 @@
   }
 
   async function saveActiveQuestion() {
-    if (activeIndex < 0 || !questions[activeIndex]) return;
-    syncCurrentQuestionFromDOM();
+    if (activeIndex < 0 || !questions[activeIndex]) return false;
     const q = questions[activeIndex];
+    if (q.published_at) return true;
+    syncCurrentQuestionFromDOM();
 
     if (saveStatusEl) {
       saveStatusEl.innerHTML =
@@ -868,12 +877,14 @@
           }, 3000);
         }
         renderQuestionPills();
+        return true;
       }
-    } catch (_) {
+      throw new Error(data.error || "Save failed");
+    } catch (error) {
       if (saveStatusEl) {
-        saveStatusEl.innerHTML =
-          '<i class="fa-solid fa-triangle-exclamation text-danger"></i> Save failed';
+        saveStatusEl.textContent = error.message;
       }
+      return false;
     }
   }
 
@@ -900,8 +911,7 @@
         return;
       }
 
-      await saveActiveQuestion();
-      if (!q.id) {
+      if (!await saveActiveQuestion() || !q.id) {
         alert("Failed to save question before publishing. Try again.");
         return;
       }
@@ -928,6 +938,8 @@
             item.is_published = item.id === q.id;
           });
           q.is_published = true;
+          q.published_at = resData.question.published_at;
+          if (q === questions[activeIndex]) loadQuestionIntoEditor(q);
           renderQuestionPills();
           updateToolbarButtons();
           checkActiveQuestionBanner();
@@ -938,6 +950,8 @@
               question: resData.question,
             });
           }
+        } else {
+          alert(resData.error || "Could not publish this question.");
         }
       } catch (err) {
         alert("Error publishing question: " + err);
@@ -1030,6 +1044,13 @@
     const activeQ = getActiveQuestion();
     if (!activeBanner) return;
 
+    if (resultsQuestionId !== (activeQ?.id ?? null)) {
+      resultsQuestionId = activeQ?.id ?? null;
+      latestSubmissionsMap.clear();
+      lastSubmissionCount = -1;
+      updateRosterChallengeBadges();
+    }
+
     if (!activeQ) {
       activeBanner.style.display = "none";
       if (resultsPollTimer) clearTimeout(resultsPollTimer);
@@ -1065,7 +1086,7 @@
       if (getActiveQuestion()?.id === qId && data.status === "ok" && activeStatsEl) {
         activeStatsEl.innerHTML = `
           <strong>${data.submitted_count}</strong> / ${data.total_joined} Submitted
-          &middot; <span class="text-success"><strong>${data.passed_count}</strong> Passed</span>
+          &middot; <span class="text-success"><strong>${data.correct_count}</strong> Marked correct</span>
         `;
 
         if (data.submitted_count !== lastSubmissionCount) {
@@ -1076,13 +1097,9 @@
         }
 
         if (Array.isArray(data.submissions)) {
-          data.submissions.forEach((s) => {
-            const prev = latestSubmissionsMap[s.roll_number];
-            if (prev && typeof prev.code !== "undefined") {
-              s.code = prev.code;
-              s.test_results = prev.test_results;
-            }
-            latestSubmissionsMap[s.roll_number] = s;
+          latestSubmissionsMap.clear();
+          data.submissions.forEach((submission) => {
+            latestSubmissionsMap.set(submission.roll_number, submission);
           });
         }
         updateRosterChallengeBadges();
@@ -1100,13 +1117,11 @@
     if (!activeQ) {
       return '<span class="text-muted text-xs">-</span>';
     }
-    const sub = latestSubmissionsMap[roll];
+    const sub = latestSubmissionsMap.get(roll);
     if (!sub) {
       return '<span class="badge badge-pending text-xs">Working</span>';
     }
-    const statusBadge = sub.passed
-      ? `<span class="badge badge-success text-xs"><i class="fa-solid fa-check"></i> Solved (${escapeHtml(sub.language)})</span>`
-      : `<span class="badge badge-danger text-xs"><i class="fa-solid fa-times"></i> Attempted (${escapeHtml(sub.language)})</span>`;
+    const statusBadge = `<span class="badge badge-outline text-xs">${escapeHtml(sub.verdict_label)}</span>`;
 
     const viewBtn = `<button type="button" class="btn btn-xs btn-outline btn-view-code" data-action="viewStudentCode" data-arg0="${escapeHtml(roll)}" style="margin-left: 0.4rem;" title="View student submitted code">
       <i class="fa-solid fa-code"></i> View Code
@@ -1150,7 +1165,7 @@
     if (titleEl)
       titleEl.textContent = `${sub.name || "Student"} (${sub.roll_number})`;
     if (subTitleEl) {
-      subTitleEl.textContent = `Submitted at ${sub.submitted_at || ""} · ${sub.passed ? "All Test Cases Passed" : "Some Test Cases Failed"}`;
+      subTitleEl.textContent = `Submitted at ${sub.submitted_at || ""} · Student browser tests: ${sub.browser_check}`;
     }
     if (langBadgeEl)
       langBadgeEl.textContent = (sub.language || "code").toUpperCase();
@@ -1174,18 +1189,58 @@
               <span class="font-semibold text-xs">Test Case #${idx + 1}</span>
               <span class="badge ${r.passed ? "badge-success" : "badge-danger"} text-xs">${r.passed ? "Passed" : "Failed"}</span>
             </div>
-            ${r.durationMs ? `<span class="text-xs text-muted">${r.durationMs}ms</span>` : ""}
+            ${r.durationMs ? `<span class="text-xs text-muted">${Number(r.durationMs)}ms</span>` : ""}
           `;
           testResultsContainer.appendChild(div);
         });
       }
     }
 
+    const controls = document.getElementById("modal-attempt-review");
+    const verdict = document.createElement("strong");
+    verdict.textContent = sub.verdict_label;
+    controls.replaceChildren(verdict);
+    for (const value of ["correct", "incorrect"]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn btn-sm btn-outline";
+      button.textContent = value === "correct" ? "Correct" : "Incorrect";
+      button.addEventListener("click", async () => {
+        for (const control of controls.querySelectorAll("button")) control.disabled = true;
+        try {
+          const response = await fetch(sub.review_url, {
+            method: "POST",
+            headers: { "X-CSRFToken": getCsrfToken(), Accept: "application/json" },
+            body: new URLSearchParams({ verdict: value }),
+          });
+          if (!response.ok) throw new Error("Review could not be saved.");
+          const result = await response.json();
+          verdict.textContent = result.verdict_label;
+          pollResults(getActiveQuestion()?.id);
+        } catch (error) {
+          verdict.textContent = error.message;
+        } finally {
+          for (const control of controls.querySelectorAll("button")) control.disabled = false;
+        }
+      });
+      controls.append(button);
+    }
+    const history = document.getElementById("modal-attempt-history");
+    history.replaceChildren();
+    for (const attempt of (sub.history || []).slice(1)) {
+      const link = document.createElement("a");
+      link.href = attempt.review_url;
+      link.textContent = `Earlier attempt · ${attempt.submitted_at}`;
+      const line = document.createElement("div");
+      line.append(link);
+      history.append(line);
+    }
+
     modal.style.display = "flex";
   }
 
   window.viewStudentCode = async function (roll) {
-    const sub = latestSubmissionsMap[roll];
+    const sub = latestSubmissionsMap.get(roll);
     if (!sub) {
       alert("No submission found for " + roll);
       return;
@@ -1193,20 +1248,13 @@
     const activeQ = getActiveQuestion();
     if (!activeQ) return;
 
-    if (typeof sub.code !== "undefined") {
-      renderStudentCodeModal(sub);
-      return;
-    }
-
     try {
       const resp = await fetch(
         `/classes/${classCode}/questions/${activeQ.id}/results/?roll=${encodeURIComponent(roll)}`,
       );
       const detail = await resp.json();
       if (detail.status === "ok") {
-        sub.code = detail.code;
-        sub.test_results = detail.test_results;
-        renderStudentCodeModal(sub);
+        renderStudentCodeModal(detail);
       } else {
         alert(detail.message || "Failed to load code.");
       }

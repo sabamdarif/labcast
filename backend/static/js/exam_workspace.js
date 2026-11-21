@@ -9,6 +9,13 @@
   if (!data) return;
 
   const questions = Array.isArray(data.questions) ? data.questions : [];
+  const evaluator = window.TestEvaluator;
+  let savingAnswer = false;
+  for (const q of questions) {
+    if (q.browser_check && q.browser_check !== "unchecked") {
+      evaluator.rememberCheck(q, q.submitted_code, q.submitted_language, [], q.browser_check);
+    }
+  }
   let activeQIndex = 0;
   let activeTestcaseIndex = 0;
   let activeResultCaseIndex = 0;
@@ -334,6 +341,7 @@
   }
 
   async function runSampleTests() {
+    if (savingAnswer) return;
     if (isExecuting) {
       stopExecution("user-click");
       return;
@@ -409,6 +417,13 @@
         if (activeExecutionId !== currentId) return;
         isExecuting = false;
         hideExecutionProgress();
+        const check = evaluator.rememberCheck(q, code, lang, results);
+        const saved = dirty.get(q.id) || { code: q.submitted_code, language: q.submitted_language };
+        if (saved.code === code && saved.language === lang && code.trim()) {
+          flushDrafts().then(() => sendSource({
+            action: "check", question_id: q.id, code, language: lang, browser_check: check.status,
+          })).catch(() => {});
+        }
         lastTestResults = results;
         activeResultCaseIndex = 0;
 
@@ -914,13 +929,7 @@
     if (!q) return;
 
     paneTitleEl.innerHTML = `<i class="fa-solid fa-file-lines"></i> Q${activeQIndex + 1}: ${escapeHtml(q.title)}`;
-    if (q.passed) {
-      paneStatusEl.innerHTML =
-        '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Solved</span>';
-    } else {
-      paneStatusEl.innerHTML =
-        '<span class="badge badge-pending">Not solved</span>';
-    }
+    paneStatusEl.textContent = q.submitted ? "Answer submitted" : "Draft";
 
     const rawMarkdown = q.description_markdown || "";
     markdownViewEl.innerHTML = renderMarkdown(rawMarkdown);
@@ -980,31 +989,48 @@
   }
 
   async function submitActiveCode() {
-    if (isExecuting) {
-      stopExecution("submitting");
-    }
-    if (!monacoInstance || !questions[activeQIndex] || isSessionLocked) return;
+    if (isExecuting || savingAnswer || !monacoInstance || isSessionLocked) return;
     const q = questions[activeQIndex];
+    if (!q) return;
     const source = {
       action: "submit",
       question_id: q.id,
       language: langSelect.value,
       code: monacoInstance.getValue(),
     };
-    if (submitBtn) submitBtn.disabled = true;
-    runStatus.textContent = "Saving…";
+    if (!source.code.trim()) {
+      runStatus.textContent = "Enter your code before submitting.";
+      return;
+    }
+    savingAnswer = true;
+    submitBtn.disabled = true;
+    runStatus.textContent = "Checking visible tests…";
     try {
+      const check = await evaluator.checkSource(q, source.code, source.language);
+      if (evaluator.needsConfirmation(check) && !await evaluator.confirmSubmission(
+        "Your code didn’t pass all test cases. Submit anyway?",
+      )) {
+        runStatus.textContent = "Keep editing your answer.";
+        return;
+      }
+      if (q !== questions[activeQIndex] || source.language !== langSelect.value
+          || source.code !== monacoInstance.getValue()) {
+        runStatus.textContent = "Your answer changed. Check and submit it again.";
+        return;
+      }
       await flushDrafts();
-      await sendSource(source);
+      await sendSource({ ...source, browser_check: check.status });
       q.submitted = true;
       q.submitted_code = source.code;
       q.submitted_language = source.language;
+      paneStatusEl.textContent = "Answer submitted";
       runStatus.textContent = "Submitted";
       renderNavigationPills();
     } catch (error) {
       runStatus.textContent = error.message;
     } finally {
-      if (submitBtn) submitBtn.disabled = false;
+      savingAnswer = false;
+      submitBtn.disabled = isSessionLocked;
     }
   }
 
@@ -1022,11 +1048,11 @@
     const confirmBtn = document.getElementById("btn-confirm-finish");
 
     const answeredCount = questions.filter(
-      (q) => q.submitted || (q.submitted_code && q.submitted_code.trim())
+      (q) => (dirty.get(q.id)?.code ?? q.submitted_code)?.trim(),
     ).length;
     const totalCount = questions.length;
 
-    msgEl.textContent = `${answeredCount} of ${totalCount} questions submitted. Turn in the exam now? You cannot modify your answers after submitting.`;
+    msgEl.textContent = `${answeredCount} of ${totalCount} questions have saved work. Turn in the latest answers?`;
     confirmBtn.disabled = false;
 
     if (modal) modal.style.display = "flex";
@@ -1637,14 +1663,41 @@
   const finishForm = document.getElementById("finish-exam-form");
   finishForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (savingAnswer || isSessionLocked) return;
+    if (isExecuting) stopExecution("turn-in");
+    savingAnswer = true;
     const button = document.getElementById("btn-confirm-finish");
+    const message = document.getElementById("finish-exam-modal-msg");
     button.disabled = true;
+    if (monacoInstance) monacoInstance.updateOptions({ readOnly: true });
     try {
       await flushDrafts();
+      const failed = [];
+      for (const [index, question] of questions.entries()) {
+        const code = question.submitted_code;
+        const language = question.submitted_language;
+        if (!code?.trim()) continue;
+        message.textContent = `Checking answer ${index + 1} of ${questions.length}…`;
+        const check = await evaluator.checkSource(question, code, language);
+        await sendSource({
+          action: "check", question_id: question.id, code, language, browser_check: check.status,
+        });
+        if (evaluator.needsConfirmation(check)) failed.push(`Q${index + 1}. ${question.title}`);
+      }
+      if (failed.length && !await evaluator.confirmSubmission(
+        "These answers didn’t pass all test cases: " + failed.join("; ") + ". Turn in anyway?",
+        "Turn in anyway",
+      )) {
+        window.closeFinishExamModal();
+        return;
+      }
       HTMLFormElement.prototype.submit.call(finishForm);
     } catch (error) {
-      document.getElementById("finish-exam-modal-msg").textContent = error.message;
-      button.disabled = false;
+      message.textContent = error.message;
+    } finally {
+      savingAnswer = false;
+      button.disabled = isSessionLocked;
+      if (monacoInstance) monacoInstance.updateOptions({ readOnly: isSessionLocked });
     }
   });
 

@@ -3,6 +3,7 @@
 """Exercise signup, account styling, and authenticator recovery in Chromium."""
 
 import os
+import re
 
 import pytest
 from allauth.mfa.totp.internal.auth import (
@@ -124,7 +125,10 @@ def test_authenticator_activation_and_recovery_login(browser_teacher, browser_pa
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_account_pages_share_controls_and_fit_mobile(
-    browser_teacher, browser_page, theme, tmp_path,
+    browser_teacher,
+    browser_page,
+    theme,
+    tmp_path,
 ):
     page, _, origin = browser_page
     page.emulate_media(color_scheme=theme)
@@ -132,8 +136,11 @@ def test_account_pages_share_controls_and_fit_mobile(
     for width in (390, 1280):
         page.set_viewport_size({"width": width, "height": 900})
         for route in (
-            "accounts:settings", "account_email", "account_change_password",
-            "mfa_index", "usersessions_list",
+            "accounts:settings",
+            "account_email",
+            "account_change_password",
+            "mfa_index",
+            "usersessions_list",
         ):
             page.goto(origin + reverse(route))
             reauthenticate(page)
@@ -144,7 +151,153 @@ def test_account_pages_share_controls_and_fit_mobile(
               return style.textDecorationLine === 'none'
                 && style.color !== 'rgb(0, 0, 238)';
             })""")
-            assert page.locator('.account-panel button').evaluate_all("""buttons => buttons.every(
+            assert page.locator(".account-panel button").evaluate_all("""buttons => buttons.every(
               button => button.classList.contains('btn')
             )""")
             page.screenshot(path=str(tmp_path / f"{route.replace(':', '-')}-{theme}-{width}.png"))
+
+
+def test_practice_reuses_unchanged_checks_and_can_keep_editing(
+    browser_teacher,
+    browser_page,
+    monkeypatch,
+):
+    from django.contrib.auth.hashers import make_password
+    from django.utils import timezone
+
+    from accounts.models import StudentAccount
+    from classes.models import Batch, ClassQuestionSubmission, ClassTestCase, LabClass
+
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    page, context, origin = browser_page
+    page.set_default_timeout(35_000)
+    batch = Batch.objects.create(teacher=browser_teacher, name="Browser practice")
+    email = "practice-student@example.test"
+    account = StudentAccount.objects.create(email=email, password=make_password(PASSWORD))
+    batch.students.create(roll_number="R01", name="Ada", email=email, account=account)
+    room = LabClass.objects.create(teacher=browser_teacher, batch=batch, name="Output")
+    room.start()
+    question = room.questions.create(
+        title="Print 1",
+        function_name="main",
+        published_at=timezone.now(),
+    )
+    ClassTestCase.objects.create(question=question, expected_output="1")
+    room.end()
+
+    page.add_init_script("""
+      window.codeRuns = 0;
+      const OriginalWorker = window.Worker;
+      window.Worker = class extends OriginalWorker {
+        postMessage(message) {
+          if (message.code) window.codeRuns++;
+          return super.postMessage(message);
+        }
+      };
+    """)
+    practice = reverse("students:practice-submit", args=[room.code, question.pk])
+    page.goto(origin + practice)
+    page.locator("#student-email").fill(email)
+    page.locator("#student-password").fill(PASSWORD)
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    page.locator(".monaco-editor").wait_for()
+    page.evaluate("window.monacoInstance.setValue('print(1)')")
+    page.locator("#btn-run-code").click()
+    page.get_by_text(re.compile(r"^1/1 passed")).first.wait_for()
+    assert page.evaluate("window.codeRuns") == 1
+
+    page.locator("#btn-submit-solution").click()
+    page.get_by_text("Submitted · Pending review", exact=True).wait_for()
+    assert page.evaluate("window.codeRuns") == 1
+    assert (
+        ClassQuestionSubmission.objects.filter(browser_check="passed", verdict="pending").count()
+        == 1
+    )
+
+    page.evaluate("window.monacoInstance.setValue('print(2)')")
+    page.locator("#btn-submit-solution").click()
+    page.get_by_role("button", name="Keep editing").click()
+    assert ClassQuestionSubmission.objects.count() == 1
+    assert page.evaluate("window.codeRuns") == 2
+    page.locator("#btn-submit-solution").click()
+    page.get_by_role("button", name="Submit anyway").click()
+    page.get_by_text("Submitted · Pending review", exact=True).wait_for()
+    assert page.evaluate("window.codeRuns") == 2
+    assert (
+        ClassQuestionSubmission.objects.filter(browser_check="failed", verdict="pending").count()
+        == 1
+    )
+
+    page.evaluate("window.monacoInstance.setValue('def :')")
+    page.locator("#btn-submit-solution").click()
+    page.get_by_role("button", name="Submit anyway").click()
+    page.get_by_text("Submitted · Pending review", exact=True).wait_for()
+    assert (
+        ClassQuestionSubmission.objects.filter(browser_check="error", verdict="pending").count()
+        == 1
+    )
+
+    teacher_page = context.new_page()
+    sign_in(teacher_page, origin, browser_teacher)
+    teacher_page.goto(origin + reverse("after-class-submissions"))
+    teacher_page.get_by_role("link", name="Print 1").last.click()
+    teacher_page.get_by_role("button", name="Correct", exact=True).click()
+    teacher_page.get_by_role("heading", name="Correct", exact=True).wait_for()
+    assert (
+        ClassQuestionSubmission.objects.filter(browser_check="passed", verdict="correct").count()
+        == 1
+    )
+
+
+def test_exam_turn_in_checks_unsent_autosaved_answers(browser_teacher, browser_page, monkeypatch):
+    from django.contrib.auth.hashers import make_password
+
+    from accounts.models import StudentAccount
+    from classes.models import Batch
+    from exams.models import Exam, ExamStatus, ExamSubmission, ParticipantStatus, QuestionTestCase
+
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    page, context, origin = browser_page
+    page.set_default_timeout(35_000)
+    batch = Batch.objects.create(teacher=browser_teacher, name="Browser exams")
+    email = "exam-student@example.test"
+    account = StudentAccount.objects.create(email=email, password=make_password(PASSWORD))
+    batch.students.create(roll_number="R01", name="Ada", email=email, account=account)
+    exam = Exam.objects.create(teacher=browser_teacher, batch=batch, status=ExamStatus.ACTIVE)
+    problem = exam.questions.create(title="Print 1", function_name="main")
+    QuestionTestCase.objects.create(question=problem, expected_output="1")
+    page.goto(origin + reverse("exams:workspace", args=[exam.code]))
+    page.locator("#student-email").fill(email)
+    page.locator("#student-password").fill(PASSWORD)
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    page.locator(".monaco-editor").wait_for()
+    fullscreen = page.locator("#btn-enter-fullscreen")
+    if fullscreen.is_visible():
+        fullscreen.click()
+    page.evaluate("window.monacoInstance.setValue('print(2)')")
+    page.evaluate("window.openFinishExamModal()")
+    page.locator("#btn-confirm-finish").click()
+    page.get_by_text("These answers didn’t pass all test cases:", exact=False).wait_for()
+    page.get_by_role("button", name="Keep editing").click()
+    assert not ExamSubmission.objects.exists()
+    page.locator("#finish-exam-modal").wait_for(state="hidden")
+    page.evaluate("window.openFinishExamModal()")
+    page.locator("#btn-confirm-finish").click()
+    page.get_by_role("button", name="Turn in anyway").click()
+    page.get_by_role("heading", name="Your Submitted Solutions").wait_for()
+    answer = ExamSubmission.objects.get()
+    assert answer.browser_check == "failed"
+    assert answer.verdict == "pending"
+    assert answer.participant.status == ParticipantStatus.SUBMITTED
+
+    teacher_page = context.new_page()
+    sign_in(teacher_page, origin, browser_teacher)
+    teacher_page.goto(origin + reverse("exams:monitor", args=[exam.pk]))
+    teacher_page.get_by_role("button", name="View code").click()
+    teacher_page.get_by_text("Student browser tests: Some failed").wait_for()
+    teacher_page.get_by_role("button", name="Correct", exact=True).click()
+    teacher_page.locator("#modal-code-body strong").filter(
+        has_text=re.compile(r"^Correct$")
+    ).wait_for()
+    answer.refresh_from_db()
+    assert answer.verdict == "correct"

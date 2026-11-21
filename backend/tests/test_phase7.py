@@ -13,7 +13,7 @@ from accounts.models import User
 from attendance.models import Attendance
 from classes.models import Batch, BatchStudent, ClassStatus, LabClass
 from security.models import BannedRoll
-from tests.conftest import private_join
+from tests.conftest import student_join
 
 
 def _teacher(name: str = "class_teacher") -> User:
@@ -159,7 +159,7 @@ def test_delete_refuses_active_class(client):
 
 
 @pytest.mark.django_db
-def test_dashboard_shows_delete_button_for_non_active_classes(client):
+def test_dashboard_shows_delete_button_only_for_unstarted_classes(client):
     teacher = _teacher()
     batch = _batch(teacher)
     pending_cls = _class(teacher, batch, name="Pending Class")
@@ -175,7 +175,7 @@ def test_dashboard_shows_delete_button_for_non_active_classes(client):
     content = response.content.decode()
 
     assert f"/classes/{pending_cls.code}/delete/" in content
-    assert f"/classes/{ended_cls.code}/delete/" in content
+    assert f"/classes/{ended_cls.code}/delete/" not in content
     assert f"/classes/{active_cls.code}/delete/" not in content
 
 
@@ -183,29 +183,33 @@ def test_dashboard_shows_delete_button_for_non_active_classes(client):
 def test_join_pending_class_shows_not_started(client):
     teacher = _teacher()
     cls = _class(teacher)
-    response = client.get(f"/{cls.code}/")
+    student = _student(cls.batch)
+    response = student_join(client, cls, student.roll_number)
     assert response.status_code == 200
     assert response.context["state"] == "pending"
+    assert not cls.attendance.exists()
 
 
 @pytest.mark.django_db
-def test_join_ended_class_shows_ended(client):
+def test_join_ended_class_opens_history(client):
     teacher = _teacher()
     cls = _class(teacher)
+    student = _student(cls.batch)
     cls.start()
     cls.end()
-    response = client.get(f"/{cls.code}/")
-    assert response.context["state"] == "ended"
+    response = student_join(client, cls, student.roll_number, follow=True)
+    assert response.context["attendance"] == "Missed"
+    assert not cls.attendance.exists()
 
 
 @pytest.mark.django_db
-def test_join_active_class_asks_for_roll_number(client):
+def test_join_active_class_requires_student_login(client):
     teacher = _teacher()
     cls = _class(teacher)
     cls.start()
     response = client.get(f"/{cls.code}/")
     assert response.status_code == 302
-    assert response["Location"].startswith(f"/accounts/login/?role=student&code={cls.code}")
+    assert response["Location"] == f"/students/login/?next=%2F{cls.code}%2F"
 
 
 @pytest.mark.django_db
@@ -216,7 +220,7 @@ def test_join_with_valid_roll_creates_attendance_and_session(client):
     cls.start()
     student = _student(batch, roll="21CS014")
 
-    response = private_join(client, cls, "21CS014", follow=True)
+    response = student_join(client, cls, "21CS014", follow=True)
 
     assert response.status_code == 200
     attendance = Attendance.objects.get(lab_class=cls, student=student)
@@ -233,11 +237,10 @@ def test_join_with_unknown_roll_is_refused(client):
     cls.start()
     _student(batch, roll="21CS014")
 
-    response = private_join(client, cls, "99XX999", follow=True)
+    response = student_join(client, cls, "99XX999", follow=True)
 
     assert not Attendance.objects.filter(lab_class=cls).exists()
-    messages = [str(m) for m in response.context["messages"]]
-    assert any("Unable to join" in m for m in messages)
+    assert response.status_code == 403
 
 
 @pytest.mark.django_db
@@ -249,7 +252,7 @@ def test_join_with_roll_from_another_batch_is_refused(client):
     cls.start()
     _student(other, roll="21CS014")
 
-    private_join(client, cls, "21CS014", follow=True)
+    student_join(client, cls, "21CS014", follow=True)
 
     assert not Attendance.objects.filter(lab_class=cls).exists()
 
@@ -263,11 +266,10 @@ def test_banned_roll_is_refused(client):
     _student(batch, roll="21CS014")
     BannedRoll.ban(batch, "21CS014", reason="test", created_by=teacher)
 
-    response = private_join(client, cls, "21CS014", follow=True)
+    response = student_join(client, cls, "21CS014", follow=True)
 
     assert not Attendance.objects.filter(lab_class=cls).exists()
-    messages = [str(m) for m in response.context["messages"]]
-    assert any("Unable to join" in m for m in messages)
+    assert response.status_code == 403
 
 
 @pytest.mark.django_db
@@ -278,7 +280,7 @@ def test_joined_state_renders_broadcast(client):
     cls.start()
     _student(batch, roll="21CS014")
 
-    private_join(client, cls, "21CS014")
+    student_join(client, cls, "21CS014")
     response = client.get(f"/{cls.code}/")
 
     assert response.context["state"] == "joined"
@@ -293,7 +295,7 @@ def test_leave_ends_attendance_and_clears_session(client):
     cls = _class(teacher, batch)
     cls.start()
     student = _student(batch, roll="21CS014")
-    private_join(client, cls, "21CS014")
+    student_join(client, cls, "21CS014")
 
     client.post(f"/class/{cls.code}/leave/")
 
@@ -301,8 +303,8 @@ def test_leave_ends_attendance_and_clears_session(client):
     assert attendance.left_at is not None
     assert "labcast_student" not in client.session
     replacement = Client()
-    assert private_join(replacement, cls, "21CS014").url == "/accounts/login/?role=student"
-    assert private_join(client, cls, "21CS014").url == f"/{cls.code}/"
+    assert replacement.get(f"/{cls.code}/")["Location"].startswith("/students/login/")
+    assert client.get(f"/{cls.code}/").status_code == 200
 
 
 @pytest.mark.django_db
@@ -313,7 +315,7 @@ def test_join_by_code_from_landing_page(client):
     cls.start()
     _student(batch, roll="21CS014")
 
-    response = private_join(client, cls, "21CS014", follow=True)
+    response = student_join(client, cls, "21CS014", follow=True)
 
     assert Attendance.objects.filter(lab_class=cls).count() == 1
     assert response.status_code == 200
@@ -321,9 +323,12 @@ def test_join_by_code_from_landing_page(client):
 
 @pytest.mark.django_db
 def test_join_by_code_rejects_wrong_code(client):
-    response = client.post("/join/", {"code": "000000", "roll_number": "21CS014"}, follow=True)
-    messages = [str(m) for m in response.context["messages"]]
-    assert any("Unable to join" in m for m in messages)
+    teacher = _teacher()
+    cls = _class(teacher)
+    student = _student(cls.batch)
+    student_join(client, cls, student.roll_number)
+    response = client.post("/join/", {"code": "invalid"}, follow=True)
+    assert response.status_code == 400
 
 
 @pytest.mark.django_db
@@ -429,7 +434,7 @@ def test_status_api_reports_student_status(client):
     assert resp.status_code == 200
     assert "student_status" not in resp.json()
 
-    private_join(client, cls, attendance.roll_number)
+    student_join(client, cls, attendance.roll_number)
 
     resp = client.get(f"/classes/{cls.code}/status/")
     assert resp.json().get("student_status") == "active"
@@ -480,7 +485,7 @@ def test_unban_student_during_class(client):
     assert roster_data["count"] == 1
 
     student_client = Client()
-    private_join(student_client, cls, attendance.roll_number)
+    student_join(student_client, cls, attendance.roll_number)
     join_resp = student_client.get(f"/{cls.code}/")
     assert join_resp.status_code == 200
     assert join_resp.context["state"] == "joined"
@@ -524,8 +529,8 @@ def test_ended_class_attendance_record_shows_banned_mark(client):
     teacher = _teacher()
     batch = _batch(teacher)
     cls = _class(teacher, batch)
-    cls.start()
     student = _student(batch)
+    cls.start()
     Attendance.objects.create(
         student=student, lab_class=cls, name=student.name, roll_number=student.roll_number
     )

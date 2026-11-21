@@ -8,28 +8,9 @@ Teacher dashboard and classroom navigation.
 {% block content %}
 <h1>Dashboard</h1>
 
-<section class="pin-banner mb-3">
-  <span class="pin-banner-label">Teacher Private Passcode</span>
-  <div class="flex items-center justify-center gap-1" style="margin: 0.25rem 0 0.5rem;">
-    <div class="pin-display" id="teacher-passcode-display" style="margin: 0; line-height: 1;">{{ teacher_private_code }}</div>
-    <div class="flex items-center gap-1" style="margin-left: 0.5rem;">
-      <button type="button" class="btn btn-outline btn-sm btn-icon" id="btn-copy-passcode"
-              title="Copy passcode" aria-label="Copy passcode" data-action="copyPasscode">
-        <i class="fa-solid fa-copy"></i>
-      </button>
-      <form method="post" action="{% url 'regenerate-passcode' %}" class="inline-form" style="margin: 0;"
-            data-confirm="Regenerate your private passcode? Any old class links using the previous passcode will no longer work.">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-outline btn-sm btn-icon" title="Regenerate passcode" aria-label="Regenerate passcode">
-          <i class="fa-solid fa-arrows-rotate"></i>
-        </button>
-      </form>
-    </div>
-  </div>
-  <p class="pin-banner-hint">Students need this passcode along with the room PIN to join your classes and exams.</p>
-</section>
-
-
+<nav class="mb-3" aria-label="Teacher dashboard">
+  <a class="btn btn-outline" href="{% url 'after-class-submissions' %}">After-class submissions</a>
+</nav>
 
 <section class="stats-grid mb-3">
   <div class="stat-card">
@@ -173,7 +154,7 @@ Teacher dashboard and classroom navigation.
                 <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-outline"><i
                     class="fa-solid fa-eye"></i> View</a>
                 {% endif %}
-                {% if cls.status != "ACTIVE" %}
+                {% if cls.status == "PENDING" %}
                 <form method="post" action="{% url 'classes:delete' cls.code %}" class="inline-form"
                   data-confirm="Delete class {{ cls.name }}?">
                   {% csrf_token %}
@@ -240,28 +221,6 @@ Teacher dashboard and classroom navigation.
 </div>
 
 <script nonce="{{ csp_nonce }}">
-  window.copyPasscode = function () {
-    var el = document.getElementById('teacher-passcode-display');
-    if (!el) return;
-    var text = el.textContent.trim();
-    var btn = document.getElementById('btn-copy-passcode');
-    function onCopied() {
-      if (!btn) return;
-      var i = btn.querySelector('i');
-      if (i) i.className = 'fa-solid fa-check';
-      btn.classList.add('btn-outline-success');
-      setTimeout(function () {
-        if (i) i.className = 'fa-solid fa-copy';
-        btn.classList.remove('btn-outline-success');
-      }, 1500);
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(onCopied).catch(onCopied);
-    } else {
-      onCopied();
-    }
-  };
-
   function openAddBatchModal() {
     var modal = document.getElementById('add-batch-modal');
     if (modal) modal.style.display = 'flex';

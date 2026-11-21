@@ -8,11 +8,11 @@ Overview, usage, and deployment instructions for LabCast.
 
 LabCast is a browser app for college labs and classrooms. Teachers share a
 screen, window, or browser tab, run coding practice during class, and prepare
-coding exams. Students join as guests from the class roster using a private
-link or a room code and private passcode. Their display name comes from the
-roster.
+coding exams. Students activate an account from their batch roster and sign in
+to join classes and exams. The student dashboard shows past classes, Live
+Challenges, and confirmed solves. Student names come from the roster.
 
-The landing page offers **Join a class or exam** and **Teacher Sign In**.
+The landing page offers **Student Sign In** and **Teacher Sign In**.
 Teachers can sign up with an email address and password, then verify their
 address with a six-digit code. Google sign-in is available when configured.
 Operators can also send invitations by email.
@@ -91,15 +91,15 @@ Regenerating them invalidates the previous codes. Password resets preserve MFA.
 Sensitive changes ask you to authenticate again. Changing or resetting your
 password invalidates other signed-in sessions.
 
-Use individual guest links from a classroom's guest-access page to test students
-in a separate browser profile. Shared teacher passcodes are no longer accepted.
+To test student access, add an email you can check to the batch roster and
+open the batch setup link in a separate browser profile.
 
 ### Use LabCast from another device
 
 Use a hostname that resolves to the server on the LAN, such as
 `labcast.home.arpa`. Add it to the allowed hostnames during setup. Install
 the Caddy root CA certificate on each classroom device and use the same HTTPS
-origin when generating and opening guest links. Use `https://localhost` for
+origin when generating and opening batch setup links. Use `https://localhost` for
 Docker testing on the server itself.
 
 [Caddy local HTTPS](https://caddyserver.com/docs/automatic-https#local-https) ·
@@ -195,10 +195,6 @@ inside the checkout. `NO_DOCKER=1` remains an alias.
 
 ### Test verified exams locally
 
-Have Bubblewrap with unprivileged user namespace support, `prlimit`, GCC, G++,
-and a JDK available on your Linux host. For manual Bubblewrap setup, see the
-[Bubblewrap documentation](https://github.com/containers/bubblewrap).
-
 ```sh
 LOCAL_TESTING=1 ./labcast setup
 LOCAL_TESTING=1 ./labcast up
@@ -206,7 +202,7 @@ LOCAL_TESTING=1 ./labcast up
 
 This starts the local services in the background using SQLite. Open the
 test portal at `https://localhost:8443`. Start an exam and submit a sample answer
-as a guest.
+using an activated student account.
 
 | Listener                   | Default | Override            |
 | -------------------------- | ------- | ------------------- |
@@ -277,42 +273,51 @@ The [LAN procedure](docs/production.md#staging-infrastructure) covers the
 Caddy configuration override and certificate setup.
 
 Build or preload the images before taking the network offline. Previously
-verified teachers can sign in with email and password offline. Google
-sign-in and email delivery depend on access to those services.
+verified teachers and activated students can sign in with their passwords
+offline. Activate accounts before class if students will be unable to receive
+email on the LAN.
 
 ## Using the site
 
-1. **Set up a batch.** Sign in as a teacher. Create a batch for the cohort
-   and add students or upload a roster CSV. Uploading the same roll number
-   again updates the student's name.
+1. **Set up a batch.** Import a CSV with the columns below. Re-uploading a roll
+   updates its roster details and keeps existing history. Existing two-column
+   rosters can be re-uploaded with email addresses to enable activation.
 
     ```csv
-    roll,name
-    21CS014,Saba Khan
-    21CS022,Ali Raza
+    roll,name,email
+    21CS014,Saba Khan,saba@college.example
+    21CS022,Ali Raza,ali@college.example
     ```
 
-2. **Give students access.** Open **Guest credentials** from the class
-   page or exam builder. Download credentials for roster entries without a
-   link, or generate one for a single student. Send each credential
-   privately to the named student. Generating a replacement invalidates
-   the previous admission.
-3. **Run a class.** Start it from the batch and select **Share Screen**.
-   Students who open their private link or enter their room code and
-   passcode can wait for the class to start. The class page shows the live
-   roster and attendance. In-class coding practice is checked in the
-   student's browser.
-4. **Run an exam.** Choose **Create Exam**, enter the details, and add
-   questions with a prompt and at least one visible sample case. Add
-   hidden tests as needed. Use **Publish & Start** to lock the questions and
-   open the exam.
-5. **Turn in and review.** Students can save drafts in Python, C, C++,
-   or Java, and turn in their latest saved work. The teacher can check
-   progress, review code submissions, and export answers.
+2. **Activate student accounts.** Open **Student List** in the batch and
+   choose **Create setup link**. Share the link with the batch. Students
+   enter their roll, verify the six-digit code sent to their roster email,
+   and choose a password. Codes expire after 15 minutes. Choose **Replace
+   setup link** to retire the old link. For an active account, **Send reset
+   link** emails a one-hour link to the student's verified address. The
+   student chooses their new password, and LabCast signs out older sessions.
+3. **Run a class.** Start the class and select **Share Screen**. Students sign
+   in and open the room link or enter its code on their dashboard. The teacher
+   can publish Live Challenges and review student code in the live results.
+   Published questions stay in class history after withdrawal.
+4. **Review past classes.** Students can filter past classes by attendance,
+   see their answers, and submit more Live Challenge attempts. Teachers can
+   review new attempts in **After-class submissions**. An answer marked
+   **Correct** counts toward the student's graph on the submission day,
+   using the campus time zone. Each challenge counts once.
+5. **Run and review an exam.** Create an exam with a prompt and at least one
+   visible sample case per question. Select **Publish & Start** to open it.
+   Students can run visible tests in the browser and turn in their latest
+   saved answers. When a check fails, students can keep editing or confirm
+   submission. Teachers see the browser feedback and mark each finalized
+   answer **Correct** or **Incorrect**. The CSV shows **Answered** and
+   **Marked correct** separately.
 
 | Page                             | Path                                                    |
 | -------------------------------- | ------------------------------------------------------- |
-| Guest access and teacher sign-in | `/accounts/login/`                                      |
+| Student and teacher sign-in      | `/accounts/login/`                                      |
+| Student dashboard                | `/students/`                                            |
+| After-class submissions          | `/dashboard/submissions/`                               |
 | Teacher dashboard and batches    | `/dashboard/`, `/dashboard/batches/`                    |
 | Account settings                 | `/accounts/settings/`                                  |
 | Teacher invitations              | `/accounts/invitations/`                                |
@@ -331,8 +336,8 @@ script adds the HTTPS origin to the app settings. For the native stack,
 prefix both commands with `LOCAL_TESTING=1`. Use `./labcast tunnel-stop` to stop
 the tunnel.
 
-Open the printed origin as the teacher and generate the private student
-link there. Check that the browser opens a WebSocket under `/livekit` and
+Open the printed origin as the teacher and copy the room link. Sign in with an
+activated student account on the test device. Check that the browser opens a WebSocket under `/livekit` and
 that media plays on a device outside the LAN. Use the production stack for a
 stable public deployment.
 
@@ -353,9 +358,12 @@ review. Unverified teachers must verify before using teacher endpoints.
 Operators can invite legacy accounts without verified emails to preserve their
 classroom ownership. Invitations cannot replace a different verified address.
 
-Legacy shared-code student sessions no longer grant admission. Issue individual
-credentials using the existing guest-access page. Explicit teacher credential
-reset is required after a kick. The reset revokes the previous browser's access.
+Deploy the student account cutover between classes or exams. Set
+`LABCAST_TIME_ZONE` to the campus IANA time zone in each deployment env file
+(for example, `Asia/Kolkata`). Backfill roster emails and ask students to
+activate before their next class. The old teacher passcodes and guest links
+are retired. Existing attendance and saved Live Challenge answers are kept.
+Legacy classes with no attendance or enrollment record show **Unknown**.
 
 See [the production runbook](docs/production.md) for backups and release checks.
 

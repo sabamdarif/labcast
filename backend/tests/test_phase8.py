@@ -20,7 +20,7 @@ from broadcast.token import (
     teacher_token,
 )
 from classes.models import Batch, BatchStudent, LabClass
-from tests.conftest import private_join
+from tests.conftest import student_join
 
 
 def _decode_jwt_payload(token: str) -> dict:
@@ -217,7 +217,7 @@ def _joined_client(client, roll: str = "5", name: str = "Dave"):
     cls = LabClass.objects.create(name="Phase 8 Join", teacher=teacher, batch=batch)
     cls.start()
     BatchStudent.objects.create(batch=batch, roll_number=roll, name=name)
-    private_join(client, cls, roll)
+    student_join(client, cls, roll)
     return cls, name, roll
 
 

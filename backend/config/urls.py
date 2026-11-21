@@ -46,6 +46,7 @@ urlpatterns = [
     path("accounts/auth/sessions/", AccountSessionsView.as_view()),
     path("accounts/auth/2fa/recovery-codes/", AccountRecoveryCodesView.as_view()),
     path("accounts/auth/", include("allauth.urls")),
+    path("students/", include("accounts.student_urls")),
     path("dashboard/", include("accounts.dashboard_urls")),
     path("", include("exams.urls", namespace="exams")),
     path("", include("classes.urls")),

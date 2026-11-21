@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 // Client-side code runner Web Worker for student Python, C, C++, and Java programs.
 // Executes in an isolated thread off the UI loop with stdout/stderr streaming.
@@ -157,7 +158,7 @@ except Exception as __ex:
       );
       return;
     }
-    emitStderr((err && err.message ? err.message : String(err)) + "\n");
+    throw err;
   }
 }
 
@@ -261,7 +262,7 @@ except Exception as __ex:
       err && err.__class__
         ? `${err.__class__.__name__}: ${err.args ? err.args[0] : err}`
         : err.message || String(err);
-    emitStderr(msg + "\n");
+    throw new Error(msg);
   }
 }
 
@@ -465,16 +466,13 @@ async function runC(
           });
           return;
         } catch (e) {
-          emitStderr(
-            "C Compiler/Runtime Error: " + (e.message || String(e)) + "\n",
-          );
-          return;
+          throw new Error("C Compiler/Runtime Error: " + (e.message || String(e)));
         }
       }
       fallbackRunC(code, emitStdout, emitStderr, harnessMeta);
       return;
     }
-    emitStderr((err && err.message ? err.message : String(err)) + "\n");
+    throw err;
   }
 }
 
@@ -597,7 +595,7 @@ function fallbackRunC(code, emitStdout, emitStderr, harnessMeta) {
     const fn = new Function("__printf", "__puts", wrapped);
     fn(__printf, __puts);
   } catch (err) {
-    emitStderr("C Runtime/Syntax Error: " + err.message + "\n");
+    throw new Error("C Runtime/Syntax Error: " + err.message);
   }
 }
 
@@ -626,7 +624,7 @@ async function runCpp(
       fallbackRunCpp(code, emitStdout, emitStderr, harnessMeta);
       return;
     }
-    emitStderr((err && err.message ? err.message : String(err)) + "\n");
+    throw err;
   }
 }
 
@@ -829,7 +827,7 @@ function fallbackRunCpp(code, emitStdout, emitStderr, harnessMeta) {
     );
     fn(__printf, __puts, __cout_print, __endl);
   } catch (err) {
-    emitStderr("C++ Runtime/Syntax Error: " + err.message + "\n");
+    throw new Error("C++ Runtime/Syntax Error: " + err.message);
   }
 }
 
@@ -1015,7 +1013,7 @@ function fallbackRunJava(code, emitStdout, emitStderr, harnessMeta, emitProgress
     }
     fn(__print, __println);
   } catch (err) {
-    emitStderr("Java Runtime/Syntax Error: " + err.message + "\n");
+    throw new Error("Java Runtime/Syntax Error: " + err.message);
   }
 }
 
@@ -1077,7 +1075,7 @@ self.onmessage = async function (e) {
         emitProgress,
       );
     } else {
-      emitStderr(`Unsupported language: ${language}\n`);
+      throw new Error(`Unsupported language: ${language}`);
     }
 
     const durationMs = Date.now() - start;

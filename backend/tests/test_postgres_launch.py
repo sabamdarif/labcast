@@ -14,7 +14,7 @@ from accounts.models import User
 from classes.models import Batch, BatchStudent
 from exams.models import Exam, ExamDraft, ExamQuestion, ExamStatus, ExamSubmission
 
-from .conftest import private_join
+from .conftest import student_join
 
 pytestmark = [
     pytest.mark.django_db(transaction=True),
@@ -29,7 +29,7 @@ def test_concurrent_submissions_commit_cleanly_with_postgresql():
     exam = Exam.objects.create(teacher=teacher, batch=batch, status=ExamStatus.ACTIVE)
     question = ExamQuestion.objects.create(exam=exam, title="Sum", function_name="main")
     initial = Client()
-    assert private_join(initial, exam, student.roll_number).status_code == 302
+    assert student_join(initial, exam, student.roll_number).status_code == 200
     url = reverse("exams:submit-api", args=[exam.code])
     payload = {
         "action": "submit",

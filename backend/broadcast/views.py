@@ -15,7 +15,7 @@ from jwt.exceptions import InvalidTokenError
 from livekit import api
 
 from accounts.views import TeacherRequiredMixin
-from classes.guest import CLASS_SESSION, signaling_binding
+from classes.admission import CLASS_SESSION, signaling_binding
 from classes.models import ClassStatus, LabClass
 from classes.views import _current_student
 from security.models import BannedRoll

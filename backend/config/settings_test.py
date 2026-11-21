@@ -7,6 +7,7 @@ import os
 _TEST_ENV = {
     "LABCAST_ENV_FILE": "/dev/null",
     "LOCAL_TESTING": "1",
+    "LABCAST_TIME_ZONE": "Asia/Kolkata",
     "DB_PATH": "/tmp/labcast-checks.sqlite3",
     "SECRET_KEY": "test-secret-key-at-least-32-chars-long-for-testing",
     "ALLOWED_HOSTS": "localhost,127.0.0.1,testserver",

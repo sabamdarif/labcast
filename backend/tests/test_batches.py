@@ -372,9 +372,9 @@ def test_ended_class_shows_present_and_absent(client):
     teacher = _teacher()
     batch = _batch(teacher)
     cls = LabClass.objects.create(teacher=teacher, batch=batch, name="Lab 1")
-    cls.start()
     present = BatchStudent.objects.create(batch=batch, roll_number="21CS014", name="Saba")
     BatchStudent.objects.create(batch=batch, roll_number="21CS015", name="Ali")
+    cls.start()
     Attendance.objects.create(
         student=present, lab_class=cls, name=present.name, roll_number=present.roll_number
     )

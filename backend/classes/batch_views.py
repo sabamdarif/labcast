@@ -10,7 +10,7 @@ re-enter the same students each session.
 
 from django.contrib import messages
 from django.db import transaction
-from django.db.models import Count, QuerySet
+from django.db.models import Count, Q, QuerySet
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -34,7 +34,7 @@ def _batch_list(user) -> QuerySet[Batch]:
     return (
         Batch.objects.filter(teacher=user)
         .annotate(
-            student_count=Count("students", distinct=True),
+            student_count=Count("students", filter=Q(students__is_enrolled=True), distinct=True),
             class_count=Count("classes", distinct=True),
         )
         .order_by("-created_at")
@@ -53,14 +53,25 @@ def _ingest(batch: Batch, upload) -> tuple[int, list[str], str]:
         return 0, parsed.warnings, parsed.error
 
     with transaction.atomic():
+        Batch.objects.select_for_update().get(pk=batch.pk)
+        existing = {student.roll_number: student for student in batch.students.all()}
+        email_owners = {student.email: student.roll_number for student in existing.values()
+                        if student.email}
+        students = []
+        for row in parsed.rows:
+            roll = row["roll_number"]
+            previous = existing.get(roll)
+            email = row.get("email", previous.email if previous else "")
+            if previous and previous.account_id and email != previous.email:
+                return 0, parsed.warnings, f"{roll} already has an account with another email."
+            if email and email_owners.setdefault(email, roll) != roll:
+                return 0, parsed.warnings, f"Email {email} is already assigned to another roll."
+            students.append(BatchStudent(
+                batch=batch, roll_number=roll, name=row["name"], email=email, is_enrolled=True,
+            ))
         BatchStudent.objects.bulk_create(
-            [
-                BatchStudent(batch=batch, roll_number=row["roll_number"], name=row["name"])
-                for row in parsed.rows
-            ],
-            batch_size=500,
-            update_conflicts=True,
-            update_fields=["name"],
+            students, batch_size=500, update_conflicts=True,
+            update_fields=["name", "email", "is_enrolled"],
             unique_fields=["batch", "roll_number"],
         )
     return len(parsed.rows), parsed.warnings, ""
@@ -78,7 +89,9 @@ class BatchListView(TeacherRequiredMixin, View):
             user = request.user
             batches = (
                 Batch.objects.filter(teacher=user)
-                .annotate(student_count=Count("students", distinct=True))
+                .annotate(student_count=Count(
+                    "students", filter=Q(students__is_enrolled=True), distinct=True,
+                ))
                 .order_by("-created_at")
             )
             student_count = BatchStudent.objects.filter(batch__teacher=user).count()
@@ -170,7 +183,7 @@ class BatchDetailView(TeacherRequiredMixin, View):
                 "selected_year": int(selected_year)
                 if (selected_year and selected_year.isdigit())
                 else None,
-                "students": batch.students.all(),
+                "students": batch.students.filter(is_enrolled=True),
                 "classes": classes_qs,
                 "exams": exams_qs,
                 "bans": batch.bans.all(),
@@ -257,7 +270,7 @@ class BatchStudentDeleteView(TeacherRequiredMixin, View):
 
     def post(self, request, pk, student_id):  # type: ignore[override]
         batch = _teacher_batch(request, pk)
-        BatchStudent.objects.filter(batch=batch, pk=student_id).delete()
+        BatchStudent.objects.filter(batch=batch, pk=student_id).update(is_enrolled=False)
         messages.success(request, "Student removed from the batch.")
         return redirect("batch-detail", pk=batch.pk)
 

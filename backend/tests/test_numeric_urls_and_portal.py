@@ -1,4 +1,7 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+"""Verify the numeric class URLs and the student sign-in entry point."""
+
 import pytest
 from django.urls import reverse
 
@@ -17,7 +20,7 @@ def test_numeric_class_url_direct_access(client):
 
     response = client.get(f"/{cls.code}/")
     assert response.status_code == 302
-    assert response["Location"].startswith(f"/accounts/login/?role=student&code={cls.code}")
+    assert response["Location"] == f"/students/login/?next=%2F{cls.code}%2F"
 
     response_no_slash = client.get(f"/{cls.code}")
     assert response_no_slash.status_code in (301, 302)
@@ -53,17 +56,10 @@ def test_class_detail_and_broadcast_show_numeric_url_and_pin(client):
 
 
 @pytest.mark.django_db
-def test_unified_portal_pin_boxes_and_elements(client):
-    """The unified portal contains the 6 PIN digit boxes and required fields."""
-    url = reverse("accounts:login")
-    response = client.get(url)
+def test_unified_portal_routes_student_sign_in_to_student_accounts(client):
+    response = client.get(reverse("accounts:login"))
     assert response.status_code == 200
     content = response.content.decode()
-
-    assert 'class="pin-digit"' in content
-    assert 'data-index="0"' in content
-    assert 'data-index="5"' in content
-
-    assert "Class PIN" in content
-    assert "Private passcode" in content
-    assert "Join class or exam" in content
+    assert 'action="/students/login/"' in content
+    assert 'id="student-email"' in content
+    assert 'id="student-password"' in content

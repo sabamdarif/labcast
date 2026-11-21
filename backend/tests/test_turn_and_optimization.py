@@ -113,7 +113,8 @@ def test_question_results_summary_mode(client):
         question=q,
         language="python",
         code="def solve(): return 42",
-        passed=True,
+        browser_check="passed",
+        verdict="correct",
         test_results=[{"passed": True, "durationMs": 5}],
     )
 
@@ -124,7 +125,7 @@ def test_question_results_summary_mode(client):
     assert summary_resp.status_code == 200
     summary_data = summary_resp.json()
     assert summary_data["submitted_count"] == 1
-    assert summary_data["passed_count"] == 1
+    assert summary_data["correct_count"] == 1
     sub = summary_data["submissions"][0]
     assert sub["roll_number"] == student.roll_number
     assert "code" not in sub

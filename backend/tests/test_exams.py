@@ -20,7 +20,7 @@ from exams.models import (
     QuestionTestCase,
 )
 from security.models import BannedRoll
-from tests.conftest import private_join
+from tests.conftest import student_join
 
 
 @pytest.fixture
@@ -288,23 +288,20 @@ def test_student_join_by_pin_unified(client, batch):
         status=ExamStatus.ACTIVE,
     )
 
-    resp = private_join(client, exam, "21BCS001")
-    assert resp.status_code == 302
-    assert resp.url == reverse("exams:workspace", kwargs={"code": exam.code})
+    resp = student_join(client, exam, "21BCS001")
+    assert resp.status_code == 200
 
     p = ExamParticipant.objects.filter(exam=exam, roll_number="21BCS001").first()
     assert p is not None
     assert p.name == "Alice Smith"
     assert p.status == ParticipantStatus.IN_PROGRESS
 
-    resp_invalid = private_join(client, exam, "UNKNOWN999")
-    assert resp_invalid.status_code == 302
-    assert "role=student" in resp_invalid.url
+    resp_invalid = student_join(client, exam, "UNKNOWN999")
+    assert resp_invalid.status_code == 403
 
     BannedRoll.ban(batch, "21BCS002", reason="Disciplinary", created_by=batch.teacher)
-    resp_banned = private_join(client, exam, "21BCS002")
-    assert resp_banned.status_code == 302
-    assert "role=student" in resp_banned.url
+    resp_banned = student_join(client, exam, "21BCS002")
+    assert resp_banned.status_code == 403
 
 
 @pytest.mark.django_db
@@ -313,7 +310,7 @@ def test_student_submit_and_finish_exam(client, batch):
         teacher=batch.teacher, batch=batch, title="Live Exam", status=ExamStatus.ACTIVE,
     )
     question = ExamQuestion.objects.create(exam=exam, title="Q1", description_markdown="Task")
-    private_join(client, exam, "21BCS001")
+    student_join(client, exam, "21BCS001")
     participant = exam.participants.get(roll_number="21BCS001")
     url = reverse("exams:submit-api", kwargs={"code": exam.code})
     payload = {
@@ -322,7 +319,7 @@ def test_student_submit_and_finish_exam(client, batch):
     draft = {**payload, "action": "draft", "code": "print(11)"}
     assert client.post(url, draft, content_type="application/json").status_code == 200
     assert participant.drafts.get().code == "print(11)"
-    submit = {**payload, "action": "submit", "code": "print(42)"}
+    submit = {**payload, "action": "submit", "code": "print(42)", "browser_check": "no_cases"}
     assert client.post(url, submit, content_type="application/json").status_code == 200
     assert participant.submissions.get().code == "print(42)"
     client.post(reverse("exams:finish", kwargs={"code": exam.code}))
@@ -362,7 +359,8 @@ def test_teacher_monitoring_and_csv_export(client, teacher, batch):
     assert resp_poll.status_code == 200
     data = resp_poll.json()
     assert data["joined_count"] == 1
-    assert data["participants"][0]["solved_count"] == 1
+    assert data["participants"][0]["answered_count"] == 1
+    assert data["participants"][0]["correct_count"] == 0
 
     detail_url = reverse(
         "exams:api-student-detail",
@@ -419,7 +417,7 @@ def test_student_infraction_logging_and_throttling(client, teacher, batch):
     )
     assert resp.status_code == 401
 
-    private_join(client, exam, participant.roll_number)
+    student_join(client, exam, participant.roll_number)
 
     resp_invalid = client.post(
         url,
@@ -539,7 +537,7 @@ def test_workspace_view_exposes_infraction_status(client, teacher, batch):
         detail="Tab switched",
     )
 
-    private_join(client, exam, participant.roll_number)
+    student_join(client, exam, participant.roll_number)
 
     url = reverse("exams:workspace", kwargs={"code": exam.code})
     resp = client.get(url)
@@ -574,7 +572,7 @@ def test_exam_lockout_teacher_unlock_and_force_submit(client, teacher, batch):
     exam = Exam.objects.create(
         teacher=teacher, batch=batch, title="Lockout Test", status=ExamStatus.ACTIVE,
     )
-    private_join(client, exam, "21BCS001")
+    student_join(client, exam, "21BCS001")
     participant = exam.participants.get(roll_number="21BCS001")
     event = reverse("exams:infraction-api", kwargs={"code": exam.code})
     response = client.post(event, {"event_type": "FULLSCREEN_EXIT"},
@@ -656,7 +654,7 @@ def test_exam_workspace_ui_elements(client, teacher, batch):
         roll_number=student.roll_number,
         name=student.name,
     )
-    private_join(client, exam, participant.roll_number)
+    student_join(client, exam, participant.roll_number)
     url = reverse("exams:workspace", kwargs={"code": exam.code})
     resp = client.get(url)
     assert resp.status_code == 200

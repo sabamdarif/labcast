@@ -65,13 +65,13 @@ Student credential entry and teacher email and password sign-in.
         <!-- Dynamic Header (Student / Teacher) -->
         <div class="auth-card__header">
           <h1 class="auth-card__title" id="portal-title">
-            {% if active_role == 'teacher' %}Teacher Sign In{% else %}Join a class or exam{% endif %}
+            {% if active_role == 'teacher' %}Teacher Sign In{% else %}Student Sign In{% endif %}
           </h1>
           <p class="auth-card__subtitle" id="portal-subtitle">
             {% if active_role == 'teacher' %}
               Sign in with your instructor account to broadcast and manage classes
             {% else %}
-              Enter the room code and private passcode from your teacher
+              Sign in with the email on your batch roster
             {% endif %}
           </p>
         </div>
@@ -94,52 +94,18 @@ Student credential entry and teacher email and password sign-in.
           </div>
         </div>
 
-        <!-- ── STUDENT ACCESS FORM ── -->
-        <form class="auth-form {% if active_role != 'teacher' %}active{% endif %}" id="student-form" data-role="student" method="POST" action="{% url 'classes:join-by-code' %}">
+        <form class="auth-form {% if active_role != 'teacher' %}active{% endif %}" id="student-form" data-role="student" method="post" action="{% url 'students:login' %}">
           {% csrf_token %}
-
-          <!-- Class or Exam PIN Section with 6 Digit Boxes -->
-          <div class="form-group mb-2">
-            <div class="form-row-header">
-              <label class="form-label" for="pin-digit-0">Class PIN / Exam PIN</label>
-              <span class="form-sublabel">From your teacher</span>
-            </div>
-
-            <div class="pin-inputs" id="pin-inputs">
-              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-digit" data-index="0" id="pin-digit-0" autocomplete="off" autofocus aria-label="PIN digit 1">
-              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-digit" data-index="1" autocomplete="off" aria-label="PIN digit 2">
-              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-digit" data-index="2" autocomplete="off" aria-label="PIN digit 3">
-              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-digit" data-index="3" autocomplete="off" aria-label="PIN digit 4">
-              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-digit" data-index="4" autocomplete="off" aria-label="PIN digit 5">
-              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-digit" data-index="5" autocomplete="off" aria-label="PIN digit 6">
-            </div>
-
-            <!-- Hidden mirrored code input for standard form submission and test compatibility -->
-            <input type="hidden" name="code" id="student-code" value="{{ initial_code|default:'' }}" required>
-          </div>
-
-          <div class="form-group mb-2">
-            <label class="form-label" for="guest-passcode">Private passcode</label>
-            <input class="form-input" type="text" id="guest-passcode" name="passcode"
-                   value="{{ initial_passcode|default:'' }}"
-                   placeholder="Teacher's 6-character code"
-                   required autocomplete="off" autocapitalize="none" spellcheck="false">
-          </div>
-
           <div class="form-group">
-            <label class="form-label" for="student-roll">Roll / Student ID</label>
-            <input class="form-input" type="text" id="student-roll" name="roll_number"
-                   placeholder="e.g. 21BCS045" required autocomplete="off" autocapitalize="none" spellcheck="false">
+            <label class="form-label" for="student-email">Email</label>
+            <input class="form-input" type="email" name="email" id="student-email" maxlength="254" autocomplete="username" required>
           </div>
-
-          <button type="submit" class="btn btn-primary btn-full btn-lg mt-1">
-            <span>Join class or exam</span>
-            <i class="fa-solid fa-arrow-right btn-arrow"></i>
-          </button>
-
-          <p class="form-caption">
-            Enter your roll number on your teacher's class roster.
-          </p>
+          <div class="form-group">
+            <label class="form-label" for="student-password">Password</label>
+            <input class="form-input" type="password" name="password" id="student-password" maxlength="128" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn btn-primary btn-full btn-lg mt-1">Sign in</button>
+          <p class="form-caption">Ask your teacher for the batch setup link or a password reset.</p>
         </form>
 
         <!-- Teacher sign-in form. -->
@@ -225,7 +191,7 @@ Student credential entry and teacher email and password sign-in.
         <button class="modal-close" data-action="closeHelpModal"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="modal-body">
-        <p><strong>Students:</strong> Open the private guest link from your teacher, or enter the room code and private passcode.</p>
+        <p><strong>Students:</strong> Open your batch setup link to activate your account. Then sign in to join your classes and exams.</p>
         <p class="mt-2"><strong>Teachers:</strong> Switch to Teacher Sign In and enter your credentials. Once signed in, you can start a session and share the numeric PIN or URL with your class.</p>
         <p class="mt-2 text-sm text-muted">Zero internet connection is required; all video feeds are served directly through the high-speed local laboratory switch.</p>
       </div>

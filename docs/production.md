@@ -131,5 +131,5 @@ number of test cases.
 
 Have three teachers new to LabCast each create a two-question exam with
 visible and hidden cases and start it within five minutes without assistance.
-Check guest entry on mobile and keyboard navigation. Keep the release private
+Check student sign-in on mobile and verify keyboard navigation. Keep the release private
 until these gates pass.

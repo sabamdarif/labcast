@@ -1,21 +1,9 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-"""Store teacher accounts and email-bound operator invitations."""
-
-import secrets
-import string
+"""Store staff and student credentials and email-bound invitations."""
 
 from django.contrib.auth.models import AbstractUser
 from django.db import models
-
-
-def generate_unique_teacher_code() -> str:
-    alphabet = string.ascii_letters + string.digits
-    for _ in range(50):
-        code = "".join(secrets.choice(alphabet) for _ in range(6))
-        if not User.objects.filter(private_code=code).exists():
-            return code
-    return "".join(secrets.choice(alphabet) for _ in range(8))
 
 
 class User(AbstractUser):
@@ -37,20 +25,6 @@ class User(AbstractUser):
         role = "teacher" if self.is_teacher else "admin"
         return f"{self.username} ({role})"
 
-    def save(self, *args, **kwargs):
-        if self.is_teacher and not self.private_code:
-            self.private_code = generate_unique_teacher_code()
-            update_fields = kwargs.get("update_fields")
-            if update_fields is not None:
-                kwargs["update_fields"] = list(set(update_fields) | {"private_code"})
-        super().save(*args, **kwargs)
-
-    def regenerate_private_code(self) -> str:
-        self.private_code = generate_unique_teacher_code()
-        self.save(update_fields=["private_code"])
-        return self.private_code
-
-
 
 class TeacherInvitation(models.Model):
     """A time-limited, email-bound grant from an operator."""
@@ -60,3 +34,13 @@ class TeacherInvitation(models.Model):
     digest = models.CharField(max_length=64, unique=True)
     expires_at = models.DateTimeField()
     redeemed_at = models.DateTimeField(null=True, blank=True)
+
+
+class StudentAccount(models.Model):
+    """Credentials shared by roster entries verified by the same student."""
+
+    email = models.EmailField(unique=True)
+    password = models.CharField(max_length=128)
+    session_version = models.PositiveIntegerField(default=1)
+    reset_digest = models.CharField(max_length=64, blank=True, default="")
+    reset_expires_at = models.DateTimeField(null=True, blank=True)

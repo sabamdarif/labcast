@@ -46,7 +46,7 @@ Shared page shell, local assets, and account navigation.
 <body class="{% block body_class %}{% endblock %}">
   {% block layout %}
   <header class="site-header">
-    <a href="{% url 'dashboard' %}" class="logo">
+    <a href="{% if user.is_authenticated %}{% url 'dashboard' %}{% elif student_profile or student or request.session.student_account %}{% url 'students:dashboard' %}{% else %}{% url 'root' %}{% endif %}" class="logo">
       <span class="logo-icon-box">
         <img src="{% static 'images/apple-touch-icon.png' %}" width="30" height="30" alt="LabCast">
       </span>
@@ -77,20 +77,27 @@ Shared page shell, local assets, and account navigation.
           </form>
         </div>
       </div>
-      {% elif student %}
+      {% elif student_profile or student or request.session.student_account %}
+      {% firstof student_profile student as profile %}
+      <a href="{% url 'students:dashboard' %}" class="btn btn-sm btn-outline">My dashboard</a>
+
       <div class="profile-dropdown">
-        <button type="button" class="profile-dropdown__trigger" id="profile-dropdown-trigger" aria-expanded="false" aria-haspopup="true" aria-label="Student profile menu" title="You are in this class as {{ student.name }} ({{ student.roll_number }})">
-          <div class="user-avatar">{{ student.name|slice:":1"|upper }}</div>
+        <button type="button" class="profile-dropdown__trigger" id="profile-dropdown-trigger" aria-expanded="false" aria-haspopup="true" aria-label="Student profile menu" title="{% if student %}You are in this class as {{ profile.name }} ({{ profile.roll_number }}){% else %}Student account{% endif %}">
+          <div class="user-avatar">{{ profile.name|default:"Student"|slice:":1"|upper }}</div>
         </button>
         <div class="profile-dropdown__menu" id="profile-dropdown-menu" role="menu" aria-labelledby="profile-dropdown-trigger">
           <div class="profile-dropdown__header">
-            <div class="profile-dropdown__avatar">{{ student.name|slice:":1"|upper }}</div>
+            <div class="profile-dropdown__avatar">{{ profile.name|default:"Student"|slice:":1"|upper }}</div>
             <div class="profile-dropdown__details">
-              <span class="profile-dropdown__name">{{ student.name }}</span>
-              <span class="profile-dropdown__meta mono">Roll: {{ student.roll_number }}</span>
+              <span class="profile-dropdown__name">{{ profile.name }}</span>
+              <span class="profile-dropdown__meta mono">Roll: {{ profile.roll_number }}</span>
             </div>
           </div>
-          {% if lab_class and state == "joined" %}
+          <form method="post" action="{% url 'students:logout' %}" class="profile-dropdown__form">
+            {% csrf_token %}
+            <button type="submit" class="profile-dropdown__action" role="menuitem">Sign out</button>
+          </form>
+          {% if lab_class and state == "joined" and not practice %}
           <div class="profile-dropdown__divider"></div>
           <form method="post" action="{% url 'classes:leave' lab_class.code %}" class="profile-dropdown__form">
             {% csrf_token %}

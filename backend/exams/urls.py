@@ -81,6 +81,8 @@ urlpatterns = [
         views.ExamForceSubmitStudentAPI.as_view(),
         name="api-force-submit",
     ),
+    path("dashboard/exams/<int:pk>/review/<int:submission_id>/",
+         views.ExamReviewSubmissionAPI.as_view(), name="review-submission"),
     path("exam/<str:code>/", views.ExamWorkspaceView.as_view(), name="workspace"),
     path("exam/<str:code>/submit/", views.ExamSubmitQuestionAPI.as_view(), name="submit-api"),
     path(
