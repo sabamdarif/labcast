@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-"""Exercise the rendered account flows with Chromium and a virtual authenticator."""
+"""Exercise signup, account styling, and authenticator recovery in Chromium."""
 
-import json
 import os
-from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from allauth.mfa.totp.internal.auth import (
+    format_hotp_value,
+    hotp_value,
+    yield_hotp_counters_from_time,
+)
 from django.core import mail
 from django.urls import reverse
 
@@ -90,21 +93,15 @@ def test_signup_mobile_layout_and_csp(browser_page):
     assert mail.outbox
 
 
-def test_passkey_registration_login_and_replay(browser_teacher, browser_page):
-    page, context, origin = browser_page
-    cdp = context.new_cdp_session(page)
-    cdp.send("WebAuthn.enable")
-    cdp.send("WebAuthn.addVirtualAuthenticator", {"options": {
-        "protocol": "ctap2", "transport": "internal", "hasResidentKey": True,
-        "hasUserVerification": True, "isUserVerified": True,
-        "automaticPresenceSimulation": True,
-    }})
+def test_authenticator_activation_and_recovery_login(browser_teacher, browser_page):
+    page, _, origin = browser_page
     sign_in(page, origin, browser_teacher)
-    page.goto(origin + reverse("mfa_add_webauthn"))
+    page.goto(origin + reverse("mfa_activate_totp"))
     reauthenticate(page)
-    page.locator('[name="name"]').fill("Browser test passkey")
-    page.locator('[name="passwordless"]').check()
-    page.locator("#mfa_webauthn_add").click()
+    secret = page.locator("#authenticator_secret").input_value()
+    counter = next(yield_hotp_counters_from_time())
+    page.locator('[name="code"]').fill(format_hotp_value(hotp_value(secret, counter)))
+    page.get_by_role("button", name="Activate", exact=True).click()
     page.wait_for_url("**/recovery-codes/")
     codes = page.locator("#recovery_codes").input_value()
     assert len(codes.split()) == 10
@@ -113,46 +110,41 @@ def test_passkey_registration_login_and_replay(browser_teacher, browser_page):
     assert download.value.path().read_text() == codes
     page.reload()
     assert not page.locator("#recovery_codes").is_visible()
-    page.goto(origin + reverse("mfa_list_webauthn"))
-    assert page.get_by_text("Browser test passkey").is_visible()
-    page.goto(origin + "/accounts/auth/logout/")
+    page.goto(origin + reverse("account_logout"))
     page.locator('button[type="submit"]').first.click()
     page.goto(origin + "/accounts/login/?role=teacher")
-    captured = []
-    page.on("request", lambda req: captured.append(req) if (
-        req.method == "POST" and "/webauthn/login/" in req.url
-    ) else None)
-    page.locator("#passkey_login").click()
+    page.locator("#teacher-username").fill(browser_teacher.email)
+    page.locator("#teacher-password").fill(PASSWORD)
+    page.locator('#teacher-form button[type="submit"]').click()
+    page.wait_for_url("**/2fa/authenticate/")
+    page.locator('[name="code"]').fill(codes.split()[0])
+    page.get_by_role("button", name="Sign In", exact=True).click()
     page.wait_for_url("**/dashboard/")
-    assert captured
-    assertion = captured[-1].post_data
-    assert assertion
-    assert context.browser
-    second = context.browser.new_context()
-    other = second.new_page()
-    other.goto(origin + "/accounts/login/?role=teacher")
-    csrf = other.locator('#mfa_login input[name="csrfmiddlewaretoken"]').input_value()
-    credential = json.loads(parse_qs(assertion)["credential"][0])
-    login_url = origin + reverse("mfa_login_webauthn")
-    assert second.request.get(login_url, headers={"Accept": "application/json"}).ok
-    response = second.request.post(login_url, form={
-        "csrfmiddlewaretoken": csrf, "credential": json.dumps(credential),
-    }, max_redirects=0)
-    assert response.status == 302
-    assert urlsplit(response.headers["location"]).path == reverse("account_login")
-    assert second.request.get(origin + "/dashboard/", max_redirects=0).status == 302
-    second.close()
 
 
-
-def test_cancelled_passkey_shows_recoverable_error(browser_page):
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_account_pages_share_controls_and_fit_mobile(
+    browser_teacher, browser_page, theme, tmp_path,
+):
     page, _, origin = browser_page
-    page.goto(origin + "/accounts/login/?role=teacher")
-    page.evaluate("""() => {
-      navigator.credentials.get = async () => {
-        throw new DOMException('Cancelled', 'NotAllowedError');
-      };
-    }""")
-    page.locator("#passkey_login").click()
-    page.get_by_role("alert").filter(has_text="cancelled").wait_for()
-    assert "/accounts/login/" in page.url
+    page.emulate_media(color_scheme=theme)
+    sign_in(page, origin, browser_teacher)
+    for width in (390, 1280):
+        page.set_viewport_size({"width": width, "height": 900})
+        for route in (
+            "accounts:settings", "account_email", "account_change_password",
+            "mfa_index", "usersessions_list",
+        ):
+            page.goto(origin + reverse(route))
+            reauthenticate(page)
+            assert page.locator(".account-panel").is_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert page.locator(".account-shell a").evaluate_all("""links => links.every(link => {
+              const style = getComputedStyle(link);
+              return style.textDecorationLine === 'none'
+                && style.color !== 'rgb(0, 0, 238)';
+            })""")
+            assert page.locator('.account-panel button').evaluate_all("""buttons => buttons.every(
+              button => button.classList.contains('btn')
+            )""")
+            page.screenshot(path=str(tmp_path / f"{route.replace(':', '-')}-{theme}-{width}.png"))

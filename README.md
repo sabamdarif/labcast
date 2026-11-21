@@ -70,9 +70,22 @@ six-digit verification code from your inbox within 15 minutes. Three incorrect
 attempts end verification; sign in again to request a new code. Resends are
 throttled. Both local and production modes require working SMTP.
 
+Choose **Gmail** during `./labcast setup` (or `LOCAL_TESTING=1 ./labcast setup`)
+to enter the sending address and Google app password. Setup configures the
+server, port, encryption, and sender address. It accepts the app password with
+or without spaces. Choose **Other SMTP provider** to enter custom settings.
+
+For manual Gmail configuration, set `EMAIL_HOST=smtp.gmail.com`, `EMAIL_PORT=587`,
+`EMAIL_USE_TLS=true`, and `EMAIL_USE_SSL=false` in the env file for your mode.
+Set `EMAIL_HOST_USER` to the sending Gmail address and `DEFAULT_FROM_EMAIL`
+to `LabCast <your-address@gmail.com>`. Enable Google 2-Step Verification, then
+create a [Google app password](https://myaccount.google.com/apppasswords)
+and save it in `EMAIL_HOST_PASSWORD`. The OAuth client secret used for Google
+sign-in is a separate credential. Restart LabCast after changing the env file.
+
 Open **Account settings** from the teacher menu to change your email or
 password, manage Google sign-in, review sessions, and optionally enable
-passkeys or an authenticator app. Save recovery codes when enabling protection.
+an authenticator app. Save recovery codes when enabling protection.
 They are displayed once, can be downloaded from that page, and each works once.
 Regenerating them invalidates the previous codes. Password resets preserve MFA.
 Sensitive changes ask you to authenticate again. Changing or resetting your
@@ -139,10 +152,26 @@ Python dependencies.
 Open [the native HTTPS portal](https://localhost:8443/accounts/login/).
 Trust Caddy's local CA on each test device. Its public certificate is under
 `.labcast/caddy-data/caddy/pki/authorities/local/root.crt` after startup; install
-it in your operating system or browser trust store. Keep using the same hostname
-when registering and using passkeys.
+it in your operating system or browser trust store.
+
+For local Google sign-in, open **Google Auth Platform > Clients** in the
+[Google Cloud console](https://console.cloud.google.com/auth/clients), select
+the web client matching `GOOGLE_CLIENT_ID`, and add these **Authorized redirect URIs**:
+
+```text
+https://localhost:8443/accounts/auth/google/login/callback/
+https://127.0.0.1:8443/accounts/auth/google/login/callback/
+```
+
+Use the portal hostname and HTTPS port you actually open if they differ.
+The scheme, hostname, port, path, and trailing slash must match exactly.
+The Django upstream on port 8000 is not the browser callback. Changing the
+downloaded client JSON does not update the redirect URIs registered with Google.
 
 Local mode runs Redis, the maintenance worker, Caddy, LiveKit, and Gunicorn.
+Starting again waits for the previous processes to stop before replacing them.
+If a process has not stopped after 35 seconds, the command fails and keeps its
+process files so a later stop can retry.
 Docker launches Redis automatically on its private network. Native setup
 requires `redis-server` and `redis-cli`. The launcher starts a dedicated local
 instance on `127.0.0.1:6380` by default and stores its queue data in
@@ -347,7 +376,7 @@ create the test database. CI runs both database configurations.
 For browser checks, install Chromium with `uv run playwright install chromium`,
 then run `RUN_BROWSER_TESTS=1 uv run pytest tests/test_browser_auth.py`.
 `BROWSER_EXECUTABLE` can point to an existing Chromium executable instead.
-Browser tests exercise signup, virtual passkeys, CSP, and mobile layout against
+Browser tests exercise signup, authenticator recovery, CSP, and account layout against
 an isolated local test server.
 
 Django code lives in `backend/`, proxy settings in `caddy/`, and media settings

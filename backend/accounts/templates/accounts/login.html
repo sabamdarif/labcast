@@ -3,7 +3,7 @@
 {% comment %}
 SPDX-License-Identifier: MIT
 SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-Student credential entry and teacher password or passkey sign-in.
+Student credential entry and teacher email and password sign-in.
 {% endcomment %}
 
 {% block title %}LabCast: Unified Classroom Portal{% endblock %}
@@ -191,7 +191,6 @@ Student credential entry and teacher password or passkey sign-in.
             <a href="{% url 'account_reset_password' %}" class="auth-card-link">Forgot password?</a>
             <a href="{% url 'accounts:signup' %}" class="auth-card-link auth-card-link-primary">Create account</a>
           </div>
-          <button type="submit" form="mfa_login" id="passkey_login" class="btn btn-secondary btn-full">Sign in with a passkey</button>
         {% if google_enabled %}
           <form method="post" action="{% url 'google_login' %}">
             {% csrf_token %}
@@ -254,7 +253,5 @@ Student credential entry and teacher password or passkey sign-in.
 {% endblock %}
 
 {% block scripts %}
-  <script src="{% static 'js/account-security.js' %}" defer></script>
-  {% include "mfa/webauthn/snippets/login_script.html" %}
   <script src="{% static 'js/landing.js' %}"></script>
 {% endblock %}

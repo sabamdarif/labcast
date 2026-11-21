@@ -1,13 +1,14 @@
-{% extends "base.html" %}
+{% extends "allauth/layouts/base.html" %}
 {% comment %}
 SPDX-License-Identifier: MIT
 SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 Operator teacher invitations.
 {% endcomment %}
+{% block head_title %}Teacher invitations{% endblock %}
 {% block content %}
 <h1>Teacher invitations</h1>
 {% if missing_email or duplicate_emails %}
-<div class="card card-body">
+<section class="account-section">
   <h2>Legacy accounts to resolve</h2>
   {% if missing_email %}
   <p>Use the legacy username when inviting each teacher without an email:</p>
@@ -17,15 +18,15 @@ Operator teacher invitations.
   <p>Assign a distinct address to each account that shares an email:</p>
   <ul>{% for email in duplicate_emails %}<li>{{ email }}</li>{% endfor %}</ul>
   {% endif %}
-</div>
+</section>
 {% endif %}
-<form method="post" class="card card-body">
+<form method="post" class="account-section">
   {% csrf_token %}
   {{ form.as_p }}
   <p>Enter a legacy username only when migrating an existing teacher.</p>
   <button class="btn btn-primary">Send or resend invitation</button>
 </form>
-<ul>
+<ul class="account-section">
   {% for invite in invitations %}
   <li>
     {{ invite.email }}

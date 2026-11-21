@@ -1,9 +1,10 @@
-{% extends "base.html" %}
+{% extends "allauth/layouts/base.html" %}
 {% comment %}
 SPDX-License-Identifier: MIT
 SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 Confirm the emailed teacher invitation.
 {% endcomment %}
+{% block head_title %}Teacher invitation{% endblock %}
 {% block content %}
 <h1>Join LabCast as a teacher</h1>
 <p>This invitation is for {{ invite.email }}.</p>

@@ -164,9 +164,6 @@ class AccountSettingsView(TeacherRequiredMixin, TemplateView):
         ctx["has_totp"] = Authenticator.objects.filter(
             user=self.request.user, type=Authenticator.Type.TOTP,
         ).exists()
-        ctx["passkey_count"] = Authenticator.objects.filter(
-            user=self.request.user, type=Authenticator.Type.WEBAUTHN,
-        ).count()
         return ctx
 
 

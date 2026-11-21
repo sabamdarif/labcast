@@ -13,7 +13,7 @@ Display and download recovery codes once before they are hidden.
     <label for="recovery_codes">Recovery codes</label>
     <textarea id="recovery_codes" readonly rows="10">{% for code in unused_codes %}{{ code }}
 {% endfor %}</textarea>
-    <button type="button" data-download-recovery>Download codes</button>
+    <button class="btn btn-primary" type="button" data-download-recovery>Download codes</button>
     <p><a href="{% url 'mfa_index' %}">I have saved my recovery codes</a></p>
   {% else %}
     <p>These codes have already been displayed. Generate new codes if you did not save them.</p>

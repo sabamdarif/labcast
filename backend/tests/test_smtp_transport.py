@@ -16,7 +16,10 @@ from .test_account_security import PASSWORD
 
 
 @pytest.mark.django_db
-def test_signup_sends_verification_over_authenticated_smtp(client, settings, tmp_path, monkeypatch):
+@pytest.mark.parametrize("transport", ["starttls", "ssl"])
+def test_signup_sends_verification_over_authenticated_smtp(
+    client, settings, tmp_path, monkeypatch, transport,
+):
     cert, key = (tmp_path / name for name in ("cert.pem", "key.pem"))
     run([
         "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
@@ -32,6 +35,7 @@ def test_signup_sends_verification_over_authenticated_smtp(client, settings, tmp
     class SMTPHandler(StreamRequestHandler):
         def reply(self, line):
             self.wfile.write(line + b"\r\n")
+            self.wfile.flush()
 
         def handle(self):
             self.reply(b"220 localhost")
@@ -41,7 +45,13 @@ def test_signup_sends_verification_over_authenticated_smtp(client, settings, tmp
                 verb = verb.upper()
                 if verb == b"EHLO":
                     self.reply(b"250-localhost")
+                    self.reply(b"250-STARTTLS")
                     self.reply(b"250 AUTH PLAIN")
+                elif verb == b"STARTTLS":
+                    self.reply(b"220 Ready for TLS")
+                    self.connection = tls_server.wrap_socket(self.connection, server_side=True)
+                    self.rfile = self.connection.makefile("rb")
+                    self.wfile = self.connection.makefile("wb")
                 elif verb == b"AUTH" and arguments == b"PLAIN " + b64encode(
                     b"\0test-user\0test-password",
                 ):
@@ -63,7 +73,8 @@ def test_signup_sends_verification_over_authenticated_smtp(client, settings, tmp
                     self.reply(b"550 Rejected")
 
     with TCPServer(("127.0.0.1", 0), SMTPHandler) as server:
-        server.socket = tls_server.wrap_socket(server.socket, server_side=True)
+        if transport == "ssl":
+            server.socket = tls_server.wrap_socket(server.socket, server_side=True)
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:
@@ -72,7 +83,8 @@ def test_signup_sends_verification_over_authenticated_smtp(client, settings, tmp
                 "OPTIONS": {
                     "host": "localhost", "port": server.server_address[1],
                     "username": "test-user", "password": "test-password",
-                    "use_ssl": True, "timeout": 3,
+                    "use_ssl": transport == "ssl", "use_tls": transport == "starttls",
+                    "timeout": 3,
                 },
             }}
             response = client.post("/accounts/signup/", {

@@ -40,6 +40,10 @@ def test_signup_waits_for_email_code(client, url):
     assert not user.is_teacher
     assert response["Location"] == reverse("account_email_verification_sent")
     assert len(mail.outbox) == 1
+    assert "Hello from LabCast!" in mail.outbox[0].body
+    assert "Verify this email address for your LabCast teacher account." in mail.outbox[0].body
+    assert "given your email address" not in mail.outbox[0].body
+    assert user.username not in mail.outbox[0].body
     code = verification_code()
     assert client.post(response["Location"], {"code": "WRONG1"}).status_code == 200
     user.refresh_from_db()
@@ -97,7 +101,7 @@ def test_account_settings_and_reauthentication(client):
     client.force_login(user)
     page = client.get("/accounts/settings/")
     assert page.status_code == 200
-    assert b"Manage passkeys" in page.content
+    assert b"Manage two-factor authentication" in page.content
     assert page["Cache-Control"] == "no-store, private"
     old_email = user.email
     client.post(reverse("account_email"), {"email": "new@example.test", "action_add": ""})
@@ -107,6 +111,20 @@ def test_account_settings_and_reauthentication(client):
     response = client.post(reverse("usersessions_list"))
     assert response.status_code == 302
     assert "reauthenticate" in response["Location"]
+
+
+def test_teacher_identity_is_displayed_as_email(client):
+    user = User.objects.create_user(
+        "internal-teacher-id", email="instructor@example.test", password=PASSWORD, is_teacher=True,
+    )
+    client.post("/accounts/login/", {"login": user.email, "password": PASSWORD})
+    response = client.get("/dashboard/")
+    assert response.status_code == 200
+    assert f"Signed in as {user.email}".encode() in response.content
+    assert user.username.encode() not in response.content
+    account = client.get("/accounts/settings/")
+    assert f"Successfully signed in as {user.email}.".encode() in account.content
+    assert user.username.encode() not in account.content
 
 
 def test_authenticator_storage_and_single_use_recovery():
@@ -273,18 +291,16 @@ def test_csrf_and_redirect_boundaries():
     assert response["Location"] == "/dashboard/"
 
 
-def test_webauthn_origin_validation(rf, settings):
-    from allauth.core.context import request_context
-    from allauth.mfa.webauthn.internal.auth import get_server
-
-    settings.ALLOWED_HOSTS = ["labcast.example.edu"]
-    request = rf.get("/", secure=True, HTTP_HOST="labcast.example.edu")
-    with request_context(request):
-        server = get_server()
-    assert server.rp.id == "labcast.example.edu"
-    assert server._verify("https://labcast.example.edu")
-    assert not server._verify("http://labcast.example.edu")
-    assert not server._verify("https://other.example.edu")
+@pytest.mark.parametrize("with_totp", [False, True])
+def test_retired_passkey_does_not_block_supported_login(client, with_totp):
+    user = User.objects.create_user("teacher", password=PASSWORD, is_teacher=True)
+    Authenticator.objects.create(user=user, type=Authenticator.Type.WEBAUTHN, data={})
+    if with_totp:
+        TOTP.activate(user, "JBSWY3DPEHPK3PXP")
+    response = client.post("/accounts/login/", {"login": user.email, "password": PASSWORD})
+    expected = reverse("mfa_authenticate") if with_totp else "/dashboard/"
+    assert response["Location"] == expected
+    assert client.get("/dashboard/").status_code == (302 if with_totp else 200)
 
 
 def test_inactive_teacher_cannot_sign_in(client):

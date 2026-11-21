@@ -1,5 +1,7 @@
-/* SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com> */
-/* LabCast: Unified Access Portal (Academic Precision & Lab Workspace) */
+/* SPDX-License-Identifier: MIT
+ * SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+ * Layout and controls for the student and teacher access portal.
+ */
 
 body.unified-portal-body {
   background: var(--surface);
@@ -75,6 +77,7 @@ body.unified-portal-body {
 }
 
 .portal-nav-link {
+  text-decoration: none;
   background: none;
   border: none;
   color: var(--on-surface-variant);

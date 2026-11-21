@@ -55,15 +55,14 @@ Shared page shell, local assets, and account navigation.
     <nav>
       {% if user.is_authenticated %}
       <div class="profile-dropdown">
-        <button type="button" class="profile-dropdown__trigger" id="profile-dropdown-trigger" aria-expanded="false" aria-haspopup="true" aria-label="Account menu" title="Signed in as {{ user.username }}">
-          <div class="user-avatar">{{ user.username|slice:":1"|upper }}</div>
+        <button type="button" class="profile-dropdown__trigger" id="profile-dropdown-trigger" aria-expanded="false" aria-haspopup="true" aria-label="Account menu" title="Signed in as {{ user.email }}">
+          <div class="user-avatar">{{ user.email|slice:":1"|upper }}</div>
         </button>
         <div class="profile-dropdown__menu" id="profile-dropdown-menu" role="menu" aria-labelledby="profile-dropdown-trigger">
           <div class="profile-dropdown__header">
-            <div class="profile-dropdown__avatar">{{ user.username|slice:":1"|upper }}</div>
+            <div class="profile-dropdown__avatar">{{ user.email|slice:":1"|upper }}</div>
             <div class="profile-dropdown__details">
-              <span class="profile-dropdown__name">{{ user.username }}</span>
-              <span class="profile-dropdown__meta">{{ user.email }}</span>
+              <span class="profile-dropdown__name">{{ user.email }}</span>
             </div>
           </div>
           <div class="profile-dropdown__divider"></div>

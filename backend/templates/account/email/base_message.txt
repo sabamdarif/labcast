@@ -1,0 +1,9 @@
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif
+Shared LabCast account email greeting and footer.
+{% endcomment %}Hello from LabCast!
+
+{% block content %}{% endblock %}
+
+Thank you for using LabCast.

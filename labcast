@@ -514,6 +514,7 @@ NATIVE_CADDYFILE="${LABCAST_STATE_DIR}/Caddyfile"
 _write_native_caddyfile() {
     mkdir -p "$LABCAST_STATE_DIR"
     sed '/^[[:space:]]*auto_https off$/a\
+    grace_period 5s\
     skip_install_trust\
     admin off' "${SCRIPT_DIR}/caddy/Caddyfile" > "$NATIVE_CADDYFILE"
     _ok "Caddy config: ${NATIVE_CADDYFILE}"
@@ -585,6 +586,7 @@ _native_django_env() {
     export LABCAST_ENV_FILE
 }
 
+# Gunicorn may need 30 seconds to finish requests and release its listener.
 _native_stop() {
     local svc pid_file pid n
     for svc in caddy django worker redis postgres livekit; do
@@ -599,12 +601,16 @@ _native_stop() {
             else
                 kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
             fi
-            for ((n = 0; n < 50; n++)); do
+            for ((n = 0; n < 350; n++)); do
                 case "$(ps -p "$pid" -o stat= 2>/dev/null)" in
                     ""|Z*) break ;;
                 esac
                 sleep 0.1
             done
+            if [ "$n" -eq 350 ]; then
+                _err "$svc did not stop within 35 seconds. See ${NATIVE_LOG_DIR}/${svc}.log."
+                return 1
+            fi
         fi
         rm -f "$pid_file" "$pid_file.start"
     done
@@ -1043,7 +1049,7 @@ _restart_django_for_origin() {
 cmd_down() {
     if [ "$LOCAL_TESTING" = 1 ]; then
         echo "Stopping native LabCast..."
-        _native_stop
+        _native_stop || return 1
         echo "+ Stopped: processes cleaned."
         return 0
     fi
@@ -1059,7 +1065,7 @@ cmd_down() {
 cmd_clean() {
     if [ "$LOCAL_TESTING" = 1 ]; then
         echo "Full native cleanup..."
-        _native_stop
+        _native_stop || return 1
         rm -rf "$LABCAST_STATE_DIR"
         echo "+ Stopped and logs wiped."
         echo "  Run LOCAL_TESTING=1 ./labcast setup to reinstall the local tools."
@@ -1111,7 +1117,7 @@ cmd_up_native() {
     _write_native_caddyfile
     _write_native_livekit_config
     _caddy_env
-    _native_stop
+    _native_stop || return 1
     _native_django_env || return 1
     local allowed_hosts
     allowed_hosts="$(_env_get ALLOWED_HOSTS)"

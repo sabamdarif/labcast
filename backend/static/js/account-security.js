@@ -12,17 +12,3 @@ document.querySelector("[data-download-recovery]")?.addEventListener("click", ()
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
-document.addEventListener("allauth.error", (event) => {
-  event.preventDefault();
-  let notice = document.getElementById("passkey-error");
-  if (!notice) {
-    notice = document.createElement("p");
-    notice.id = "passkey-error";
-    notice.setAttribute("role", "alert");
-    const panel = document.querySelector(".account-panel, #teacher-account-options");
-    panel?.append(notice);
-  }
-  notice.textContent = event.detail?.exception?.name === "NotAllowedError"
-    ? "The passkey request was cancelled or timed out. Try again or choose another sign-in method."
-    : "Could not use that passkey. Try again or choose another sign-in method.";
-});

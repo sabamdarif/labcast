@@ -231,19 +231,41 @@ _setup_smtp_input() {
 }
 
 _setup_smtp() {
-    local smtp port smtp_user smtp_password sender transport
-    _setup_input smtp 'SMTP server hostname (required in every mode)' \
-        '^[[:alnum:].-]+$' "$(_env_get EMAIL_HOST "$setup_env")" || return 1
-    _setup_input port 'SMTP port' '^[0-9]{1,5}$' "$(_env_get EMAIL_PORT "$setup_env")" || return 1
-    if (( 10#$port < 1 || 10#$port > 65535 )); then
-        _err 'SMTP port must be from 1 to 65535.'
-        return 1
+    local provider smtp port smtp_user smtp_password sender transport
+    provider="$(_dialog --menu 'Email delivery (required for teacher signup and password recovery)' 0 0 2 \
+        gmail 'Gmail with a Google app password' custom 'Other SMTP provider')" || return 1
+    if [ "$provider" = gmail ]; then
+        smtp=smtp.gmail.com
+        port=587
+        transport=starttls
+        smtp_user="$(_env_get EMAIL_HOST_USER "$setup_env")"
+        smtp_user="${smtp_user#[\"\']}"
+        smtp_user="${smtp_user%[\"\']}"
+        _setup_input smtp_user 'Gmail address to send account emails from' \
+            '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' "$smtp_user" || return 1
+        _setup_smtp_input smtp_password EMAIL_HOST_PASSWORD \
+            'Google app password: enable 2-Step Verification, then create LabCast at https://myaccount.google.com/apppasswords (not the OAuth client secret)' \
+            --passwordbox || return 1
+        smtp_password="${smtp_password// /}"
+        if [[ -n "$smtp_password" && ! "$smtp_password" =~ ^[[:alnum:]]{16}$ ]]; then
+            _err 'A Google app password must contain 16 letters or numbers, excluding spaces.'
+            return 1
+        fi
+        sender="LabCast <$smtp_user>"
+    else
+        _setup_input smtp 'SMTP server hostname (required in every mode)' \
+            '^[[:alnum:].-]+$' "$(_env_get EMAIL_HOST "$setup_env")" || return 1
+        _setup_input port 'SMTP port' '^[0-9]{1,5}$' "$(_env_get EMAIL_PORT "$setup_env")" || return 1
+        if (( 10#$port < 1 || 10#$port > 65535 )); then
+            _err 'SMTP port must be from 1 to 65535.'
+            return 1
+        fi
+        transport="$(_dialog --menu 'SMTP transport encryption' 0 0 2 \
+            starttls 'STARTTLS (usually port 587)' ssl 'Implicit TLS (usually port 465)')" || return 1
+        _setup_smtp_input smtp_user EMAIL_HOST_USER 'SMTP username' || return 1
+        _setup_smtp_input smtp_password EMAIL_HOST_PASSWORD 'SMTP password' --passwordbox || return 1
+        _setup_smtp_input sender DEFAULT_FROM_EMAIL 'Sender email address' || return 1
     fi
-    transport="$(_dialog --menu 'SMTP transport encryption' 0 0 2 \
-        starttls 'STARTTLS (usually port 587)' ssl 'Implicit TLS (usually port 465)')" || return 1
-    _setup_smtp_input smtp_user EMAIL_HOST_USER 'SMTP username' || return 1
-    _setup_smtp_input smtp_password EMAIL_HOST_PASSWORD 'SMTP password' --passwordbox || return 1
-    _setup_smtp_input sender DEFAULT_FROM_EMAIL 'Sender email address' || return 1
     _env_put EMAIL_HOST "$smtp" "$setup_env" &&
         _env_put EMAIL_PORT "$((10#$port))" "$setup_env" &&
         _setup_save_input EMAIL_HOST_USER "$smtp_user" &&
@@ -297,9 +319,9 @@ _setup_local_env() {
     _setup_optional_input hosts 'Allowed hostnames for testing, separated by commas' \
         '^([[:alnum:].-]+(,[[:alnum:].-]+)*)?$' "$(_env_get ALLOWED_HOSTS "$setup_env")" || return 1
     _env_put LOCAL_TESTING 1 "$setup_env" || return 1
-    _setup_google_oauth || return 1
     _setup_fill_from_example EMAIL_PORT || return 1
     _setup_smtp || return 1
+    _setup_google_oauth || return 1
     _setup_optional_input turn_id 'Cloudflare TURN key ID (optional, for tunnel testing)' '^[[:alnum:]_-]*$' \
         "$(_env_get CLOUDFLARE_TURN_KEY_ID "$setup_env")" || return 1
     if [ -n "$turn_id" ]; then
