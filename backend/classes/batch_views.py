@@ -9,6 +9,8 @@ re-enter the same students each session.
 """
 
 from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Count, Q, QuerySet
 from django.http import JsonResponse
@@ -276,16 +278,21 @@ class BatchStudentDeleteView(TeacherRequiredMixin, View):
 
 
 class BatchStudentEditView(TeacherRequiredMixin, View):
-    """Update a student's roll number or name."""
+    """Update a student's roll number, name, or email."""
 
     def post(self, request, pk, student_id):  # type: ignore[override]
         batch = _teacher_batch(request, pk)
         student = get_object_or_404(BatchStudent, batch=batch, pk=student_id)
         roll = request.POST.get("roll_number", "").strip()
         name = request.POST.get("name", "").strip()
+        email = request.POST.get("email", "").strip().lower()
 
         if not roll or not name:
             messages.error(request, "Roll number and name are required.")
+            return redirect("batch-detail", pk=batch.pk)
+
+        if len(roll) > 50 or len(name) > 200:
+            messages.error(request, "Roll number or name is too long.")
             return redirect("batch-detail", pk=batch.pk)
 
         if (
@@ -297,9 +304,36 @@ class BatchStudentEditView(TeacherRequiredMixin, View):
             messages.error(request, f"Roll number {roll} already exists in this batch.")
             return redirect("batch-detail", pk=batch.pk)
 
+        if email:
+            if len(email) > 254:
+                messages.error(request, "Email must be 254 characters or fewer.")
+                return redirect("batch-detail", pk=batch.pk)
+            try:
+                validate_email(email)
+            except ValidationError:
+                messages.error(request, "Enter a valid email address.")
+                return redirect("batch-detail", pk=batch.pk)
+
+        if student.account_id and email != (student.email or "").lower():
+            messages.error(request, f"{roll} already has an account with another email.")
+            return redirect("batch-detail", pk=batch.pk)
+
+        if (
+            email
+            and email != (student.email or "").lower()
+            and BatchStudent.objects.filter(batch=batch, email=email)
+            .exclude(pk=student.pk)
+            .exists()
+        ):
+            messages.error(
+                request, f"Email {email} is already assigned to another student in this batch."
+            )
+            return redirect("batch-detail", pk=batch.pk)
+
         student.roll_number = roll
         student.name = name
-        student.save(update_fields=["roll_number", "name"])
+        student.email = email
+        student.save(update_fields=["roll_number", "name", "email"])
         messages.success(request, f"Updated student {roll}.")
         return redirect("batch-detail", pk=batch.pk)
 

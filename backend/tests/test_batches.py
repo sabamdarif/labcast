@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """
 Batches: CSV roster ingestion, roll-number admission, bans, and attendance.
@@ -12,7 +13,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
-from accounts.models import User
+from accounts.models import StudentAccount, User
 from attendance.models import Attendance
 from classes.models import Batch, BatchStudent, ClassStatus, LabClass
 from classes.roster import parse_roster
@@ -398,13 +399,14 @@ def test_edit_student_name_and_roll(client):
 
     response = client.post(
         reverse("batch-student-edit", kwargs={"pk": batch.pk, "student_id": student.pk}),
-        {"roll_number": "101-A", "name": "New Name"},
+        {"roll_number": "101-A", "name": "New Name", "email": "new@example.com"},
     )
     assert response.status_code == 302
     assert response.url == reverse("batch-detail", kwargs={"pk": batch.pk})
     student.refresh_from_db()
     assert student.roll_number == "101-A"
     assert student.name == "New Name"
+    assert student.email == "new@example.com"
 
 
 @pytest.mark.django_db
@@ -426,10 +428,52 @@ def test_edit_student_duplicate_roll_rejected(client):
 
 
 @pytest.mark.django_db
+def test_edit_student_duplicate_email_rejected(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    BatchStudent.objects.create(
+        batch=batch, roll_number="101", name="Student One", email="one@example.com",
+    )
+    student2 = BatchStudent.objects.create(
+        batch=batch, roll_number="102", name="Student Two", email="two@example.com",
+    )
+    client.force_login(teacher)
+
+    response = client.post(
+        reverse("batch-student-edit", kwargs={"pk": batch.pk, "student_id": student2.pk}),
+        {"roll_number": "102", "name": "Student Two", "email": "one@example.com"},
+    )
+    assert response.status_code == 302
+    student2.refresh_from_db()
+    assert student2.email == "two@example.com"
+
+
+@pytest.mark.django_db
+def test_edit_student_account_email_mismatch_rejected(client):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    account = StudentAccount.objects.create(email="active@example.com", password="hash")
+    student = BatchStudent.objects.create(
+        batch=batch, roll_number="101", name="Student", email="active@example.com", account=account,
+    )
+    client.force_login(teacher)
+
+    response = client.post(
+        reverse("batch-student-edit", kwargs={"pk": batch.pk, "student_id": student.pk}),
+        {"roll_number": "101", "name": "Student", "email": "different@example.com"},
+    )
+    assert response.status_code == 302
+    student.refresh_from_db()
+    assert student.email == "active@example.com"
+
+
+@pytest.mark.django_db
 def test_batch_detail_shows_edit_button_and_modal(client):
     teacher = _teacher()
     batch = _batch(teacher)
-    BatchStudent.objects.create(batch=batch, roll_number="101", name="Aarav Sharma")
+    BatchStudent.objects.create(
+        batch=batch, roll_number="101", name="Aarav Sharma", email="aarav@example.com",
+    )
     client.force_login(teacher)
 
     response = client.get(reverse("batch-detail", kwargs={"pk": batch.pk}))
@@ -437,6 +481,8 @@ def test_batch_detail_shows_edit_button_and_modal(client):
     content = response.content.decode()
     assert "openEditStudentModal" in content
     assert 'id="edit-student-modal"' in content
+    assert 'id="edit-student-email"' in content
+    assert 'data-arg3="aarav@example.com"' in content
 
 
 @pytest.mark.django_db

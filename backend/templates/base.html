@@ -154,10 +154,10 @@ Shared page shell, local assets, and account navigation.
     document.addEventListener("click", (event) => {
       const control = event.target.closest("[data-action]");
       if (!control) return;
-      const { action, arg0, arg1, arg2 } = control.dataset;
+      const { action, arg0, arg1, arg2, arg3 } = control.dataset;
       if (action === "select") control.select?.();
       if (pageActions.has(action)) {
-        window[action]?.(...[arg0, arg1, arg2].filter((value) => value !== undefined));
+        window[action]?.(...[arg0, arg1, arg2, arg3].filter((value) => value !== undefined));
       }
     });
     document.addEventListener("submit", (event) => {

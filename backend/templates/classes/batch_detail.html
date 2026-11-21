@@ -1,4 +1,9 @@
 {% extends "base.html" %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Batch management: student roster, classes, exams, and bans.
+{% endcomment %}
 {% block title %}{{ batch.name }} | LabCast{% endblock %}
 {% block content %}
 <a href="{% url 'dashboard' %}" class="back-link"><i class="fa-solid fa-arrow-left"></i> All batches</a>
@@ -358,7 +363,7 @@
                 </form>
                 {% endif %}
                 <button type="button" class="btn btn-sm btn-outline"
-                  data-action="openEditStudentModal" data-arg0="{{ student.pk }}" data-arg1="{{ student.roll_number }}" data-arg2="{{ student.name }}">
+                  data-action="openEditStudentModal" data-arg0="{{ student.pk }}" data-arg1="{{ student.roll_number }}" data-arg2="{{ student.name }}" data-arg3="{{ student.email|default:'' }}">
                   <i class="fa-solid fa-pen-to-square"></i> Edit
                 </button>
                 <form method="post" action="{% url 'batch-ban' batch.pk %}" class="inline-form"
@@ -553,6 +558,10 @@
           <label class="form-label" for="edit-student-name">Student name</label>
           <input type="text" id="edit-student-name" name="name" required class="form-input">
         </div>
+        <div class="form-group">
+          <label class="form-label" for="edit-student-email">Email address</label>
+          <input type="email" id="edit-student-email" name="email" class="form-input" placeholder="student@example.edu">
+        </div>
         <div class="flex gap-1" style="justify-content: flex-end; margin-top: 1.25rem;">
           <button type="button" class="btn btn-outline" data-action="closeEditStudentModal">Cancel</button>
           <button type="submit" class="btn btn-primary">Save changes</button>
@@ -713,15 +722,17 @@
     if (modal) modal.style.display = 'none';
   }
 
-  function openEditStudentModal(studentId, rollNumber, name) {
+  function openEditStudentModal(studentId, rollNumber, name, email) {
     var modal = document.getElementById('edit-student-modal');
     var form = document.getElementById('edit-student-form');
     var rollInput = document.getElementById('edit-student-roll');
     var nameInput = document.getElementById('edit-student-name');
-    if (modal && form && rollInput && nameInput) {
+    var emailInput = document.getElementById('edit-student-email');
+    if (modal && form && rollInput && nameInput && emailInput) {
       form.action = '/dashboard/batches/{{ batch.pk }}/students/' + studentId + '/edit/';
       rollInput.value = rollNumber;
       nameInput.value = name;
+      emailInput.value = email || '';
       modal.style.display = 'flex';
       nameInput.focus();
     }
