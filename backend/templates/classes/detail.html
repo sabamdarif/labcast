@@ -27,11 +27,6 @@
     </p>
   </div>
   <div class="flex gap-1 items-center">
-    {% if lab_class.status != "ENDED" %}
-      <a class="btn btn-outline" href="{% url 'classes:guest-access' 'classes' lab_class.pk %}">
-        Guest credentials
-      </a>
-    {% endif %}
     {% if lab_class.status == "PENDING" %}
     <form method="post" action="{% url 'classes:start' lab_class.code %}" class="inline-form">
       {% csrf_token %}
@@ -79,9 +74,23 @@
 
 {% if lab_class.status == "ACTIVE" %}
 <div class="pin-banner">
-  <span class="pin-banner-label">Room PIN</span>
+  <span class="pin-banner-label">Classroom PIN &middot; Project for Students</span>
   <div class="pin-display">{{ lab_class.code }}</div>
-  <p class="pin-banner-hint">Share each student’s own link or passcode privately.</p>
+  {% if teacher_passcode %}
+  <div class="text-sm font-semibold mt-1">Passcode: <span class="mono">{{ teacher_passcode }}</span></div>
+  {% endif %}
+  {% if join_url %}
+  <div class="pin-banner-link-row">
+    <i class="fa-solid fa-link pin-banner-link-icon"></i>
+    <input type="text" id="detail-join-url" readonly value="{{ join_url }}" class="pin-banner-url-input"
+      data-action="select" title="Click to copy URL">
+    <button type="button" class="pin-banner-copy-btn" id="detail-copy-btn" data-action="copyDetailUrl">
+      <i class="fa-solid fa-copy"></i>
+      <span>Copy Link</span>
+    </button>
+  </div>
+  {% endif %}
+  <p class="pin-banner-hint">Students join at the home page by entering this 6-digit PIN and passcode, or by opening the link above.</p>
   <span class="sr-only" data-legacy-url="/class/{{ lab_class.code }}/" style="display:none">/class/{{ lab_class.code
     }}/</span>
 </div>
@@ -402,6 +411,37 @@
 {% endif %}
 
 <script nonce="{{ csp_nonce }}">
+  function copyDetailUrl() {
+    const input = document.getElementById('detail-join-url');
+    if (!input || !input.value) return;
+
+    function onCopied() {
+      const btn = document.getElementById('detail-copy-btn');
+      if (!btn) return;
+      btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Copied!</span>';
+      btn.classList.add('copied');
+      setTimeout(() => {
+        btn.innerHTML = '<i class="fa-solid fa-copy"></i> <span>Copy Link</span>';
+        btn.classList.remove('copied');
+      }, 2000);
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(input.value).then(onCopied).catch(() => {
+        input.select();
+        input.setSelectionRange(0, 99999);
+        document.execCommand('copy');
+        onCopied();
+      });
+    } else {
+      input.select();
+      input.setSelectionRange(0, 99999);
+      document.execCommand('copy');
+      onCopied();
+    }
+  }
+
+  window.copyDetailUrl = copyDetailUrl;
 
   function escapeHtml(str) {
     return String(str || '')

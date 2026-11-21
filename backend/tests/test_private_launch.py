@@ -77,6 +77,7 @@ def test_teacher_direct_signup_without_invitation(client, settings):
     assert client.post(path, {"code": code}).status_code == 302
     user.refresh_from_db()
     assert user.is_teacher
+    assert user.private_code
 
 
 def test_guest_reset_revokes_session_and_old_livekit_token(client, monkeypatch):
@@ -194,22 +195,3 @@ def test_question_save_retry_keeps_identity_and_rejects_stale_revision(client):
     assert exam.questions.count() == 1
     other_tab = {"id": first["id"], "revision": first["revision"], "title": "Other edit"}
     assert client.post(url, other_tab, content_type="application/json").status_code == 409
-
-
-
-def test_old_class_and_exam_redirects_never_echo_shared_passcodes(client):
-    teacher = User.objects.create_user("teacher", is_teacher=True)
-    teacher.private_code = "oldkey"
-    teacher.save(update_fields=["private_code"])
-    batch = Batch.objects.create(teacher=teacher, name="2025-29")
-    room = LabClass.objects.create(teacher=teacher, batch=batch, status=ClassStatus.ACTIVE)
-    exam = Exam.objects.create(teacher=teacher, batch=batch, status=ExamStatus.ACTIVE)
-    paths = [
-        reverse("classes:join", args=[room.code]),
-        reverse("classes:direct-link", args=["oldkey", room.code]),
-        reverse("exams:workspace", args=[exam.code]),
-    ]
-    for path in paths:
-        response = client.get(path, follow=True)
-        assert all("oldkey" not in location for location, status in response.redirect_chain)
-        assert b"oldkey" not in response.content

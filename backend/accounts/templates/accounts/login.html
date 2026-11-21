@@ -121,15 +121,15 @@ Student credential entry and teacher email and password sign-in.
           <div class="form-group mb-2">
             <label class="form-label" for="guest-passcode">Private passcode</label>
             <input class="form-input" type="text" id="guest-passcode" name="passcode"
-
-                   placeholder="Your individual private passcode"
+                   value="{{ initial_passcode|default:'' }}"
+                   placeholder="Teacher's 6-character code"
                    required autocomplete="off" autocapitalize="none" spellcheck="false">
           </div>
 
           <div class="form-group">
             <label class="form-label" for="student-roll">Roll / Student ID</label>
             <input class="form-input" type="text" id="student-roll" name="roll_number"
-                   placeholder="e.g. 21BCS045 (optional)" autocomplete="off" autocapitalize="none" spellcheck="false">
+                   placeholder="e.g. 21BCS045" required autocomplete="off" autocapitalize="none" spellcheck="false">
           </div>
 
           <button type="submit" class="btn btn-primary btn-full btn-lg mt-1">

@@ -17,6 +17,7 @@ from django.core.cache import cache
 from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import DetailView, View
@@ -195,6 +196,16 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
             .count()
         )
         ctx["total_students"] = cls.batch.students.count()
+        teacher_code = cls.teacher.private_code if cls.teacher else ""
+        if teacher_code:
+            ctx["join_url"] = self.request.build_absolute_uri(
+                reverse("classes:direct-link", kwargs={"passcode": teacher_code, "code": cls.code})
+            )
+        else:
+            ctx["join_url"] = self.request.build_absolute_uri(
+                reverse("classes:join", kwargs={"code": cls.code})
+            )
+        ctx["teacher_passcode"] = teacher_code
         if cls.status == ClassStatus.ACTIVE:
             ctx["livekit_token"] = teacher_token(
                 str(cls.room_id), f"teacher-{self.request.user.pk}"
@@ -477,8 +488,10 @@ class ClassJoinView(View):
         state = _join_state(cls, attendance)
 
         if state == "joinable":
-            messages.info(request, "Enter the individual passcode issued by your teacher.")
-            return redirect(f"/accounts/login/?role=student&code={cls.code}")
+            teacher_code = cls.teacher.private_code if cls.teacher else ""
+            passcode_arg = f"&passcode={teacher_code}" if teacher_code else ""
+            messages.info(request, "Enter your roll number to join.")
+            return redirect(f"/accounts/login/?role=student&code={cls.code}{passcode_arg}")
 
         session = request.session.get(SESSION_KEY) or {}
         join_token = session.get("join_token")
@@ -526,22 +539,42 @@ class ClassJoinView(View):
         return render(request, self.template_name, context)
 
     def post(self, request, code):
+        cls = LabClass.objects.filter(code=code).first()
+        passcode = request.POST.get("passcode", "").strip() or (
+            cls.teacher.private_code if cls and cls.teacher else ""
+        )
+        roll = request.POST.get("roll_number", "").strip()
         from .guest import GuestJoinView
 
         join_view = GuestJoinView()
         request.POST = request.POST.copy()
         request.POST["code"] = code
+        request.POST["passcode"] = passcode
+        request.POST["roll_number"] = roll
         return join_view.post(request)
 
 
 class ClassDirectLinkView(View):
-    """Preserve legacy classroom URLs while requiring individual credentials."""
+    """
+    Direct student join link: /<passcode>/<code>/
+    Redirects to the student portal with PIN and teacher passcode pre-filled.
+    """
 
     def get(self, request, passcode: str, code: str):
-        response = redirect("classes:join", code=code)
-        response["Referrer-Policy"] = "no-referrer"
-        response["Cache-Control"] = "no-store"
-        return response
+        cls = LabClass.objects.filter(code=code).first()
+        if cls and cls.status == ClassStatus.ACTIVE:
+            attendance = _current_student(request, cls)
+            if attendance and not attendance.is_kicked:
+                return redirect("classes:join", code=code)
+        elif not cls:
+            exam = Exam.objects.filter(code=code).first()
+            if exam and exam.status == "ACTIVE":
+                from exams.views import _current_participant
+
+                participant = _current_participant(request, exam)
+                if participant and participant.status != "banned":
+                    return redirect("exams:workspace", code=code)
+        return redirect(f"/accounts/login/?role=student&code={code}&passcode={passcode}")
 
 
 class ClassLeaveView(View):
