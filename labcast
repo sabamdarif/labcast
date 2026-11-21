@@ -580,6 +580,12 @@ _native_django_env() {
     DB_PATH="$(realpath -m -- "$db_path")" || return 1
     mkdir -p "$(dirname -- "$DB_PATH")" || return 1
     export DB_PATH
+    local tz="${LABCAST_TIME_ZONE:-$(_env_get LABCAST_TIME_ZONE "$ENV_FILE" 2>/dev/null || true)}"
+    if [ -z "$tz" ]; then
+        _err "LABCAST_TIME_ZONE environment variable is required in $ENV_FILE."
+        return 1
+    fi
+    export LABCAST_TIME_ZONE="$tz"
     export DJANGO_SETTINGS_MODULE="config.settings"
     export LOCAL_TESTING=1
     LABCAST_ENV_FILE="$(realpath -- "$ENV_FILE")" || return 1
@@ -702,6 +708,14 @@ cmd_check() {
             errors=$((errors + 1))
         else
             echo "  + LiveKit keys look set"
+        fi
+        local tz
+        tz="$(_env_get LABCAST_TIME_ZONE)"
+        if [ -z "$tz" ]; then
+            echo "  ! LABCAST_TIME_ZONE missing or unset. Run ./labcast setup."
+            errors=$((errors + 1))
+        else
+            echo "  + LABCAST_TIME_ZONE looks set"
         fi
     else
         echo "  ! $ENV_FILE file missing. Run ./labcast setup --lan."
