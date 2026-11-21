@@ -9,11 +9,8 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/labcast
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 COPY . .
-RUN SECRET_KEY=build-only-placeholder LIVEKIT_API_KEY=build-only \
-    LIVEKIT_API_SECRET=build-only-placeholder-at-least-32-bytes \
-    LABCAST_IMMUTABLE=1 /opt/labcast/bin/python manage.py collectstatic --noinput \
-    && chown -R 10001:10001 /app
-ENV LABCAST_IMMUTABLE=1
+RUN DJANGO_SETTINGS_MODULE=config.settings_build /opt/labcast/bin/python manage.py collectstatic --noinput \
+    && mkdir -p /data && chown -R 10001:10001 /app /data
 USER 10001:10001
 EXPOSE 8000
 CMD ["/opt/labcast/bin/gunicorn", "--bind", "0.0.0.0:8000", "--workers", "4", "--threads", "4", "--timeout", "30", "config.wsgi:application"]

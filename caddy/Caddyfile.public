@@ -14,6 +14,7 @@
 		route {
 			forward_auth django:8000 {
 				uri /broadcast/authorize/?{query}
+				header_up X-LabCast-Client-IP {remote_host}
 			}
 			uri strip_prefix /livekit
 			reverse_proxy livekit:7880

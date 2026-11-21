@@ -1,4 +1,6 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+# Validate account flows and maintenance behavior on both application databases.
 name: CI
 
 on:
@@ -12,63 +14,16 @@ permissions:
 
 jobs:
   check:
-    name: Lint & Test
-    runs-on: ubuntu-latest
-
-    env:
-      SECRET_KEY: test-secret-key-at-least-32-chars-long-for-testing
-      LIVEKIT_API_KEY: devkey
-      LIVEKIT_API_SECRET: devsecret_labcast_jwt_secret_key_32b
-
-    defaults:
-      run:
-        working-directory: backend
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
-
-      - name: Set up Python
-        run: uv python install 3.13
-
-      - name: Install dependencies
-        run: uv sync --locked --dev
-
-      - name: Ruff Check
-        run: uv run ruff check .
-
-      - name: Pyright Type Check
-        run: uv run pyright .
-
-      - name: Mypy Type Check
-        run: uv run mypy .
-
-      - name: Pytest
-        run: uv run pytest
-
-  postgres:
-    name: PostgreSQL queue and concurrency
+    name: SQLite checks and browser authentication
     runs-on: ubuntu-latest
     services:
-      postgres:
-        image: postgres:18.1-alpine
-        env:
-          POSTGRES_USER: labcast
-          POSTGRES_PASSWORD: test
-          POSTGRES_DB: labcast
-        ports:
-          - "5432:5432"
-        options: >-
-          --health-cmd "pg_isready -U labcast"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 6
+      redis:
+        image: redis:8.2.3-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 6
     env:
-      POSTGRES_HOST: 127.0.0.1
-      POSTGRES_PASSWORD: test
+      TEST_REDIS_URL: redis://127.0.0.1:6379/14
+      TEST_RQ_REDIS_URL: redis://127.0.0.1:6379/15
     defaults:
       run:
         working-directory: backend
@@ -77,4 +32,45 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: uv python install 3.13
       - run: uv sync --locked --dev
-      - run: uv run pytest tests/test_postgres_launch.py
+      - run: uv run ruff check .
+      - run: uv run pyright .
+      - run: uv run mypy .
+      - run: uv run pytest
+      - run: uv run playwright install --with-deps chromium
+      - run: RUN_BROWSER_TESTS=1 uv run pytest tests/test_browser_auth.py
+
+  postgres:
+    name: PostgreSQL account, concurrency, and queue tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.1-alpine
+        env:
+          POSTGRES_USER: labcast
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: labcast
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U labcast"
+          --health-interval 5s --health-timeout 5s --health-retries 6
+      redis:
+        image: redis:8.2.3-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 6
+    env:
+      TEST_POSTGRES_HOST: 127.0.0.1
+      TEST_POSTGRES_PORT: "5432"
+      TEST_POSTGRES_DB: labcast
+      TEST_POSTGRES_USER: labcast
+      TEST_POSTGRES_PASSWORD: test
+      TEST_REDIS_URL: redis://127.0.0.1:6379/14
+      TEST_RQ_REDIS_URL: redis://127.0.0.1:6379/15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv python install 3.13
+      - run: uv sync --locked --dev
+      - run: uv run pytest

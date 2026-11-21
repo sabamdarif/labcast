@@ -5,13 +5,22 @@
 Authentication and dashboard views for teachers and administrators.
 """
 
+from typing import Any, cast
+
+from allauth.account.decorators import reauthentication_required, verified_email_required
+from allauth.account.models import EmailAddress
 from allauth.account.views import LoginView, SignupView
+from allauth.mfa.models import Authenticator
+from allauth.mfa.recovery_codes.views import ViewRecoveryCodesView
+from allauth.usersessions.views import ListUserSessionsView
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import redirect
-from django.views.generic import TemplateView, View
+from django.utils.decorators import method_decorator
+from django.views.generic import TemplateView
 
 from classes.forms import BatchForm
 from classes.models import Batch, BatchStudent, ClassStatus, LabClass
@@ -24,7 +33,12 @@ class TeacherRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
     """Restrict a view to authenticated teachers only."""
 
     def test_func(self) -> bool:
-        return self.request.user.is_teacher  # type: ignore[attr-defined]
+        return self.request.user.is_active and self.request.user.is_teacher  # type: ignore[attr-defined]
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated and not self.test_func():
+            return self.handle_no_permission()
+        return cast(Any, verified_email_required)(super().dispatch)(request, *args, **kwargs)
 
 
 class RootRedirectView(LoginRequiredMixin, TemplateView):
@@ -46,7 +60,6 @@ class UnifiedLoginView(LoginView):
         ctx = super().get_context_data(**kwargs)
         ctx["google_enabled"] = bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
         ctx["initial_code"] = self.request.GET.get("code", "")
-        ctx["initial_passcode"] = self.request.GET.get("passcode", "")
 
         if ctx.get("form") and ctx["form"].errors:
             ctx["active_role"] = "teacher"
@@ -81,9 +94,6 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
         ctx = super().get_context_data(**kwargs)
         user = self.request.user
         assert isinstance(user, User)
-        if user.is_teacher and not user.private_code:
-            user.regenerate_private_code()
-        ctx["teacher_private_code"] = user.private_code
         ctx["batches"] = (
             Batch.objects.filter(teacher=user)
             .annotate(student_count=Count("students", distinct=True))
@@ -141,12 +151,39 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
         return redirect("batch-detail", pk=batch.pk)
 
 
-class RegeneratePasscodeView(TeacherRequiredMixin, View):
-    """POST: regenerate teacher private passcode."""
+class AccountSettingsView(TeacherRequiredMixin, TemplateView):
+    """Show verified identity, authenticators, and account management links."""
 
-    def post(self, request):
-        user = request.user
-        assert isinstance(user, User)
-        new_code = user.regenerate_private_code()
-        messages.success(request, f"Generated new private passcode: {new_code}")
-        return redirect("dashboard")
+    template_name = "account/settings.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["email_address"] = EmailAddress.objects.filter(
+            user=self.request.user, primary=True,
+        ).first()
+        ctx["has_totp"] = Authenticator.objects.filter(
+            user=self.request.user, type=Authenticator.Type.TOTP,
+        ).exists()
+        ctx["passkey_count"] = Authenticator.objects.filter(
+            user=self.request.user, type=Authenticator.Type.WEBAUTHN,
+        ).count()
+        return ctx
+
+
+@method_decorator(
+    cast(Any, reauthentication_required)(allow_get=True, app="allauth.account"),
+    name="dispatch",
+)
+class AccountSessionsView(ListUserSessionsView):
+    """Require recent authentication before ending other browser sessions."""
+
+
+class AccountRecoveryCodesView(ViewRecoveryCodesView):
+    """Serialize first display with other requests that use the same recovery codes."""
+
+    @transaction.atomic
+    def get_context_data(self, **kwargs):
+        Authenticator.objects.select_for_update().filter(
+            user=self.request.user, type=Authenticator.Type.RECOVERY_CODES,
+        ).first()
+        return super().get_context_data(**kwargs)

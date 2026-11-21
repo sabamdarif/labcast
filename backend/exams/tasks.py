@@ -3,26 +3,34 @@
 """Execute background maintenance tasks outside web requests."""
 
 from django.core.cache import cache
-from procrastinate import RetryStrategy
-from procrastinate.contrib.django import app
+from django_rq import job
+from rq import Retry
 
 from attendance.models import Attendance
 from broadcast.token import delete_room, remote_participant, student_identity
+from classes.models import GuestAdmission
 
 
-@app.task(retry=RetryStrategy(max_attempts=5, linear_wait=10), queue="maintenance")
+@job("maintenance", retry=Retry(max=5, interval=[10, 20, 30, 40, 50]), failure_ttl=604800)
 def disconnect_class(class_id: int, room_id: str) -> None:
     if not delete_room(room_id):
         raise RuntimeError("LiveKit room disconnect failed")
     cache.delete(f"room-disconnect:{class_id}")
 
 
-@app.task(retry=RetryStrategy(max_attempts=5, linear_wait=10), queue="maintenance")
-def disconnect_guest(attendance_id: int) -> None:
-    attendance = Attendance.objects.select_related("lab_class").filter(
-        pk=attendance_id, is_kicked=True,
-    ).first()
-    if attendance and not remote_participant(
-        str(attendance.lab_class.room_id), student_identity(attendance),
-    ):
+@job("maintenance", retry=Retry(max=5, interval=[10, 20, 30, 40, 50]), failure_ttl=604800)
+def disconnect_guest(attendance_id: int, reset_digest: str = "") -> None:
+    attendance = Attendance.objects.select_related("lab_class").filter(pk=attendance_id).first()
+    if not attendance:
+        return
+    if reset_digest:
+        reset_pending = GuestAdmission.objects.filter(
+            lab_class_id=attendance.lab_class_id, student_id=attendance.student_id,
+            digest=reset_digest, owner="",
+        ).exists()
+        if not reset_pending:
+            return
+    elif not attendance.is_kicked:
+        return
+    if not remote_participant(str(attendance.lab_class.room_id), student_identity(attendance)):
         raise RuntimeError("LiveKit guest disconnect failed")

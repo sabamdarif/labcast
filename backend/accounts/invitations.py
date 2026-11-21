@@ -6,8 +6,11 @@ import hashlib
 import ipaddress
 import secrets
 from datetime import timedelta
+from smtplib import SMTPException
+from typing import Any, cast
 
 from allauth.account.adapter import DefaultAccountAdapter
+from allauth.account.decorators import reauthentication_required
 from allauth.account.models import EmailAddress
 from allauth.account.signals import email_confirmed
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
@@ -17,12 +20,13 @@ from django.contrib import messages
 from django.contrib.auth.mixins import UserPassesTestMixin
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.db.models.functions import Lower
 from django.dispatch import receiver
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.decorators import method_decorator
 from django.views import View
 
 from .models import TeacherInvitation, User
@@ -51,19 +55,20 @@ def pending_invitations(request):
     )
 
 
-def activate(user, email):
-    with transaction.atomic():
-        invite = TeacherInvitation.objects.select_for_update().filter(
-            email=email.lower(), expires_at__gt=timezone.now(), redeemed_at__isnull=True
-        ).first()
-        if invite and invite.user_id == user.pk:
-            user.is_teacher = True
-            user.save(update_fields=["is_teacher"])
-            invite.redeemed_at = timezone.now()
-            invite.save(update_fields=["redeemed_at"])
-        elif user:
-            user.is_teacher = True
-            user.save(update_fields=["is_teacher"])
+@transaction.atomic
+def activate(request, user, email):
+    if not user.is_active or not EmailAddress.objects.filter(
+        user=user, email__iexact=email, verified=True,
+    ).exists():
+        return
+    if not user.is_teacher:
+        user.is_teacher = True
+        user.save(update_fields=["is_teacher"])
+    pending_invitations(request).filter(
+        Q(user=user) | Q(user__isnull=True), email__iexact=email,
+    ).update(user=user, redeemed_at=timezone.now())
+    if request:
+        request.session.pop(INVITE_SESSION, None)
 
 
 class AccountAdapter(DefaultAccountAdapter):
@@ -80,54 +85,31 @@ class AccountAdapter(DefaultAccountAdapter):
         return True
 
     def clean_email(self, email):
-        return super().clean_email(email).lower()
-
-    @transaction.atomic
-    def save_user(self, request, user, form, commit=True):
-        if not commit:
-            return super().save_user(request, user, form, commit=False)
-        email = form.cleaned_data.get("email", "").lower() if form else ""
-        invite = None
-        if request and email:
-            invite = pending_invitations(request).select_for_update().filter(
-                email=email,
-                user__isnull=True,
-            ).first()
-        user = super().save_user(request, user, form, commit=True)
-        if invite:
-            invite.user = user
-            invite.save(update_fields=["user"])
-        if getattr(settings, "ACCOUNT_EMAIL_VERIFICATION", "mandatory") == "none":
-            activate(user, email)
-        return user
+        email = super().clean_email(email).lower()
+        invitation = pending(self.request)
+        if invitation and invitation.email.casefold() != email.casefold():
+            raise forms.ValidationError("Use the email address this invitation was sent to.")
+        return email
 
 
 @receiver(email_confirmed)
 def activate_teacher(sender, request, email_address, **kwargs):
-    activate(email_address.user, email_address.email)
+    activate(request, email_address.user, email_address.email)
 
 
 class GoogleAdapter(DefaultSocialAccountAdapter):
     def is_open_for_signup(self, request, sociallogin):
-        return True
+        invitation = pending(request)
+        return bool(sociallogin.user) and (
+            not invitation or invitation.email.casefold() == sociallogin.user.email.casefold()
+        )
 
     @transaction.atomic
     def save_user(self, request, sociallogin, form=None):
-        invite = None
-        if request:
-            invite = pending_invitations(request).select_for_update().filter(
-                user__isnull=True,
-            ).first()
+        if sociallogin.user is None:
+            raise forms.ValidationError("Google did not provide an account identity.")
         user = super().save_user(request, sociallogin, form)
-        user.is_teacher = True
-        user.save(update_fields=["is_teacher"])
-        if invite:
-            invite.user = user
-            invite.redeemed_at = timezone.now()
-            invite.save(update_fields=["user", "redeemed_at"])
-            activate(user, invite.email)
-        else:
-            activate(user, user.email)
+        activate(request, user, user.email)
         return user
 
 
@@ -136,9 +118,12 @@ class InviteForm(forms.Form):
     legacy_username = forms.CharField(max_length=150, required=False)
 
 
+@method_decorator(cast(Any, reauthentication_required)(app="allauth.account"), name="post")
 class TeacherInvitationsView(UserPassesTestMixin, View):
     def test_func(self):
-        return self.request.user.is_superuser
+        return self.request.user.is_active and self.request.user.is_superuser and (
+            EmailAddress.objects.filter(user=self.request.user, verified=True).exists()
+        )
 
     def get(self, request):
         return self.render(request, InviteForm())
@@ -173,8 +158,13 @@ class TeacherInvitationsView(UserPassesTestMixin, View):
         user = None
         if username:
             user = User.objects.filter(username=username, is_teacher=True).first()
-            if not user:
-                form.add_error("legacy_username", "Choose an existing teacher username.")
+            if not user or not user.is_active:
+                form.add_error("legacy_username", "Choose an active teacher username.")
+                return self.render(request, form)
+            if EmailAddress.objects.filter(user=user, verified=True).exclude(
+                email__iexact=email,
+            ).exists():
+                form.add_error("legacy_username", "This teacher already has a verified email.")
                 return self.render(request, form)
         existing = TeacherInvitation.objects.filter(email=email).first()
         if existing and existing.redeemed_at:
@@ -211,7 +201,7 @@ class TeacherInvitationsView(UserPassesTestMixin, View):
                 settings.DEFAULT_FROM_EMAIL,
                 [email],
             )
-        except (OSError, ValueError):
+        except (SMTPException, OSError, ValueError):
             messages.error(request, "Email delivery failed. Submit the same address to resend.")
         else:
             messages.success(request, "Teacher invitation sent.")
@@ -235,10 +225,27 @@ class AcceptInvitationView(View):
             TeacherInvitation.objects.select_for_update(), digest=digest(token),
             expires_at__gt=timezone.now(), redeemed_at__isnull=True,
         )
+        if request.user.is_authenticated and (
+            not invitation.user_id or request.user.pk != invitation.user_id
+        ):
+            messages.error(request, "Sign out before accepting another account's invitation.")
+            return redirect("accounts:login")
         request.session[INVITE_SESSION] = invitation.digest
         user = invitation.user
         if user is not None:
-            if User.objects.filter(email__iexact=invitation.email).exclude(pk=user.pk).exists():
+            if not user.is_teacher:
+                messages.info(request, "Sign in to request a new verification code.")
+                return redirect("accounts:login")
+            if not user.is_active or EmailAddress.objects.filter(
+                user=user, verified=True,
+            ).exclude(email__iexact=invitation.email).exists():
+                messages.error(request, "This teacher already has a different verified email.")
+                return redirect("accounts:login")
+            if (
+                User.objects.filter(email__iexact=invitation.email).exclude(pk=user.pk).exists()
+                or EmailAddress.objects.filter(email__iexact=invitation.email)
+                .exclude(user=user).exists()
+            ):
                 messages.error(request, "The invitation email is already in use.")
                 return redirect("accounts:login")
             previous_email_verified = EmailAddress.objects.filter(
@@ -254,6 +261,6 @@ class AcceptInvitationView(View):
             else:
                 user.set_unusable_password()
                 user.save(update_fields=["email", "password"])
-            activate(user, invitation.email)
+            activate(request, user, invitation.email)
             return redirect("account_reset_password")
         return redirect("account_signup")

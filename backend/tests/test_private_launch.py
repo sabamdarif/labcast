@@ -4,7 +4,6 @@
 
 import re
 from datetime import timedelta
-from urllib.parse import urlsplit
 from uuid import uuid4
 
 import pytest
@@ -21,6 +20,7 @@ from classes.models import Batch, BatchStudent, ClassStatus, LabClass
 from exams.models import Exam, ExamQuestion, ExamStatus, QuestionTestCase
 
 from .conftest import private_join
+from .test_account_security import verification_code
 
 pytestmark = pytest.mark.django_db
 
@@ -45,13 +45,12 @@ def test_password_signup_requires_invite_and_verification(client, settings):
     user = User.objects.get(email=email)
     assert not user.is_teacher
     assert len(mail.outbox) == 1
-    verification_link = re.search(r"https?://[^\s]+/confirm-email/[^\s]+", str(mail.outbox[0].body))
-    assert verification_link
-    path = urlsplit(verification_link.group()).path
+    code = verification_code()
+    path = reverse("account_email_verification_sent")
     assert client.get(path).status_code == 200
     user.refresh_from_db()
     assert not user.is_teacher
-    assert client.post(path).status_code == 302
+    assert client.post(path, {"code": code}).status_code == 302
     user.refresh_from_db()
     invite.refresh_from_db()
     assert user.is_teacher
@@ -73,13 +72,11 @@ def test_teacher_direct_signup_without_invitation(client, settings):
     user = User.objects.get(email=email)
     assert not user.is_teacher
     assert len(mail.outbox) == 1
-    verification_link = re.search(r"https?://[^\s]+/confirm-email/[^\s]+", str(mail.outbox[0].body))
-    assert verification_link
-    path = urlsplit(verification_link.group()).path
-    assert client.post(path).status_code == 302
+    code = verification_code()
+    path = reverse("account_email_verification_sent")
+    assert client.post(path, {"code": code}).status_code == 302
     user.refresh_from_db()
     assert user.is_teacher
-    assert user.private_code
 
 
 def test_guest_reset_revokes_session_and_old_livekit_token(client, monkeypatch):
@@ -125,6 +122,11 @@ def test_legacy_invitation_preserves_id_and_requires_a_new_password(client, sett
     settings.ACCOUNT_RATE_LIMITS = False
     settings.MAILERS = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
     old = User.objects.create_user("legacy", password="temporary-old-password", is_teacher=True)
+    from allauth.account.models import EmailAddress
+
+    EmailAddress.objects.filter(user=old).delete()
+    old.email = ""
+    old.save(update_fields=["email"])
     batch = Batch.objects.create(teacher=old, name="2025-29")
     email = "legacy@example.com"
     token = "legacy-credential"
@@ -193,3 +195,21 @@ def test_question_save_retry_keeps_identity_and_rejects_stale_revision(client):
     other_tab = {"id": first["id"], "revision": first["revision"], "title": "Other edit"}
     assert client.post(url, other_tab, content_type="application/json").status_code == 409
 
+
+
+def test_old_class_and_exam_redirects_never_echo_shared_passcodes(client):
+    teacher = User.objects.create_user("teacher", is_teacher=True)
+    teacher.private_code = "oldkey"
+    teacher.save(update_fields=["private_code"])
+    batch = Batch.objects.create(teacher=teacher, name="2025-29")
+    room = LabClass.objects.create(teacher=teacher, batch=batch, status=ClassStatus.ACTIVE)
+    exam = Exam.objects.create(teacher=teacher, batch=batch, status=ExamStatus.ACTIVE)
+    paths = [
+        reverse("classes:join", args=[room.code]),
+        reverse("classes:direct-link", args=["oldkey", room.code]),
+        reverse("exams:workspace", args=[exam.code]),
+    ]
+    for path in paths:
+        response = client.get(path, follow=True)
+        assert all("oldkey" not in location for location, status in response.redirect_chain)
+        assert b"oldkey" not in response.content

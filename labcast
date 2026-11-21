@@ -36,6 +36,7 @@ NATIVE_LOG_DIR="${LABCAST_STATE_DIR}/log"
 NATIVE_VENV="${LABCAST_STATE_DIR}/venv"
 NATIVE_POSTGRES="${LABCAST_STATE_DIR}/postgres"
 NATIVE_PG_SOCKET="${LABCAST_STATE_DIR}/pg-socket"
+NATIVE_REDIS="${LABCAST_STATE_DIR}/redis"
 
 LIVEKIT_VERSION="${LIVEKIT_VERSION:-1.13.11}"
 
@@ -69,13 +70,12 @@ LabCast management script for development and deployment
 Commands:
   setup       Configure LabCast with dialog and check dependencies
   up          Start the configured services and print URLs
-  down        Stop services (Docker LAN also removes its data volume)
+  down        Stop services and keep data volumes
   clean       Remove local runtime state or Docker LAN volumes and images
   restart     Stop then start (down followed by up)
   logs        Follow live service logs
   check       Run pre-flight checks and sync LiveKit node_ip to this host
   urls        Print all accessible URLs
-  add-teacher Create a local test account
   manage      Run a Django management command in the selected mode
   production  Run Docker Compose for the verified deployment
   tunnel      Start a Cloudflare quick tunnel and wire CSRF_TRUSTED_ORIGINS
@@ -112,8 +112,6 @@ Examples:
   ${SCRIPT_NAME} setup --lan
   ${SCRIPT_NAME} tunnel
   TUNNEL_TOKEN=<tok> ${SCRIPT_NAME} tunnel
-  ${SCRIPT_NAME} add-teacher --username alice --email alice@example.test --password s3cr3t
-  ${SCRIPT_NAME} add-teacher --help
 EOF
 }
 
@@ -490,7 +488,7 @@ _native_deps() {
 _native_check_deps() {
     export PATH="$NATIVE_BIN_DIR:$PATH"
     local tool missing=()
-    for tool in uv caddy livekit-server ip curl timeout setsid; do
+    for tool in uv caddy livekit-server redis-server redis-cli ip curl timeout setsid; do
         command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
     done
     if [ "${#missing[@]}" -gt 0 ]; then
@@ -527,6 +525,7 @@ _caddy_env() {
     export LABCAST_HTTP_PORT="$HOST_HTTP_PORT"
     export LABCAST_HTTPS_PORT="$HOST_HTTPS_PORT"
     export LABCAST_TUNNEL_PORT="$HOST_TUNNEL_PORT"
+    export LABCAST_TUNNEL_BIND=127.0.0.1
     local django_bind="${DJANGO_BIND:-$(_env_get DJANGO_BIND "$ENV_FILE" 2>/dev/null || true)}"
     local livekit_bind="${LIVEKIT_BIND:-$(_env_get LIVEKIT_BIND "$ENV_FILE" 2>/dev/null || true)}"
     if [ -z "$django_bind" ]; then
@@ -567,17 +566,20 @@ _native_django_env() {
     fi
     export LIVEKIT_URL="$livekit_url"
     mkdir -p "${SCRIPT_DIR}/backend/data"
-    export DB_PATH="${DB_PATH:-${SCRIPT_DIR}/backend/data/labcast.db}"
+    export DB_PATH="${DB_PATH:-$(_env_get DB_PATH "$ENV_FILE")}"
+    if [ -z "$DB_PATH" ]; then
+        _err "DB_PATH is required in $ENV_FILE. Rerun setup."
+        return 1
+    fi
+    mkdir -p "$(dirname -- "$DB_PATH")" || return 1
     export DJANGO_SETTINGS_MODULE="config.settings"
     export LOCAL_TESTING=1
-    local env_debug
-    env_debug="$(_env_get DEBUG "$ENV_FILE" 2>/dev/null || true)"
-    export DEBUG="${DEBUG:-${env_debug:-True}}"
+    export LABCAST_ENV_FILE="$ENV_FILE"
 }
 
 _native_stop() {
     local svc pid_file pid n
-    for svc in caddy django worker postgres livekit; do
+    for svc in caddy django worker redis postgres livekit; do
         pid_file="${NATIVE_RUN_DIR}/${svc}.pid"
         [ -f "$pid_file" ] || continue
         pid="$(cat "$pid_file" 2>/dev/null || true)"
@@ -826,7 +828,7 @@ cmd_logs() {
 
 _manage() {
     if [ "$LOCAL_TESTING" = 1 ]; then
-        _native_django_env
+        _native_django_env || return 1
         "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/backend/manage.py" "$@"
     elif _production_mode; then
         _compose_production exec django /opt/labcast/bin/python manage.py "$@"
@@ -869,6 +871,9 @@ _env_set_csrf_origin() {
         updated="${origin}"
     fi
 
+    local hosts
+    hosts="$(_env_get ALLOWED_HOSTS)"
+    _env_set_allowed_hosts "${hosts:+$hosts,}${origin#https://}" || return 1
     _env_put CSRF_TRUSTED_ORIGINS "$updated" || return 1
 
     echo "+ CSRF_TRUSTED_ORIGINS updated in $ENV_FILE -> ${updated}"
@@ -1038,8 +1043,8 @@ cmd_down() {
         return
     fi
     echo "Stopping LabCast..."
-    "${COMPOSE_COMMAND[@]}" down -v --rmi local --remove-orphans 2>/dev/null || true
-    echo "+ Stopped: containers, volumes, and images cleaned."
+    "${COMPOSE_COMMAND[@]}" down --remove-orphans 2>/dev/null || true
+    echo "+ Stopped. Data volumes are kept."
 }
 
 cmd_clean() {
@@ -1098,10 +1103,10 @@ cmd_up_native() {
     _write_native_livekit_config
     _caddy_env
     _native_stop
-    _native_django_env
+    _native_django_env || return 1
     local allowed_hosts
     allowed_hosts="$(_env_get ALLOWED_HOSTS)"
-    export ALLOWED_HOSTS="${allowed_hosts:+$allowed_hosts,}localhost,127.0.0.1${local_ip:+,$local_ip}${DOMAIN:+,$DOMAIN}"
+    export ALLOWED_HOSTS="$allowed_hosts"
 
     export LIVEKIT_KEYS="${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
     _native_launch livekit livekit-server --config "${LABCAST_STATE_DIR}/livekit.yaml"
@@ -1118,7 +1123,40 @@ cmd_up_native() {
         return 1
     }
 
+    local redis_bind redis_port
+    redis_bind="$(_env_get REDIS_BIND "$ENV_FILE")"
+    redis_port="$(_env_get REDIS_PORT "$ENV_FILE")"
+    if [ -z "$redis_bind" ] || [ -z "$redis_port" ]; then
+        _err "REDIS_BIND and REDIS_PORT are required in $ENV_FILE."
+        _native_stop
+        return 1
+    fi
+    if redis-cli -h "$redis_bind" -p "$redis_port" ping >/dev/null 2>&1; then
+        _err "Redis port $redis_port is in use. Choose a free REDIS_PORT in $ENV_FILE and rerun setup."
+        _native_stop
+        return 1
+    fi
+    mkdir -p "$NATIVE_REDIS"
+    _native_launch redis redis-server --bind "$redis_bind" --port "$redis_port" \
+        --dir "$NATIVE_REDIS" --appendonly yes --maxmemory-policy noeviction
+    local redis_ready=0
+    for _ in {1..50}; do
+        if redis-cli -h "$redis_bind" -p "$redis_port" ping >/dev/null 2>&1; then
+            redis_ready=1
+            break
+        fi
+        sleep 0.1
+    done
+    if [ "$redis_ready" != 1 ]; then
+        _err "Redis failed to start. Check $NATIVE_LOG_DIR/redis.log."
+        _native_stop
+        return 1
+    fi
     echo "  Preparing database and static files..."
+    "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/backend/manage.py" collectstatic --noinput || {
+        _native_stop
+        return 1
+    }
     "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/backend/manage.py" migrate --noinput || {
         _err "migrate failed"
         _native_stop
@@ -1131,13 +1169,11 @@ cmd_up_native() {
         _native_stop
         return 1
     fi
-    local runserver_flags="--noreload"
-    local debug_val="${DEBUG:-$(_env_get DEBUG "$ENV_FILE" 2>/dev/null || true)}"
-    if [ "$debug_val" = "True" ] || [ "$debug_val" = "true" ] || [ "$debug_val" = "1" ]; then
-        runserver_flags=""
-    fi
-    _native_launch django "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/backend/manage.py" \
-        runserver "${django_bind}:${HOST_DJANGO_PORT}" ${runserver_flags}
+    _native_launch worker "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/backend/manage.py" \
+        rqworker maintenance --with-scheduler --serializer rq.serializers.JSONSerializer
+    _native_launch django "$NATIVE_VENV/bin/gunicorn" --chdir "$SCRIPT_DIR/backend" \
+        --bind "${django_bind}:${HOST_DJANGO_PORT}" --workers 4 --threads 4 --timeout 30 \
+        config.wsgi:application
     _native_wait_http django "http://${django_bind}:${HOST_DJANGO_PORT}/ready/" || {
         _native_stop
         return 1

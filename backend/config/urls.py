@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+"""Route account flows, classroom services, and orchestration health checks."""
+
 from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
@@ -8,7 +10,13 @@ from django.templatetags.static import static
 from django.urls import include, path
 from django.views.generic.base import RedirectView
 
-from accounts.views import RootRedirectView
+from accounts.views import (
+    AccountRecoveryCodesView,
+    AccountSessionsView,
+    RootRedirectView,
+    TeacherSignupView,
+    UnifiedLoginView,
+)
 
 
 def health_check(request):
@@ -33,6 +41,10 @@ urlpatterns = [
     path("health/", health_check, name="health"),
     path("ready/", ready_check, name="ready"),
     path("accounts/", include("accounts.urls", namespace="accounts")),
+    path("accounts/auth/login/", UnifiedLoginView.as_view(), name="account_login"),
+    path("accounts/auth/signup/", TeacherSignupView.as_view(), name="account_signup"),
+    path("accounts/auth/sessions/", AccountSessionsView.as_view()),
+    path("accounts/auth/2fa/recovery-codes/", AccountRecoveryCodesView.as_view()),
     path("accounts/auth/", include("allauth.urls")),
     path("dashboard/", include("accounts.dashboard_urls")),
     path("", include("exams.urls", namespace="exams")),

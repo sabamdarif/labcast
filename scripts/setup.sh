@@ -126,6 +126,9 @@ _setup_docker() {
 }
 
 _setup_native() {
+    if ! command -v redis-server >/dev/null || ! command -v redis-cli >/dev/null; then
+        _setup_packages redis-server:redis || return 1
+    fi
     local tool downloads=()
     export PATH="$NATIVE_BIN_DIR:$PATH"
     for tool in uv caddy livekit-server; do
@@ -197,9 +200,8 @@ _setup_save_input() {
     local key="$1" value="$2"
     if [ -n "$value" ]; then
         value="${value//\\/\\\\}"
-        value="${value//\"/\\\"}"
-        value="${value//\$/\$\$}"
-        _env_put "$key" "\"$value\"" "$setup_env"
+        value="${value//\'/\\\'}"
+        _env_put "$key" "'$value'" "$setup_env"
     fi
 }
 
@@ -219,35 +221,45 @@ _setup_google_oauth() {
 }
 
 _setup_smtp() {
-    local smtp port smtp_user smtp_password sender prompt
-    prompt='SMTP server hostname for invitations and password resets (blank to skip'
-    if [ "$mode" = local ]; then
-        prompt+=', logs to console)'
-    else
-        prompt+=')'
+    local smtp port smtp_user smtp_password sender transport
+    _setup_input smtp 'SMTP server hostname (required in every mode)' \
+        '^[[:alnum:].-]+$' "$(_env_get EMAIL_HOST "$setup_env")" || return 1
+    _setup_input port 'SMTP port' '^[0-9]{1,5}$' "$(_env_get EMAIL_PORT "$setup_env")" || return 1
+    if (( 10#$port < 1 || 10#$port > 65535 )); then
+        _err 'SMTP port must be from 1 to 65535.'
+        return 1
     fi
-    _setup_optional_input smtp "$prompt" \
-        '^[[:alnum:].-]*$' "$(_env_get EMAIL_HOST "$setup_env")" || return 1
-    if [ -n "$smtp" ]; then
-        port="$(_env_get EMAIL_PORT "$setup_env")"
-        while true; do
-            _setup_input port 'SMTP port (STARTTLS)' '^[0-9]{1,5}$' "${port:-587}" || return 1
-            (( 10#$port >= 1 && 10#$port <= 65535 )) && break
-            _dialog --msgbox 'Enter a port from 1 to 65535.' 0 \
-                "$(_dialog_width 'Enter a port from 1 to 65535.')" || return 1
-        done
-        _setup_optional_input smtp_user 'SMTP username (leave blank to keep the current value)' '^.*$' || return 1
-        _setup_optional_input smtp_password 'SMTP password (leave blank to keep the current value)' '^.*$' '' --passwordbox || return 1
-        _setup_optional_input sender 'Sender address, for example LabCast <labcast@example.edu> (leave blank to keep the current value)' \
-            '^.*$' || return 1
-        _env_put EMAIL_HOST "$smtp" "$setup_env" &&
-            _env_put EMAIL_PORT "$((10#$port))" "$setup_env" &&
-            _setup_save_input EMAIL_HOST_USER "$smtp_user" &&
-            _setup_save_input EMAIL_HOST_PASSWORD "$smtp_password" &&
-            _setup_save_input DEFAULT_FROM_EMAIL "$sender" || return 1
+    transport="$(_dialog --menu 'SMTP transport encryption' 0 0 2 \
+        starttls 'STARTTLS (usually port 587)' ssl 'Implicit TLS (usually port 465)')" || return 1
+    _setup_optional_input smtp_user 'SMTP username (blank keeps the current value)' '^.*$' || return 1
+    _setup_optional_input smtp_password 'SMTP password (blank keeps the current value)' '^.*$' '' --passwordbox || return 1
+    _setup_optional_input sender 'Sender email address (blank keeps the current value)' '^.*$' || return 1
+    _env_put EMAIL_HOST "$smtp" "$setup_env" &&
+        _env_put EMAIL_PORT "$((10#$port))" "$setup_env" &&
+        _setup_save_input EMAIL_HOST_USER "$smtp_user" &&
+        _setup_save_input EMAIL_HOST_PASSWORD "$smtp_password" &&
+        _setup_save_input DEFAULT_FROM_EMAIL "$sender" || return 1
+    if [ "$transport" = starttls ]; then
+        _env_put EMAIL_USE_TLS true "$setup_env" && _env_put EMAIL_USE_SSL false "$setup_env" || return 1
     else
-        _env_put EMAIL_HOST '' "$setup_env" || return 1
+        _env_put EMAIL_USE_TLS false "$setup_env" && _env_put EMAIL_USE_SSL true "$setup_env" || return 1
     fi
+    local key
+    for key in EMAIL_HOST_USER EMAIL_HOST_PASSWORD DEFAULT_FROM_EMAIL; do
+        if [ -z "$(_env_get "$key" "$setup_env")" ]; then
+            _err "$key is required. Rerun setup to configure SMTP."
+            return 1
+        fi
+    done
+}
+
+_setup_fill_from_example() {
+    local key value
+    for key in "$@"; do
+        [ -z "$(_env_get "$key" "$setup_env")" ] || continue
+        value="$(_env_get "$key" .env.example)"
+        [ -n "$value" ] && _env_put "$key" "$value" "$setup_env" || return 1
+    done
 }
 
 _setup_production_env() {
@@ -264,11 +276,12 @@ _setup_production_env() {
         _dialog --msgbox 'Enter a valid IPv4 address.' 0 \
             "$(_dialog_width 'Enter a valid IPv4 address.')" || { _clear_screen; return 1; }
     done
+    _setup_fill_from_example POSTGRES_DB POSTGRES_USER POSTGRES_PORT EMAIL_PORT || return 1
     _setup_smtp || return 1
     _setup_google_oauth || return 1
     _setup_optional_input turn_secret 'Shared secret from the coturn relay (leave blank to keep the current value or skip TURN)' \
         '^.*$' '' --passwordbox || return 1
-    _env_put DEBUG False "$setup_env" &&
+    _env_put LOCAL_TESTING 0 "$setup_env" &&
         _env_put LABCAST_PUBLIC_HOST "$host" "$setup_env" &&
         _env_put LIVEKIT_NODE_IP "$address" "$setup_env" &&
         _env_put LIVEKIT_URL "ws://livekit:7880" "$setup_env" &&
@@ -277,27 +290,12 @@ _setup_production_env() {
 }
 
 _setup_local_env() {
-    local hosts turn_id turn_token choice default=http https_only=False debug=True
+    local hosts turn_id turn_token
     _setup_optional_input hosts 'Allowed hostnames for testing, separated by commas' \
         '^([[:alnum:].-]+(,[[:alnum:].-]+)*)?$' "$(_env_get ALLOWED_HOSTS "$setup_env")" || return 1
-    if [ "$mode" = lan ]; then
-        if [ "$(_env_get SECURE_COOKIES "$setup_env")" = True ]; then
-            default=https
-        fi
-        choice="$(_dialog --default-item "$default" --menu 'Choose how users will connect to this Docker LAN setup.' 0 0 2 \
-            http 'Loopback testing with HTTP and test accounts' \
-            https 'Classroom access with HTTPS and secure cookies')" || return 1
-        if [ "$choice" = https ]; then
-            https_only=True
-            debug=False
-        fi
-        _env_put DEBUG "$debug" "$setup_env" &&
-            _env_put SECURE_COOKIES "$https_only" "$setup_env" &&
-            _env_put SECURE_SSL_REDIRECT "$https_only" "$setup_env" || return 1
-    elif [ "$mode" = local ]; then
-        _env_put DEBUG True "$setup_env" || return 1
-    fi
+    _env_put LOCAL_TESTING 1 "$setup_env" || return 1
     _setup_google_oauth || return 1
+    _setup_fill_from_example EMAIL_PORT || return 1
     _setup_smtp || return 1
     _setup_optional_input turn_id 'Cloudflare TURN key ID (optional, for tunnel testing)' '^[[:alnum:]_-]*$' \
         "$(_env_get CLOUDFLARE_TURN_KEY_ID "$setup_env")" || return 1
@@ -316,15 +314,36 @@ _setup_local_env() {
         detected="$(ip route get 1 2>/dev/null | awk '{print $7; exit}' || true)"
         local node_ip="${LIVEKIT_NODE_IP:-$(_env_get LIVEKIT_NODE_IP "$setup_env")}"
         node_ip="${node_ip:-$detected}"
-        node_ip="${node_ip:-127.0.0.1}"
+        if [ -z "$node_ip" ]; then
+            _err 'Set LIVEKIT_NODE_IP to the media address before running setup.'
+            return 1
+        fi
         _env_put LIVEKIT_NODE_IP "$node_ip" "$setup_env" || return 1
-        _env_put LIVEKIT_URL "ws://127.0.0.1:${HOST_LIVEKIT_PORT:-7880}" "$setup_env" || return 1
-        _env_put DJANGO_BIND "127.0.0.1" "$setup_env" || return 1
-        _env_put LIVEKIT_BIND "127.0.0.1" "$setup_env" || return 1
+        _setup_fill_from_example DJANGO_BIND LIVEKIT_BIND REDIS_BIND REDIS_PORT || return 1
+        local livekit_bind redis_bind redis_port
+        livekit_bind="$(_env_get LIVEKIT_BIND "$setup_env")"
+        redis_bind="$(_env_get REDIS_BIND "$setup_env")"
+        redis_port="$(_env_get REDIS_PORT "$setup_env")"
+        if [ -z "$livekit_bind" ] || [ -z "$redis_bind" ] || [ -z "$redis_port" ]; then
+            _err 'LIVEKIT_BIND, REDIS_BIND, and REDIS_PORT are required.'
+            return 1
+        fi
+        _env_put LIVEKIT_URL "ws://${livekit_bind}:${HOST_LIVEKIT_PORT}" "$setup_env" || return 1
+        _env_put REDIS_URL "redis://${redis_bind}:${redis_port}/0" "$setup_env" || return 1
+        _env_put RQ_REDIS_URL "redis://${redis_bind}:${redis_port}/1" "$setup_env" || return 1
+        if [ -z "$(_env_get DB_PATH "$setup_env")" ]; then
+            _env_put DB_PATH "$SCRIPT_DIR/backend/data/labcast.db" "$setup_env" || return 1
+        fi
     fi
     hosts="$(printf '%s\n' "localhost,127.0.0.1${hosts:+,$hosts}" | tr ',' '\n' | awk '!seen[$0]++' | paste -sd, -)"
     _env_put CLOUDFLARE_TURN_KEY_ID "$turn_id" "$setup_env" &&
-        _env_put ALLOWED_HOSTS "$hosts" "$setup_env"
+        _env_put ALLOWED_HOSTS "$hosts" "$setup_env" || return 1
+    local origin_host origins="" https_port=443
+    [ "$mode" != local ] || https_port="$HOST_HTTPS_PORT"
+    while IFS= read -r origin_host; do
+        origins+="${origins:+,}https://${origin_host}:${https_port}"
+    done < <(printf '%s' "$hosts" | tr ',' '\n')
+    _env_put CSRF_TRUSTED_ORIGINS "$origins" "$setup_env"
 }
 
 _unit_quote() {
@@ -449,13 +468,15 @@ cmd_setup() (
         _setup_production_env || { _clear_screen; return 1; }
     else
         _setup_local_env || { _clear_screen; return 1; }
-        if [ "$mode" = local ]; then
-            _env_put DEBUG True "$setup_env" || return 1
-        fi
     fi
     _clear_screen
     _setup_secret SECRET_KEY 48 && _setup_secret LIVEKIT_API_KEY 16 &&
         _setup_secret LIVEKIT_API_SECRET 32 || return 1
+    if [ -z "$(_env_get MFA_ENCRYPTION_KEY "$setup_env")" ]; then
+        local mfa_key
+        mfa_key="$(openssl rand -base64 32 | tr '+/' '-_')" || return 1
+        _env_put MFA_ENCRYPTION_KEY "$mfa_key" "$setup_env" || return 1
+    fi
     if [ "$mode" = local ]; then
         _setup_native || return 1
     else

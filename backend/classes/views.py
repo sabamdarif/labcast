@@ -14,10 +14,9 @@ from typing import Any
 
 from django.contrib import messages
 from django.core.cache import cache
-from django.db import connection, transaction
+from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import DetailView, View
@@ -196,16 +195,6 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
             .count()
         )
         ctx["total_students"] = cls.batch.students.count()
-        teacher_code = cls.teacher.private_code if cls.teacher else ""
-        if teacher_code:
-            ctx["join_url"] = self.request.build_absolute_uri(
-                reverse("classes:direct-link", kwargs={"passcode": teacher_code, "code": cls.code})
-            )
-        else:
-            ctx["join_url"] = self.request.build_absolute_uri(
-                reverse("classes:join", kwargs={"code": cls.code})
-            )
-        ctx["teacher_passcode"] = teacher_code
         if cls.status == ClassStatus.ACTIVE:
             ctx["livekit_token"] = teacher_token(
                 str(cls.room_id), f"teacher-{self.request.user.pk}"
@@ -288,13 +277,10 @@ class ClassStopView(TeacherRequiredMixin, View):
             cls.attendance.filter(left_at__isnull=True).update(left_at=timezone.now())
         if not delete_room(str(cls.room_id)):
             cache.set(f"room-disconnect:{cls.pk}", True, timeout=7 * 86400)
-            if connection.vendor == "postgresql":
-                from exams.tasks import disconnect_class
+            from exams.tasks import disconnect_class
 
-                disconnect_class.defer(class_id=cls.pk, room_id=str(cls.room_id))
-                messages.warning(request, "Room disconnect failed. LabCast will retry.")
-            else:
-                messages.error(request, "Could not disconnect the room. Try stopping it again.")
+            disconnect_class.delay(class_id=cls.pk, room_id=str(cls.room_id))
+            messages.warning(request, "Room disconnect failed. LabCast will retry.")
         else:
             cache.delete(f"room-disconnect:{cls.pk}")
         return redirect("classes:detail", code=code)
@@ -383,13 +369,10 @@ class BanStudentView(TeacherRequiredMixin, View):
 def _disconnect_guest(request, cls, attendance):
     if remote_participant(str(cls.room_id), student_identity(attendance)):
         return False
-    if connection.vendor == "postgresql":
-        from exams.tasks import disconnect_guest
+    from exams.tasks import disconnect_guest
 
-        disconnect_guest.defer(attendance_id=attendance.pk)
-        messages.warning(request, "Student disconnect failed. LabCast will retry.")
-    else:
-        messages.warning(request, "LiveKit did not confirm the disconnect. Retry if needed.")
+    disconnect_guest.delay(attendance_id=attendance.pk)
+    messages.warning(request, "Student disconnect failed. LabCast will retry.")
     return True
 
 
@@ -494,10 +477,8 @@ class ClassJoinView(View):
         state = _join_state(cls, attendance)
 
         if state == "joinable":
-            teacher_code = cls.teacher.private_code if cls.teacher else ""
-            passcode_arg = f"&passcode={teacher_code}" if teacher_code else ""
-            messages.info(request, "Enter your roll number to join.")
-            return redirect(f"/accounts/login/?role=student&code={cls.code}{passcode_arg}")
+            messages.info(request, "Enter the individual passcode issued by your teacher.")
+            return redirect(f"/accounts/login/?role=student&code={cls.code}")
 
         session = request.session.get(SESSION_KEY) or {}
         join_token = session.get("join_token")
@@ -545,42 +526,22 @@ class ClassJoinView(View):
         return render(request, self.template_name, context)
 
     def post(self, request, code):
-        cls = LabClass.objects.filter(code=code).first()
-        passcode = request.POST.get("passcode", "").strip() or (
-            cls.teacher.private_code if cls and cls.teacher else ""
-        )
-        roll = request.POST.get("roll_number", "").strip()
         from .guest import GuestJoinView
 
         join_view = GuestJoinView()
         request.POST = request.POST.copy()
         request.POST["code"] = code
-        request.POST["passcode"] = passcode
-        request.POST["roll_number"] = roll
         return join_view.post(request)
 
 
 class ClassDirectLinkView(View):
-    """
-    Direct student join link: /<passcode>/<code>/
-    Redirects to the student portal with PIN and teacher passcode pre-filled.
-    """
+    """Preserve legacy classroom URLs while requiring individual credentials."""
 
     def get(self, request, passcode: str, code: str):
-        cls = LabClass.objects.filter(code=code).first()
-        if cls and cls.status == ClassStatus.ACTIVE:
-            attendance = _current_student(request, cls)
-            if attendance and not attendance.is_kicked:
-                return redirect("classes:join", code=code)
-        elif not cls:
-            exam = Exam.objects.filter(code=code).first()
-            if exam and exam.status == "ACTIVE":
-                from exams.views import _current_participant
-
-                participant = _current_participant(request, exam)
-                if participant and participant.status != "banned":
-                    return redirect("exams:workspace", code=code)
-        return redirect(f"/accounts/login/?role=student&code={code}&passcode={passcode}")
+        response = redirect("classes:join", code=code)
+        response["Referrer-Policy"] = "no-referrer"
+        response["Cache-Control"] = "no-store"
+        return response
 
 
 class ClassLeaveView(View):

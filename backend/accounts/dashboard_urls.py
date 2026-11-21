@@ -1,4 +1,7 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+"""Route teacher dashboards and roster management."""
+
 from django.urls import path
 
 from classes import batch_views
@@ -7,11 +10,6 @@ from . import views
 
 urlpatterns = [
     path("", views.DashboardView.as_view(), name="dashboard"),
-    path(
-        "regenerate-passcode/",
-        views.RegeneratePasscodeView.as_view(),
-        name="regenerate-passcode",
-    ),
     path("batches/", batch_views.BatchListView.as_view(), name="batch-list"),
     path(
         "batches/<int:pk>/",

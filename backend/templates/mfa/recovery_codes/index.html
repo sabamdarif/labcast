@@ -1,0 +1,22 @@
+{% extends "mfa/recovery_codes/base.html" %}
+{% load static %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Display and download recovery codes once before they are hidden.
+{% endcomment %}
+{% block content %}
+  <h1>Recovery codes</h1>
+  <p>{{ unused_codes|length }} of {{ total_count }} codes remain. Each code can be used once.</p>
+  {% if can_view_codes %}
+    <p>Save these codes now. They will be hidden after you leave this page.</p>
+    <label for="recovery_codes">Recovery codes</label>
+    <textarea id="recovery_codes" readonly rows="10">{% for code in unused_codes %}{{ code }}
+{% endfor %}</textarea>
+    <button type="button" data-download-recovery>Download codes</button>
+    <p><a href="{% url 'mfa_index' %}">I have saved my recovery codes</a></p>
+  {% else %}
+    <p>These codes have already been displayed. Generate new codes if you did not save them.</p>
+  {% endif %}
+  {% if can_generate_codes %}<a href="{% url 'mfa_generate_recovery_codes' %}">Generate new codes</a>{% endif %}
+{% endblock %}

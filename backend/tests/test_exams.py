@@ -380,7 +380,7 @@ def test_teacher_monitoring_and_csv_export(client, teacher, batch):
     monitor_html = resp_monitor.content.decode("utf-8")
     assert f"var examId = {exam.pk};" in monitor_html
     assert "{{exam.pk}" not in monitor_html
-    assert "copyExamUrl()" in monitor_html
+    assert reverse("classes:guest-access", args=["exams", exam.pk]) in monitor_html
 
     export_url = reverse("exams:export", kwargs={"pk": exam.pk})
     resp_csv = client.get(export_url)

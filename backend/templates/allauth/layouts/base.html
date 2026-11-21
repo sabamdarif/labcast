@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load static %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Shared layout for allauth verification, recovery, and account management.
+{% endcomment %}
+{% block title %}LabCast: {% block head_title %}Account{% endblock %}{% endblock %}
+{% block extra_css %}
+  <link rel="stylesheet" href="{% static 'css/accounts.css' %}">
+  {% block extra_head %}{% endblock %}
+{% endblock %}
+{% block layout %}
+  <header class="site-header">
+    <a class="logo" href="{% url 'accounts:login' %}?role=teacher">LabCast</a>
+    {% if user.is_authenticated %}<a href="{% url 'accounts:settings' %}">Account settings</a>{% endif %}
+  </header>
+  <main class="account-shell">
+    {% if messages %}
+      <div aria-live="polite">{% for message in messages %}<p class="account-notice" role="status">{{ message }}</p>{% endfor %}</div>
+    {% endif %}
+    <section class="account-panel">{% block content %}{% endblock %}</section>
+    <p><a href="{% url 'accounts:login' %}?role=teacher">Teacher sign in</a></p>
+  </main>
+{% endblock %}
+{% block scripts %}
+  {% block extra_body %}{% endblock %}
+  <script src="{% static 'js/account-security.js' %}" defer></script>
+{% endblock %}

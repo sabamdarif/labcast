@@ -1,7 +1,52 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-# Local Docker Compose services for classroom LAN testing.
+# Local HTTPS testing uses the same account, cache, and worker services.
+x-app: &app
+  build: ./backend
+  image: labcast-local-app
+  env_file: .env
+  environment:
+    LOCAL_TESTING: "1"
+    DB_PATH: /data/labcast.db
+    REDIS_URL: redis://cache:6379/0
+    RQ_REDIS_URL: redis://cache:6379/1
+  volumes:
+    - data:/data
+
 services:
+  django:
+    <<: *app
+    container_name: labcast-django
+    command: >
+      sh -c "/opt/labcast/bin/python manage.py migrate --noinput &&
+      exec /opt/labcast/bin/gunicorn --bind 0.0.0.0:8000 --workers 4 --threads 4 --timeout 30 config.wsgi:application"
+    depends_on:
+      cache:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, /opt/labcast/bin/python, -c, "import http.client as h; c=h.HTTPConnection('localhost',8000,timeout=3); c.request('GET','/ready/',headers={'X-Forwarded-Proto':'https'}); assert c.getresponse().status==200"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+  worker:
+    <<: *app
+    command: ["/opt/labcast/bin/python", "manage.py", "rqworker", "maintenance", "--with-scheduler", "--serializer", "rq.serializers.JSONSerializer"]
+    depends_on:
+      django:
+        condition: service_healthy
+    restart: unless-stopped
+  cache:
+    image: redis:8.2.3-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+    restart: unless-stopped
   caddy:
     image: caddy:2.11.9-alpine
     container_name: labcast-caddy
@@ -14,96 +59,45 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     environment:
-      - CADDY_ADMIN=127.0.0.1:2019
-    networks:
-      - labcast
+      LABCAST_HTTP_PORT: "80"
+      LABCAST_HTTPS_PORT: "443"
+      LABCAST_TUNNEL_PORT: "8080"
+      LABCAST_TUNNEL_BIND: "0.0.0.0"
+      LABCAST_DJANGO_UPSTREAM: django:8000
+      LABCAST_LIVEKIT_UPSTREAM: livekit:7880
     depends_on:
-      - django
-      - livekit
+      django:
+        condition: service_healthy
+      livekit:
+        condition: service_started
     restart: unless-stopped
-
-  django:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: labcast-django
-    command: >
-      sh -c "/opt/labcast/bin/python manage.py migrate --noinput &&
-             if [ \"$$DEBUG\" = \"True\" ] || [ \"$$DEBUG\" = \"true\" ] || [ \"$$DEBUG\" = \"1\" ]; then
-               exec /opt/labcast/bin/python manage.py runserver 0.0.0.0:8000
-             else
-               exec /opt/labcast/bin/gunicorn --bind 0.0.0.0:8000 --workers 4 --timeout 60 config.wsgi:application
-             fi"
-    environment:
-      - LABCAST_IMMUTABLE=
-      - LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
-      - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
-      - DEBUG=${DEBUG:-False}
-      - SECRET_KEY=${SECRET_KEY}
-      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-localhost,127.0.0.1}
-      - DB_PATH=/data/labcast.db
-      - CSRF_TRUSTED_ORIGINS=${CSRF_TRUSTED_ORIGINS:-}
-      - CLOUDFLARE_TURN_KEY_ID=${CLOUDFLARE_TURN_KEY_ID:-}
-      - CLOUDFLARE_TURN_API_TOKEN=${CLOUDFLARE_TURN_API_TOKEN:-}
-      - SECURE_SSL_REDIRECT=${SECURE_SSL_REDIRECT:-True}
-      - SECURE_COOKIES=${SECURE_COOKIES:-True}
-      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
-      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
-    volumes:
-      - ./backend:/app
-      - data:/data
-    user: root
-    networks:
-      - labcast
-    expose:
-      - "8000"
-    restart: unless-stopped
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "/opt/labcast/bin/python",
-          "-c",
-          "import http.client; c=http.client.HTTPConnection('localhost',8000,timeout=5); c.request('GET','/ready/',headers={'X-Forwarded-Proto':'https'}); r=c.getresponse(); r.read(); assert r.status==200",
-        ]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 30s
-
   livekit:
     image: livekit/livekit-server:v1.13.11
     container_name: labcast-livekit
     command: --config /etc/livekit.yaml
     volumes:
       - ./livekit/config/livekit.yaml:/etc/livekit.yaml:ro
-    networks:
-      - labcast
     ports:
       - "7881:7881"
       - "7882:7882/udp"
     environment:
-      - "LIVEKIT_KEYS=${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
-      - "LIVEKIT_NODE_IP=${LIVEKIT_NODE_IP:-}"
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+      LIVEKIT_NODE_IP: ${LIVEKIT_NODE_IP:?Set LIVEKIT_NODE_IP}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:7880/"]
       interval: 15s
       timeout: 5s
       retries: 3
-      start_period: 10s
 
 volumes:
   data:
-    driver: local
+  redis:
   caddy_data:
-    driver: local
   caddy_config:
-    driver: local
 
 networks:
-  labcast:
-    driver: bridge
+  default:
     ipam:
       config:
         - subnet: 172.28.0.0/24

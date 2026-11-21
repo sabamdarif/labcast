@@ -1,29 +1,14 @@
 {% extends "base.html" %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Teacher dashboard and classroom navigation.
+{% endcomment %}
 {% block title %}Dashboard | LabCast{% endblock %}
 {% block content %}
 <h1>Dashboard</h1>
 
-<section class="pin-banner mb-3">
-  <span class="pin-banner-label">Teacher Private Passcode</span>
-  <div class="flex items-center justify-center gap-1" style="margin: 0.25rem 0 0.5rem;">
-    <div class="pin-display" id="teacher-passcode-display" style="margin: 0; line-height: 1;">{{ teacher_private_code }}</div>
-    <div class="flex items-center gap-1" style="margin-left: 0.5rem;">
-      <button type="button" class="btn btn-outline btn-sm btn-icon" id="btn-copy-passcode"
-              title="Copy passcode" aria-label="Copy passcode"
-              onclick="navigator.clipboard.writeText('{{ teacher_private_code }}'); var i = this.querySelector('i'); if (i) { i.className = 'fa-solid fa-check'; this.classList.add('btn-outline-success'); setTimeout(() => { i.className = 'fa-solid fa-copy'; this.classList.remove('btn-outline-success'); }, 1500); }">
-        <i class="fa-solid fa-copy"></i>
-      </button>
-      <form method="post" action="{% url 'regenerate-passcode' %}" class="inline-form" style="margin: 0;"
-            onsubmit="return confirm('Regenerate your private passcode? Any old class links using the previous passcode will no longer work.');">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-outline btn-sm btn-icon" title="Regenerate passcode" aria-label="Regenerate passcode">
-          <i class="fa-solid fa-arrows-rotate"></i>
-        </button>
-      </form>
-    </div>
-  </div>
-  <p class="pin-banner-hint">Students need this passcode along with the room PIN to join your classes and exams.</p>
-</section>
+
 
 <section class="stats-grid mb-3">
   <div class="stat-card">

@@ -1,9 +1,11 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """Teacher broadcast view redirecting to unified class detail."""
 
 from datetime import timedelta
 
+from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.http import HttpResponse
@@ -59,7 +61,8 @@ class SignalAuthorizationView(View):
             return HttpResponse(status=403)
         if claims.identity == f"teacher-{room.teacher_id}":
             allowed = request.user.is_authenticated and request.user.is_teacher and (
-                request.user.pk == room.teacher_id
+                request.user.pk == room.teacher_id and request.user.is_active
+                and EmailAddress.objects.filter(user=request.user, verified=True).exists()
             )
         else:
             attendance = _current_student(request, room)

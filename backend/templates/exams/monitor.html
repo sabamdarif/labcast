@@ -123,6 +123,11 @@ Teacher live monitoring and submission inspection for one exam.
     </p>
   </div>
   <div class="flex gap-1 items-center">
+    {% if exam.status != "ENDED" %}
+      <a class="btn btn-outline" href="{% url 'classes:guest-access' 'exams' exam.pk %}">
+        Guest credentials
+      </a>
+    {% endif %}
     {% if exam.status == "ACTIVE" %}
     <form method="post" action="{% url 'exams:end' exam.pk %}" class="inline-form"
       data-confirm="End this exam now? Students will no longer be able to submit.">
@@ -137,23 +142,9 @@ Teacher live monitoring and submission inspection for one exam.
 
 {% if exam.status == "ACTIVE" %}
 <div class="pin-banner">
-  <span class="pin-banner-label">Classroom PIN &middot; Project for Students</span>
+  <span class="pin-banner-label">Room PIN</span>
   <div class="pin-display">{{ exam.code }}</div>
-  {% if teacher_passcode %}
-  <div class="text-sm font-semibold mt-1">Passcode: <span class="mono">{{ teacher_passcode }}</span></div>
-  {% endif %}
-  {% if join_url %}
-  <div class="pin-banner-link-row">
-    <i class="fa-solid fa-link pin-banner-link-icon"></i>
-    <input type="text" id="exam-join-url" readonly value="{{ join_url }}" class="pin-banner-url-input"
-      data-action="select" title="Click to copy URL">
-    <button type="button" class="pin-banner-copy-btn" id="exam-copy-btn" data-action="copyExamUrl">
-      <i class="fa-solid fa-copy"></i>
-      <span>Copy Link</span>
-    </button>
-  </div>
-  {% endif %}
-  <p class="pin-banner-hint">Students join at the home page by entering this 6-digit PIN and passcode, or by opening the link above.</p>
+  <p class="pin-banner-hint">Share each student’s own link or passcode privately.</p>
 </div>
 {% endif %}
 
@@ -629,34 +620,5 @@ Teacher live monitoring and submission inspection for one exam.
   }
 }) ();
 
-  function copyExamUrl() {
-    var input = document.getElementById('exam-join-url');
-    if (!input || !input.value) return;
-
-    function onCopied() {
-      var btn = document.getElementById('exam-copy-btn');
-      if (!btn) return;
-      btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Copied!</span>';
-      btn.classList.add('copied');
-      setTimeout(function () {
-        btn.innerHTML = '<i class="fa-solid fa-copy"></i> <span>Copy Link</span>';
-        btn.classList.remove('copied');
-      }, 2000);
-    }
-
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(input.value).then(onCopied).catch(function () {
-        input.select();
-        document.execCommand('copy');
-        onCopied();
-      });
-    } else {
-      input.select();
-      document.execCommand('copy');
-      onCopied();
-    }
-  }
-
-  window.copyExamUrl = copyExamUrl;
 </script>
 {% endblock %}

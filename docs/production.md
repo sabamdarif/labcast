@@ -25,7 +25,7 @@ in a browser on an external network to verify that the configured peer and
 relay rules permit the real media path.
 
 Run `./labcast setup` from an interactive terminal. It prompts for the domain,
-media IP, and optional SMTP, Google OAuth, and TURN settings. It generates the
+media IP, required SMTP, and optional Google OAuth and TURN settings. It generates the
 database password, Django secret, and LiveKit keys, then registers
 `labcast.service`. Run the wizard with access to `sudo` or as an administrator.
 Use a separate Google client for staging and register the exact callback
@@ -53,7 +53,7 @@ the LAN. Point the LabCast hostname at the LAN server in classroom DNS and set
 put `tls internal` inside the site block, then set `LABCAST_CADDYFILE` in the
 production env file to that copy and install the Caddy root CA on classroom
 browsers before class.
-Google and SMTP settings can be empty in this mode. A previously verified
+SMTP must be configured before taking the deployment offline. Google is optional. A previously verified
 teacher can sign in with email and password without internet access.
 Load the app and service images before taking the network offline.
 
@@ -78,22 +78,26 @@ Load the app and service images before taking the network offline.
    Keep classroom names, access credentials, and submission source out of
    request logs.
 
-Use a monitoring account with read access to the maintenance queue. Check the
-oldest job ready to run and the number of terminal job failures:
+Maintenance work uses Django-RQ and a persistent Redis database, separate from
+the cache database. Run `./labcast manage rqstats` to inspect queue state and
+check worker logs for failed jobs. Alert on failed jobs and missing worker
+heartbeats. Do not expose the RQ dashboard publicly. Drain the old Procrastinate
+maintenance queue before upgrading, then stop the old worker. Do not drop its
+PostgreSQL tables during this rollout.
 
-```sql
-SELECT now() - min(COALESCE(j.scheduled_at, e.at))
-       FILTER (WHERE j.status = 'todo') AS oldest_ready,
-       count(*) FILTER (WHERE j.status = 'failed') AS failed_jobs
-FROM procrastinate_jobs j
-LEFT JOIN procrastinate_events e ON e.job_id = j.id AND e.type = 'deferred'
-WHERE j.queue_name = 'maintenance'
-  AND (j.status = 'failed' OR
-       (j.status = 'todo' AND (j.scheduled_at IS NULL OR j.scheduled_at <= now())));
-```
+Back up `MFA_ENCRYPTION_KEY` separately from database backups. Run
+`./labcast manage audit_accounts` before opening the upgraded deployment.
+Resolve duplicate addresses manually; do not merge or delete teacher accounts
+to make a migration pass. Verify actual SMTP delivery, signup codes, password
+recovery, optional MFA, passkey login, email changes with MFA, and session
+revocation on staging. A missing SMTP configuration prevents startup in every
+mode. An unreachable configured SMTP service does not prevent previously
+verified teachers from signing in offline with passwords or passkeys.
 
-Alert when ready jobs remain stalled or when failures rise.
-Use separate LiveKit and coturn metrics for media and relay bandwidth.
+Stop and restart preserve data volumes. Take a database backup before applying
+migrations. Legacy student sessions using shared codes must rejoin with newly
+issued individual credentials. Public signup is open after email verification;
+operator invitations are optional.
 
 Example export on the source host, using the copied SQLite database and
 valid local application settings:
@@ -101,7 +105,7 @@ valid local application settings:
 ```sh
 cd backend
 DB_PATH=/path/to/copy.sqlite3 uv run manage.py migrate --noinput
-DB_PATH=/path/to/copy.sqlite3 uv run manage.py dumpdata accounts account socialaccount \
+DB_PATH=/path/to/copy.sqlite3 uv run manage.py dumpdata accounts account socialaccount mfa usersessions \
     classes attendance security exams \
     --all --output /secure/location/labcast.json
 ```

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """
 Global pytest fixtures for backend tests.
@@ -38,3 +39,29 @@ def private_join(client, room, roll, *, follow=False):
             **room_filter, student=student, defaults={"digest": digest(passcode)}
         )
     return client.post("/join/", {"code": room.code, "passcode": passcode}, follow=follow)
+
+
+@pytest.fixture(autouse=True)
+def _verified_teacher_factory(monkeypatch, settings):
+    """Existing classroom fixtures represent teachers who completed verification."""
+    from allauth.account.models import EmailAddress
+    from django.core.cache import cache
+
+    from accounts.models import User
+
+    cache.clear()
+    manager = User.objects
+    create_user = manager.create_user
+
+    def verified_user(*args, **kwargs):
+        if kwargs.get("is_teacher") and not kwargs.get("email"):
+            username = kwargs.get("username") or args[0]
+            kwargs["email"] = f"{username}@example.test"
+        user = create_user(*args, **kwargs)
+        if user.is_teacher:
+            EmailAddress.objects.get_or_create(
+                user=user, email=user.email, defaults={"verified": True, "primary": True},
+            )
+        return user
+
+    monkeypatch.setattr(manager, "create_user", verified_user)

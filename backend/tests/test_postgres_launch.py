@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 import pytest
-from django.db import close_old_connections, connection
+from django.db import connection, connections
 from django.test import Client
 from django.urls import reverse
 
@@ -47,7 +47,7 @@ def test_concurrent_submissions_commit_cleanly_with_postgresql():
             response = client.post(url, payload, content_type="application/json")
             return response.status_code, response.json()
         finally:
-            close_old_connections()
+            connections.close_all()
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         one = executor.submit(submit)

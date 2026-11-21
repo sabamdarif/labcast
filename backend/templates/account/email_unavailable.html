@@ -1,0 +1,12 @@
+{% extends "allauth/layouts/base.html" %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Recover from email outages without treating an address as verified.
+{% endcomment %}
+{% block content %}
+  <h1>Email is temporarily unavailable</h1>
+  <p>We could not send your account email. Your address has not been verified by this attempt.</p>
+  <p>Try signing in again to request a new verification code. If you were changing account settings, review them before retrying.</p>
+  <a href="{% url 'accounts:login' %}?role=teacher">Return to sign in</a>
+{% endblock %}

@@ -1,3 +1,8 @@
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Shared page shell, local assets, and account navigation.
+{% endcomment %}
 <!DOCTYPE html>
 <html lang="en">
 
@@ -63,7 +68,7 @@
           </div>
           <div class="profile-dropdown__divider"></div>
           {% if user.is_superuser %}<a class="profile-dropdown__action" href="{% url 'accounts:invitations' %}">Teacher invitations</a>{% endif %}
-          <a class="profile-dropdown__action" href="{% url 'socialaccount_connections' %}">Connected sign-in methods</a>
+          <a class="profile-dropdown__action" href="{% url 'accounts:settings' %}">Account settings</a>
           <form method="post" action="{% url 'accounts:logout' %}" class="profile-dropdown__form">
             {% csrf_token %}
             <button type="submit" class="profile-dropdown__action profile-dropdown__action-danger" role="menuitem">
@@ -134,8 +139,8 @@
   <script nonce="{{ csp_nonce }}">
     const pageActions = new Set([
       "closeHelpModal", "closeReportModal", "openFinishExamModal", "closeFinishExamModal",
-      "copyExamUrl", "closeStudentModal", "closeInfractionsModal", "switchDrawerTab",
-      "openAddBatchModal", "closeAddBatchModal", "copyDetailUrl", "startBroadcast", "fetchRoster",
+      "closeStudentModal", "closeInfractionsModal", "switchDrawerTab",
+      "openAddBatchModal", "closeAddBatchModal", "startBroadcast", "fetchRoster",
       "closeStudentCodeModal", "copyModalCode", "openCreateExamModal", "openStartClassModal",
       "switchBatchTab", "filterSemester", "selectYear", "openEditStudentModal",
       "closeStartClassModal", "closeCreateExamModal", "closeEditStudentModal", "viewStudentCode",

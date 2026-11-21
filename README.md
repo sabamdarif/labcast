@@ -13,8 +13,9 @@ link or a room code and private passcode. Their display name comes from the
 roster.
 
 The landing page offers **Join a class or exam** and **Teacher Sign In**.
-Operators invite teachers by email. Teachers can verify their address and
-choose a password, or continue with Google when Google sign-in is configured.
+Teachers can sign up with an email address and password, then verify their
+address with a six-digit code. Google sign-in is available when configured.
+Operators can also send invitations by email.
 LabCast supports password resets, attendance records, roster CSV imports,
 and exam result exports.
 
@@ -22,8 +23,8 @@ and exam result exports.
 
 | Mode                                                | Use it for                                        | What runs                                                                             |
 | --------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [Local Docker](#local-docker)                       | Development and classroom broadcast testing       | Caddy, Django, LiveKit, and SQLite                                                    |
-| [Local without Docker](#local-without-docker)       | Development with native processes                 | Caddy, Django, LiveKit, and a separate SQLite database                                |
+| [Local Docker](#local-docker)                       | Development and classroom broadcast testing       | Caddy, Django, LiveKit, SQLite, Redis, and a worker                                                    |
+| [Local without Docker](#local-without-docker)       | Development with native processes                 | Caddy, Django, LiveKit, SQLite, Redis, and a worker                                |
 | [Production or staging](#production-or-staging)     | Public access and exams                           | Caddy, Django, LiveKit, PostgreSQL, Redis, and a worker                               |
 | [Exams on a LAN](#exams-on-a-lan)                   | Exams in classrooms with no internet during class | The production stack with local DNS and trusted HTTPS                                 |
 
@@ -49,8 +50,8 @@ cd labcast
 Run setup in an interactive terminal. The wizard uses `dialog`, offers to
 install missing packages on Debian, Ubuntu, and Arch-based hosts, and lists
 dependencies to install manually on other hosts. It asks for allowed hostnames,
-HTTP or HTTPS, and optional Cloudflare TURN credentials. It generates the Django and LiveKit
-secrets and saves the settings to `.env` with owner-only permissions.
+SMTP credentials, and optional Cloudflare TURN settings. It writes the app
+secrets and settings to `.env` with owner-only permissions.
 Rerun setup to configure an existing checkout. Setup keeps its existing secrets.
 
 The launcher checks prerequisites, syncs LiveKit's advertised LAN address,
@@ -61,33 +62,33 @@ applies migrations, prints the site URLs, and follows the logs. Press
 The LiveKit browser bundle and Monaco editor are included in the checkout.
 See the [asset instructions](scripts/README.md) if you need to refresh them.
 
-### Create a local test teacher
+### Create a teacher account
 
-Choose HTTP testing in the wizard and run the following in a second terminal
-with the server running.
+Open the HTTPS portal, choose **Teacher Sign In**, then **Create account**.
+Use a real email address and a password of at least 15 characters. Enter the
+six-digit verification code from your inbox within 15 minutes. Three incorrect
+attempts end verification; sign in again to request a new code. Resends are
+throttled. Both local and production modes require working SMTP.
 
-```sh
-./labcast add-teacher --username teacher --email teacher@example.test --password 'local-test-password'
-```
+Open **Account settings** from the teacher menu to change your email or
+password, manage Google sign-in, review sessions, and optionally enable
+passkeys or an authenticator app. Save recovery codes when enabling protection.
+They are displayed once, can be downloaded from that page, and each works once.
+Regenerating them invalidates the previous codes. Password resets preserve MFA.
+Sensitive changes ask you to authenticate again. Changing or resetting your
+password invalidates other signed-in sessions.
 
-Open [the local portal](http://localhost/accounts/login/), choose
-**Teacher Sign In**, and enter `teacher@example.test` and the test password.
-Use a separate browser profile or private window to test student guest access.
-The default local stack supports broadcasts, practice, and exams.
+Use individual guest links from a classroom's guest-access page to test students
+in a separate browser profile. Shared teacher passcodes are no longer accepted.
 
 ### Use LabCast from another device
 
-Use a hostname that resolves to the server on the LAN and include it in
-`ALLOWED_HOSTS`. For example, to use `labcast.home.arpa`, change the HTTPS
-site label in [the local Caddyfile](caddy/Caddyfile) to
-`https://labcast.home.arpa:{$LABCAST_HTTPS_PORT:443}` and keep `tls internal`.
-After creating the test teacher, rerun `./labcast setup --lan` and select
-HTTPS, then run
-`DOMAIN=labcast.home.arpa ./labcast up` again. Install the Caddy root CA
-certificate on classroom devices and open the same HTTPS origin on each
-device. Share guest links generated on that origin. Screen sharing requires
-a secure browser context. During loopback development, the teacher can
-share from localhost over HTTP.
+Use a hostname that resolves to the server on the LAN, such as
+`labcast.home.arpa`. Add it to the allowed hostnames during setup. Install
+the Caddy root CA certificate on each classroom device and use the same HTTPS
+origin when generating and opening guest links. Use `https://localhost` for
+Docker testing on the server itself.
+
 [Caddy local HTTPS](https://caddyserver.com/docs/automatic-https#local-https) ·
 [Screen Capture specification](https://www.w3.org/TR/screen-capture/#dom-mediadevices-getdisplaymedia)
 
@@ -110,10 +111,9 @@ isolation between clients, and the host firewall.
 | `./labcast logs`      | Follow service logs.                                                            |
 | `docker compose stop` | Stop the local containers and keep their volumes. Run `./labcast up` to resume. |
 
-**The local Docker commands `./labcast down`, `./labcast restart`, and
-`./labcast clean` remove the SQLite data volume.** Use `docker compose stop`
-when you want to keep local data. SQLite lives at `/data/labcast.db` in the
-Django container.
+`./labcast down` and `./labcast restart` preserve data volumes. `./labcast clean`
+is destructive. SQLite lives at `/data/labcast.db` in the Django container;
+Redis queue data also has a persistent volume.
 
 After editing `caddy/Caddyfile` or `livekit/config/livekit.yaml`, rerun
 `./labcast up` so it can recreate affected containers if the editor replaced
@@ -136,11 +136,23 @@ environment. The first dependency sync needs internet. If it exceeds five
 minutes, it exits with the dependency error. Run setup again after changing
 Python dependencies.
 
-Open [the native portal](http://127.0.0.1:8080/accounts/login/). With
-`DEBUG=True`, create a test teacher using the command above with
-`LOCAL_TESTING=1` in front. To test invitations and password resets, create
-an operator with `LOCAL_TESTING=1 ./labcast manage bootstrap_operator --email operator@example.test`.
-Email messages and their confirmation links go to the Django log by default.
+Open [the native HTTPS portal](https://localhost:8443/accounts/login/).
+Trust Caddy's local CA on each test device. Its public certificate is under
+`.labcast/caddy-data/caddy/pki/authorities/local/root.crt` after startup; install
+it in your operating system or browser trust store. Keep using the same hostname
+when registering and using passkeys.
+
+Local mode runs Redis, the maintenance worker, Caddy, LiveKit, and Gunicorn.
+Docker launches Redis automatically on its private network. Native setup
+requires `redis-server` and `redis-cli`. The launcher starts a dedicated local
+instance on `127.0.0.1:6380` by default and stores its queue data in
+`.labcast/redis/`. Redis holds cached data and rate limits, and the maintenance
+worker uses a separate Redis database for disconnect retry jobs.
+
+Only SQLite, DEBUG, and browser reload differ from production application
+behavior. Sign up and verify email through the same flow. SMTP is required;
+emails are never printed as a replacement for delivery. Local credentials stay
+in `.env.local`, separate from production credentials.
 
 ```sh
 LOCAL_TESTING=1 ./labcast logs
@@ -154,10 +166,8 @@ inside the checkout. `NO_DOCKER=1` remains an alias.
 
 ### Test verified exams locally
 
-Have the PostgreSQL server tools, Bubblewrap with unprivileged user namespace
-support, `prlimit`, GCC, G++, and a JDK available on your Linux host. If
-the PostgreSQL tools are installed outside your PATH, make their binary
-directory available in PATH. For manual Bubblewrap setup, see the
+Have Bubblewrap with unprivileged user namespace support, `prlimit`, GCC, G++,
+and a JDK available on your Linux host. For manual Bubblewrap setup, see the
 [Bubblewrap documentation](https://github.com/containers/bubblewrap).
 
 ```sh
@@ -165,8 +175,8 @@ LOCAL_TESTING=1 ./labcast setup
 LOCAL_TESTING=1 ./labcast up
 ```
 
-This starts Caddy, LiveKit, and Django in the background using SQLite. Open the
-test portal at `http://127.0.0.1:8080`. Start an exam and submit a sample answer
+This starts the local services in the background using SQLite. Open the
+test portal at `https://localhost:8443`. Start an exam and submit a sample answer
 as a guest.
 
 | Listener                   | Default | Override            |
@@ -201,9 +211,9 @@ https://<host>/accounts/auth/google/login/callback/
 ./labcast manage bootstrap_operator --email operator@example.edu
 ```
 
-The wizard asks for the public hostname, IPv4 media address, and optional
-SMTP, Google OAuth, and coturn settings. It generates the Django, PostgreSQL,
-and LiveKit credentials and writes a protected `.env`. If you already keep
+The wizard asks for the public hostname, IPv4 media address, and required SMTP
+credentials. It also accepts Google OAuth and coturn settings. It generates the
+Django, PostgreSQL, LiveKit, and MFA secrets and writes a protected `.env`. If you already keep
 production settings elsewhere, export `LABCAST_ENV_FILE=/secure/location/labcast.env`
 before running the commands.
 
@@ -253,7 +263,7 @@ sign-in and email delivery depend on access to those services.
     21CS022,Ali Raza
     ```
 
-2. **Give students access.** Open **Private student access** from the class
+2. **Give students access.** Open **Guest credentials** from the class
    page or exam builder. Download credentials for roster entries without a
    link, or generate one for a single student. Send each credential
    privately to the named student. Generating a replacement invalidates
@@ -275,6 +285,7 @@ sign-in and email delivery depend on access to those services.
 | -------------------------------- | ------------------------------------------------------- |
 | Guest access and teacher sign-in | `/accounts/login/`                                      |
 | Teacher dashboard and batches    | `/dashboard/`, `/dashboard/batches/`                    |
+| Account settings                 | `/accounts/settings/`                                  |
 | Teacher invitations              | `/accounts/invitations/`                                |
 | Class controls and attendance    | `/classes/<code>/`                                      |
 | Exam builder and monitor         | `/dashboard/exams/<pk>/edit/`, `/dashboard/exams/<pk>/` |
@@ -285,7 +296,7 @@ sign-in and email delivery depend on access to those services.
 
 For a temporary multi-device test, install `cloudflared` and configure
 `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_API_TOKEN` in `.env`. Create
-the test teacher first, then set `DEBUG=False` and `SECURE_COOKIES=True`.
+a verified teacher first. Secure cookies and HTTPS are required in every mode.
 Rerun `./labcast up` and start `./labcast tunnel` in a second terminal. The
 script adds the HTTPS origin to the app settings. For the native stack,
 prefix both commands with `LOCAL_TESTING=1`. Use `./labcast tunnel-stop` to stop
@@ -296,22 +307,48 @@ link there. Check that the browser opens a WebSocket under `/livekit` and
 that media plays on a device outside the LAN. Use the production stack for a
 stable public deployment.
 
+## Account security deployment
+
+Run setup again after upgrading. The env file must contain SMTP host, port,
+username, password, sender address, and exactly one enabled TLS mode
+(`EMAIL_USE_TLS` or `EMAIL_USE_SSL`). Setup generates `MFA_ENCRYPTION_KEY` once.
+Back up this key separately from the database. Losing it prevents existing
+TOTP secrets and recovery codes from being decrypted. Do not replace it during
+routine setup. Existing passwords and verified email addresses are preserved.
+
+Before applying migrations, back up the database. Run
+`./labcast manage audit_accounts` to report missing, duplicate, or unverified
+teacher emails. It changes no accounts. The retired test provisioning command
+did not record verification provenance, so those historical claims need operator
+review. Unverified teachers must verify before using teacher endpoints.
+Operators can invite legacy accounts without verified emails to preserve their
+classroom ownership. Invitations cannot replace a different verified address.
+
+Legacy shared-code student sessions no longer grant admission. Issue individual
+credentials using the existing guest-access page. Explicit teacher credential
+reset is required after a kick. The reset revokes the previous browser's access.
+
+See [the production runbook](docs/production.md) for backups and release checks.
+
 ## Development
 
-Run the project checks from the repository root.
+Run `./check-before-commit.py` from the repository root. Automated checks use
+isolated test configuration and in-memory mail, never deployment credentials.
+From `backend/`, run `uv sync --locked`, then `uv run pytest`.
 
-```sh
-./check-before-commit.py
-```
+To run real service integration tests, set `TEST_REDIS_URL` to a dedicated Redis
+cache database and `TEST_RQ_REDIS_URL` to a different dedicated queue database,
+then run `uv run pytest tests/test_service_integration.py`. These databases must
+be disposable. For PostgreSQL, also set `TEST_POSTGRES_HOST`,
+`TEST_POSTGRES_PORT`, `TEST_POSTGRES_DB`, `TEST_POSTGRES_USER`, and
+`TEST_POSTGRES_PASSWORD`, then run the whole suite. The user must be allowed to
+create the test database. CI runs both database configurations.
 
-For backend tests and migrations, run the following from `backend/` with
-`uv`.
-
-```sh
-uv sync --locked
-uv run pytest
-uv run manage.py makemigrations
-```
+For browser checks, install Chromium with `uv run playwright install chromium`,
+then run `RUN_BROWSER_TESTS=1 uv run pytest tests/test_browser_auth.py`.
+`BROWSER_EXECUTABLE` can point to an existing Chromium executable instead.
+Browser tests exercise signup, virtual passkeys, CSP, and mobile layout against
+an isolated local test server.
 
 Django code lives in `backend/`, proxy settings in `caddy/`, and media settings
 in `livekit/`.

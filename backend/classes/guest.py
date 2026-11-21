@@ -49,12 +49,9 @@ def admission_owned(grants, room, student_id):
     if not grants.get("owner") or not student_id:
         return False
     room_filter = {"exam": room} if isinstance(room, Exam) else {"lab_class": room}
-    has_admissions = GuestAdmission.objects.filter(**room_filter, student_id=student_id).exists()
-    if has_admissions:
-        return GuestAdmission.objects.filter(
-            **room_filter, student_id=student_id, owner=grants["owner"]
-        ).exists()
-    return True
+    return GuestAdmission.objects.filter(
+        **room_filter, student_id=student_id, owner=grants["owner"]
+    ).exists()
 
 
 class GuestCredentialsView(TeacherRequiredMixin, View):
@@ -83,20 +80,26 @@ class GuestCredentialsView(TeacherRequiredMixin, View):
             return self.get(request, kind, pk)
         student = get_object_or_404(room.batch.students, pk=student_id)
         passcode = secrets.token_urlsafe(18)
+        credential_digest = digest(passcode)
         with transaction.atomic():
             GuestAdmission.objects.update_or_create(
                 exam=room if isinstance(room, Exam) else None,
                 lab_class=room if isinstance(room, LabClass) else None,
-                student=student, defaults={"digest": digest(passcode), "owner": ""},
+                student=student, defaults={"digest": credential_digest, "owner": ""},
             )
+            if isinstance(room, LabClass):
+                room.attendance.filter(student=student, is_kicked=True).update(is_kicked=False)
         if isinstance(room, LabClass):
             from broadcast.token import remote_participant, student_identity
 
-            attendance = room.attendance.filter(student=student, left_at__isnull=True).first()
+            attendance = room.attendance.filter(student=student).first()
             if attendance and not remote_participant(
                 str(room.room_id), student_identity(attendance)
             ):
-                messages.warning(request, "The old stream may still be open. Retry the reset.")
+                from exams.tasks import disconnect_guest
+
+                disconnect_guest.delay(attendance_id=attendance.pk, reset_digest=credential_digest)
+                messages.warning(request, "The old stream did not disconnect. LabCast will retry.")
         url = request.build_absolute_uri(reverse("accounts:login"))
         response = render(
             request, "classes/guest_credentials.html",
@@ -144,113 +147,17 @@ class GuestJoinView(View):
         passcode = request.POST.get("passcode", "").strip()
         roll = request.POST.get("roll_number", "").strip()
 
-        if roll:
-            if not code or not passcode:
-                messages.error(
-                    request,
-                    "Unable to join. Check your room code, private passcode, and roll number.",
-                )
-                return redirect(
-                    reverse("accounts:login") + f"?role=student&code={code}&passcode={passcode}"
-                )
-            result = self.claim_by_roster(request, code, passcode, roll)
-            if result:
-                return result
-            return redirect(
-                reverse("accounts:login") + f"?role=student&code={code}&passcode={passcode}"
-            )
-
         if passcode and len(passcode) <= 128 and (
             not code or (len(code) == 6 and code.isascii() and code.isdigit())
         ):
-            result = self.claim(request, code, passcode)
+            result = self.claim(request, code, passcode, roll)
             if result:
                 return result
         messages.error(request, "Unable to join. Check your room code and private passcode.")
         return redirect(reverse("accounts:login") + "?role=student")
 
     @transaction.atomic
-    def claim_by_roster(self, request, code, passcode, roll):
-        exam = None
-        room: Exam | LabClass | None = (
-            LabClass.objects.select_for_update()
-            .select_related("teacher", "batch")
-            .filter(code=code)
-            .first()
-        )
-        if not room:
-            exam = (
-                Exam.objects.select_for_update()
-                .select_related("teacher", "batch")
-                .filter(code=code)
-                .first()
-            )
-            room = exam
-
-        if not room:
-            messages.error(request, f"Unable to join. Room with PIN “{code}” was not found.")
-            return None
-
-        if room.status in (ExamStatus.ENDED, ClassStatus.ENDED):
-            kind = "class" if not exam else "exam"
-            messages.error(request, f"Unable to join. This {kind} has already ended.")
-            return None
-
-        teacher = room.teacher
-        if not teacher or not teacher.private_code or teacher.private_code != passcode:
-            messages.error(
-                request, "Unable to join. Invalid private passcode. Check with your teacher."
-            )
-            return None
-
-        student = room.batch.students.filter(roll_number__iexact=roll).first()
-        if not student:
-            messages.error(
-                request,
-                f"Unable to join. Roll number “{roll}” is not on the roster for this class.",
-            )
-            return None
-
-        if BannedRoll.is_banned(room.batch_id, student.roll_number):
-            messages.error(
-                request,
-                f"Unable to join. Roll number “{student.roll_number}” has been banned.",
-            )
-            return None
-
-        key = EXAM_SESSION if exam else CLASS_SESSION
-        owner = secrets.token_hex(24)
-        snapshot = {"name": student.name, "roll_number": student.roll_number}
-
-        if exam:
-            participant, _ = ExamParticipant.objects.get_or_create(
-                exam=exam, student=student, defaults=snapshot
-            )
-            request.session[key] = {
-                "exam": exam.code,
-                "participant_id": participant.pk,
-                "owner": owner,
-                "join_token": secrets.token_hex(16),
-            }
-            return redirect("exams:workspace", code=exam.code)
-
-        assert isinstance(room, LabClass)
-        attendance, _ = Attendance.objects.get_or_create(
-            lab_class=room, student=student, defaults=snapshot
-        )
-        if attendance.is_kicked:
-            attendance.mark_rejoined()
-
-        request.session[key] = {
-            "class": room.code,
-            "attendance_id": attendance.pk,
-            "owner": owner,
-            "join_token": secrets.token_hex(16),
-        }
-        return redirect("classes:join", code=room.code)
-
-    @transaction.atomic
-    def claim(self, request, code, passcode):
+    def claim(self, request, code, passcode, roll=""):
         credential = digest(passcode)
         candidate = GuestAdmission.objects.filter(digest=credential).first()
         if not candidate:
@@ -274,6 +181,8 @@ class GuestJoinView(View):
         if not admission:
             return None
         student = admission.student
+        if roll and student.roll_number.casefold() != roll.casefold():
+            return None
         if BannedRoll.is_banned(room.batch_id, student.roll_number):
             return None
         key = EXAM_SESSION if exam else CLASS_SESSION
@@ -296,6 +205,9 @@ class GuestJoinView(View):
             participant, _ = ExamParticipant.objects.get_or_create(
                 exam=exam, student=student, defaults=snapshot
             )
+            if participant.is_locked:
+                return None
+            request.session.cycle_key()
             request.session[key] = {
                 "exam": exam.code, "participant_id": participant.pk, "owner": admission.owner,
                 "join_token": secrets.token_hex(16)
@@ -305,9 +217,10 @@ class GuestJoinView(View):
             lab_class_id=admission.lab_class_id, student=student, defaults=snapshot
         )
         if attendance.is_kicked:
-            if remembered == admission.owner:
-                return None
+            return None
+        if attendance.left_at is not None:
             attendance.mark_rejoined()
+        request.session.cycle_key()
         request.session[key] = {
             "class": room.code, "attendance_id": attendance.pk, "owner": admission.owner,
             "join_token": secrets.token_hex(16)
