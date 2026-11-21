@@ -182,6 +182,7 @@ def test_active_class_detail_combines_broadcast_and_roster(client):
     assert b"LIVEKIT_TOKEN" in content
     assert b"start-btn" in content
     assert b"stop-btn" in content
+    assert b'data-confirm="Stop sharing your screen?"' in content
     assert b"Joined students" in content
     assert b"roster-body" in content
 

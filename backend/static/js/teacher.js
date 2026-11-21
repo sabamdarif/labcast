@@ -162,9 +162,16 @@ window.broadcastLiveKitData = async function (dataObj) {
   }
 };
 
+function confirmStopBroadcast() {
+  const stb = stopBtn();
+  const message = stb?.dataset.confirm || "Stop sharing your screen?";
+  if (!window.confirm(message)) return;
+  stopBroadcast();
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   const sb = stopBtn();
-  if (sb) sb.onclick = stopBroadcast;
+  if (sb) sb.onclick = confirmStopBroadcast;
   if (startBtn()) startBroadcast();
 });
 

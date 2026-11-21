@@ -1,4 +1,9 @@
 {% extends "base.html" %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Teacher class detail view with broadcast controls, questions, and live roster.
+{% endcomment %}
 {% load static %}
 {% block title %}{{ lab_class.display_name }} | LabCast{% endblock %}
 
@@ -137,7 +142,8 @@
         <button id="start-btn" class="btn btn-primary" data-action="startBroadcast">
           <i class="fa-solid fa-desktop"></i> Share Screen
         </button>
-        <button id="stop-btn" class="btn btn-outline btn-outline-danger" disabled>
+        <button id="stop-btn" class="btn btn-outline btn-outline-danger"
+          data-confirm="Stop sharing your screen?" disabled>
           <i class="fa-solid fa-stop"></i> Stop Sharing
         </button>
       </div>
