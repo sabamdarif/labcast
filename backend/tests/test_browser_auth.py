@@ -94,9 +94,13 @@ def test_signup_mobile_layout_and_csp(browser_page):
     assert mail.outbox
 
 
-def test_student_setup_posts_to_setup_url_and_activates(
-    browser_teacher, browser_page, monkeypatch,
+@pytest.mark.parametrize("activated", [False, True])
+def test_student_setup_posts_to_setup_url_and_sets_or_resets_password(
+    browser_teacher, browser_page, monkeypatch, activated,
 ):
+    from django.contrib.auth.hashers import check_password, make_password
+
+    from accounts.models import StudentAccount
     from classes.models import Batch
 
     monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
@@ -104,7 +108,12 @@ def test_student_setup_posts_to_setup_url_and_activates(
     batch = Batch.objects.create(
         teacher=browser_teacher, name="Browser setup", setup_token="browser-student-setup",
     )
-    batch.students.create(roll_number="R01", name="Ada", email="ada@example.test")
+    account = StudentAccount.objects.create(
+        email="ada@example.test", password=make_password(PASSWORD),
+    ) if activated else None
+    batch.students.create(
+        roll_number="R01", name="Ada", email="ada@example.test", account=account,
+    )
     setup_url = origin + reverse("students:setup", args=[batch.setup_token])
     page.goto(setup_url)
     page.locator("#setup-email").fill("ada@example.test")
@@ -117,10 +126,16 @@ def test_student_setup_posts_to_setup_url_and_activates(
     code = re.search(r"code is ([0-9]{6})", str(mail.outbox[-1].body))
     assert code
     page.locator("#setup-code").fill(code[1])
-    page.locator("#new-password").fill(PASSWORD)
-    page.locator("#confirm-password").fill(PASSWORD)
-    page.get_by_role("button", name="Activate account", exact=True).click()
-    page.wait_for_url(origin + reverse("students:dashboard"))
+    page.locator("#new-password").fill("qevu4829")
+    page.locator("#confirm-password").fill("qevu4829")
+    page.get_by_role("button", name="Set or reset password", exact=True).click()
+    target = reverse("accounts:login", query={"role": "student"}) if activated else reverse(
+        "students:dashboard",
+    )
+    page.wait_for_url(origin + target)
+    account = StudentAccount.objects.get(email="ada@example.test")
+    assert check_password("qevu4829", account.password)
+    assert account.session_version == (2 if activated else 1)
 
 
 @pytest.mark.parametrize("room_kind", ["class", "exam"])

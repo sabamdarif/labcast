@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-"""Verify roster email and manage student-only Django sessions."""
+"""Verify roster email, set student passwords, and manage student-only sessions."""
 
 import hashlib
 import secrets
@@ -40,7 +40,6 @@ from .views import TeacherRequiredMixin
 SESSION_KEY = "student_account"
 CODE_LIFETIME = timedelta(minutes=15)
 CODE_ATTEMPTS = 5
-RESET_LIFETIME = timedelta(hours=1)
 PASSWORD_VALIDATORS = (
     MinimumLengthValidator(min_length=8),
     CommonPasswordValidator(),
@@ -149,7 +148,8 @@ def student_login(request):
                     )
             elif not check_password(password, account.password):
                 error_msg = (
-                    "Incorrect password. Please try again or ask your teacher for a password reset."
+                    "Incorrect password. Please try again or use your batch setup link "
+                    "to reset your password."
                 )
             else:
                 memberships = BatchStudent.objects.filter(account=account, is_enrolled=True)
@@ -224,9 +224,6 @@ def _send_code(request, batch):
             request, "Your account has been banned by your teacher. Contact your instructor.",
         )
         return
-    if student.account_id:
-        messages.error(request, "This account is already activated. Please sign in.")
-        return
     nonce = secrets.token_urlsafe(24)
     code = f"{secrets.randbelow(1_000_000):06}"
     verification, _ = StudentSetupCode.objects.update_or_create(
@@ -239,7 +236,9 @@ def _send_code(request, batch):
     )
     try:
         send_mail(
-            "LabCast student setup code", f"Your setup code is {code}. It expires in 15 minutes.",
+            "LabCast student setup code",
+            f"Your setup code is {code}. It expires in 15 minutes. "
+            "Use it to set or reset your student password.",
             None, [student.email],
         )
     except (SMTPException, OSError):
@@ -252,7 +251,7 @@ def _send_code(request, batch):
 
 
 @transaction.atomic
-def _activate(request, batch):
+def _set_password(request, batch):
     setup = request.session.get("student_setup", {})
     if setup.get("batch") != batch.pk or not setup.get("student"):
         return None
@@ -262,7 +261,7 @@ def _activate(request, batch):
     if locked_batch is None:
         return None
     student = locked_batch.students.select_for_update().filter(
-        pk=setup["student"], is_enrolled=True, account__isnull=True,
+        pk=setup["student"], is_enrolled=True,
     ).exclude(email="").first()
     if student is None or BannedRoll.is_banned(locked_batch, student.roll_number):
         return None
@@ -278,9 +277,18 @@ def _activate(request, batch):
         verification.attempts += 1
         verification.save(update_fields=["attempts"])
         return None
-    account, created = StudentAccount.objects.get_or_create(
-        email=student.email, defaults={"password": make_password(_password(request))},
+    password = make_password(_password(request))
+    account, created = StudentAccount.objects.select_for_update().get_or_create(
+        email=student.email, defaults={"password": password},
     )
+    if not created:
+        account.password = password
+        account.session_version += 1
+        account.reset_digest = ""
+        account.reset_expires_at = None
+        account.save(update_fields=[
+            "password", "session_version", "reset_digest", "reset_expires_at",
+        ])
     student.account = account
     student.save(update_fields=["account"])
     verification.delete()
@@ -306,7 +314,7 @@ def student_setup(request, token):
                 return JsonResponse({"ok": True})
             return redirect("students:setup", token=token)
         try:
-            result = _activate(request, batch)
+            result = _set_password(request, batch)
         except ValidationError as error:
             if is_ajax:
                 return JsonResponse({"ok": False, "error": error.messages[0]}, status=400)
@@ -321,7 +329,7 @@ def student_setup(request, token):
                     if is_ajax:
                         return JsonResponse({"ok": True, "redirect": reverse("students:dashboard")})
                     return redirect("students:dashboard")
-                messages.success(request, "Batch added. Sign in with your existing password.")
+                messages.success(request, "Password changed. Sign in with your new password.")
                 if is_ajax:
                     return JsonResponse({"ok": True, "redirect": reverse("students:login")})
                 return redirect("students:login")
@@ -348,42 +356,6 @@ class BatchSetupLinkView(TeacherRequiredMixin, View):
         batch = get_object_or_404(Batch, pk=pk, teacher=request.user)
         batch.setup_token = secrets.token_urlsafe(32)
         batch.save(update_fields=["setup_token"])
-        return redirect(reverse("batch-detail", args=[pk]) + "#roster")
-
-
-class SendStudentResetView(TeacherRequiredMixin, View):
-    """Send recovery to the verified address held by the student account."""
-
-    def post(self, request, pk, student_id):
-        student = get_object_or_404(
-            BatchStudent.objects.select_related("account"), batch_id=pk, pk=student_id,
-            batch__teacher=request.user, is_enrolled=True, account__isnull=False,
-        )
-        account = student.account
-        assert account is not None
-        if _limited(request, "reset", account.email, 4, 900):
-            messages.error(request, "Please wait before sending another reset link.")
-        else:
-            token = secrets.token_urlsafe(32)
-            path = reverse("students:reset", args=[account.pk, token])
-            link = request.build_absolute_uri(path)
-            digest = hashlib.sha256(token.encode()).hexdigest()
-            account.reset_digest = digest
-            account.reset_expires_at = timezone.now() + RESET_LIFETIME
-            account.save(update_fields=["reset_digest", "reset_expires_at"])
-            try:
-                send_mail(
-                    "Reset your LabCast password",
-                    f"Choose a new password within one hour:\n{link}",
-                    None, [account.email],
-                )
-            except (SMTPException, OSError):
-                StudentAccount.objects.filter(pk=account.pk, reset_digest=digest).update(
-                    reset_digest="", reset_expires_at=None,
-                )
-                messages.error(request, "Email delivery is unavailable. Please try again later.")
-            else:
-                messages.success(request, "Password reset link sent.")
         return redirect(reverse("batch-detail", args=[pk]) + "#roster")
 
 

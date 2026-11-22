@@ -2,9 +2,10 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """Exercise student verification, historical practice, and teacher review."""
 
+import hashlib
 import re
 from datetime import timedelta
-from urllib.parse import urlparse
+from smtplib import SMTPException
 from uuid import uuid4
 
 import pytest
@@ -17,7 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import StudentAccount, User
-from accounts.student_auth import _password
+from accounts.student_auth import CODE_ATTEMPTS, _password
 from attendance.models import Attendance
 from classes.models import (
     Batch,
@@ -87,7 +88,7 @@ def test_one_batch_link_activates_two_roster_students_and_rejects_bad_codes(clas
     assert Client().get(setup).status_code == 404
 
 
-def test_verified_roster_email_links_batches_without_replacing_password(classroom):
+def test_verified_roster_email_links_batches_and_resets_shared_password(classroom):
     teacher, first, _ = classroom
     first.setup_token = "first-batch"
     first.save(update_fields=["setup_token"])
@@ -114,18 +115,22 @@ def test_verified_roster_email_links_batches_without_replacing_password(classroo
         roster.refresh_from_db()
     assert first_member.account_id == second_member.account_id
     assert StudentAccount.objects.count() == 1
+    account = StudentAccount.objects.get(email=email)
+    assert check_password(NEW_PASSWORD, account.password)
+    assert not check_password(PASSWORD, account.password)
+    assert account.session_version == 2
     browser = Client()
     assert browser.post(
         reverse("students:login"),
         {
             "email": email,
-            "password": PASSWORD,
+            "password": NEW_PASSWORD,
         },
     )["Location"] == reverse("students:dashboard")
 
 
 def test_activation_code_expiry_and_password_reset_revoke_student_sessions(classroom):
-    teacher, batch, room = classroom
+    _, batch, room = classroom
     batch.setup_token = "test-batch"
     batch.save(update_fields=["setup_token"])
     roster = batch.students.create(roll_number="R01", name="Ada", email="ada@example.test")
@@ -143,20 +148,22 @@ def test_activation_code_expiry_and_password_reset_revoke_student_sessions(class
     room.start()
     join_url = reverse("classes:join", args=[room.code])
     assert browser.get(join_url).status_code == 200
-    reset_action = reverse("student-send-reset", args=[batch.pk, roster.pk])
-    outsider = Client()
-    outsider.force_login(User.objects.create_user("outsider", is_teacher=True))
-    assert outsider.post(reset_action).status_code == 404
-    teacher_client = Client()
-    teacher_client.force_login(teacher)
-    assert teacher_client.post(reset_action).status_code == 302
-    reset_path = urlparse(str(mail.outbox[-1].body).splitlines()[-1]).path
+    roster.refresh_from_db()
+    account_id = roster.account_id
     second = Client()
-    assert second.get(reset_path).status_code == 200
+    assert second.get(setup).status_code == 200
+    second.post(setup, {"action": "send", "email": roster.email})
+    assert mail.outbox[-1].to == [roster.email]
     new_password = "qevu4829"
-    new = {"password": new_password, "confirm_password": new_password}
-    assert second.post(reset_path, new)["Location"] == reverse("students:login")
-    assert second.post(reset_path, new).status_code == 410
+    new = {"code": read_code(), "password": new_password, "confirm_password": new_password}
+    assert second.post(setup, new)["Location"] == reverse("students:login")
+    assert second.post(setup, new).status_code == 200
+    roster.refresh_from_db()
+    assert roster.account_id == account_id
+    assert roster.account is not None
+    assert roster.account.session_version == 2
+    assert check_password(new_password, roster.account.password)
+    assert not StudentSetupCode.objects.filter(student=roster).exists()
     assert browser.get(join_url)["Location"].startswith(reverse("accounts:login"))
     assert (
         browser.post(
@@ -578,6 +585,145 @@ def test_student_setup_error_handling(classroom):
         {"action": "send", "email": active.email},
         headers=ajax_headers,
     )
-    assert resp_activated.status_code == 400
-    assert "already activated" in resp_activated.json()["error"]
+    assert resp_activated.status_code == 200
+    assert mail.outbox[-1].to == [account.email]
+    password_reset = browser.post(
+        setup_url,
+        {"code": read_code(), "password": NEW_PASSWORD, "confirm_password": NEW_PASSWORD},
+        headers=ajax_headers,
+    )
+    assert password_reset.status_code == 200
+    assert password_reset.json() == {"ok": True, "redirect": reverse("students:login")}
+    account.refresh_from_db()
+    assert check_password(NEW_PASSWORD, account.password)
+    assert account.session_version == 2
 
+
+@pytest.fixture
+def reset_student(classroom):
+    _, batch, _ = classroom
+    batch.setup_token = "reset-batch"
+    batch.save(update_fields=["setup_token"])
+    account = StudentAccount.objects.create(
+        email="reset@example.test", password=make_password(PASSWORD),
+    )
+    student = batch.students.create(
+        roll_number="R10", name="Ada", email=account.email, account=account,
+    )
+    return batch, student, account
+
+
+@pytest.mark.parametrize("failure", [
+    "wrong_code", "expired_code", "exhausted_attempts", "other_browser", "weak_password",
+])
+def test_setup_reset_requires_valid_email_proof_and_password(reset_student, failure):
+    batch, student, account = reset_student
+    setup = reverse("students:setup", args=[batch.setup_token])
+    browser = Client()
+    browser.post(setup, {"action": "send", "email": student.email})
+    payload = {"code": read_code(), "password": NEW_PASSWORD, "confirm_password": NEW_PASSWORD}
+    if failure == "wrong_code":
+        payload["code"] = "000001" if payload["code"] == "000000" else "000000"
+    elif failure == "expired_code":
+        StudentSetupCode.objects.filter(student=student).update(
+            expires_at=timezone.now() - timedelta(seconds=1),
+        )
+    elif failure == "exhausted_attempts":
+        StudentSetupCode.objects.filter(student=student).update(attempts=CODE_ATTEMPTS)
+    elif failure == "other_browser":
+        browser = Client()
+    else:
+        payload.update(password="password", confirm_password="password")
+    response = browser.post(setup, payload, headers={"accept": "application/json"})
+    assert response.status_code == 400
+    account.refresh_from_db()
+    assert check_password(PASSWORD, account.password)
+    assert account.session_version == 1
+    assert StudentSetupCode.objects.filter(student=student).exists()
+
+
+@pytest.mark.parametrize("change", ["inactive", "banned", "email", "setup_link"])
+def test_setup_reset_rechecks_roster_and_link_after_sending_code(reset_student, change):
+    batch, student, account = reset_student
+    setup = reverse("students:setup", args=[batch.setup_token])
+    browser = Client()
+    browser.post(setup, {"action": "send", "email": student.email})
+    payload = {"code": read_code(), "password": NEW_PASSWORD, "confirm_password": NEW_PASSWORD}
+    if change == "inactive":
+        student.is_enrolled = False
+        student.save(update_fields=["is_enrolled"])
+    elif change == "banned":
+        BannedRoll.ban(batch, student.roll_number, created_by=batch.teacher)
+    elif change == "email":
+        student.email = "changed@example.test"
+        student.save(update_fields=["email"])
+    else:
+        batch.setup_token = "replaced-link"
+        batch.save(update_fields=["setup_token"])
+    response = browser.post(setup, payload, headers={"accept": "application/json"})
+    assert response.status_code == (404 if change == "setup_link" else 400)
+    account.refresh_from_db()
+    assert check_password(PASSWORD, account.password)
+    assert account.session_version == 1
+
+
+def test_setup_reset_resend_invalidates_previous_code(reset_student, monkeypatch):
+    batch, student, account = reset_student
+    codes = iter([123456, 654321])
+    monkeypatch.setattr("accounts.student_auth.secrets.randbelow", lambda _: next(codes))
+    browser = Client()
+    setup = reverse("students:setup", args=[batch.setup_token])
+    browser.post(setup, {"action": "send", "email": student.email})
+    previous_code = read_code()
+    browser.post(setup, {"action": "send", "email": student.email})
+    payload = {"password": NEW_PASSWORD, "confirm_password": NEW_PASSWORD}
+    headers = {"accept": "application/json"}
+    rejected = browser.post(setup, {**payload, "code": previous_code}, headers=headers)
+    assert rejected.status_code == 400
+    account.refresh_from_db()
+    assert check_password(PASSWORD, account.password)
+    assert browser.post(setup, {**payload, "code": read_code()}, headers=headers).status_code == 200
+    account.refresh_from_db()
+    assert check_password(NEW_PASSWORD, account.password)
+
+
+def test_setup_reset_failed_delivery_does_not_change_password(reset_student, monkeypatch):
+    batch, student, account = reset_student
+
+    def failed_delivery(*args, **kwargs):
+        raise SMTPException("Delivery unavailable")
+
+    monkeypatch.setattr("accounts.student_auth.send_mail", failed_delivery)
+    browser = Client()
+    response = browser.post(
+        reverse("students:setup", args=[batch.setup_token]),
+        {"action": "send", "email": student.email},
+        headers={"accept": "application/json"},
+    )
+    assert response.status_code == 400
+    assert "Email delivery is unavailable" in response.json()["error"]
+    assert "student_setup" not in browser.session
+    assert not StudentSetupCode.objects.filter(student=student).exists()
+    account.refresh_from_db()
+    assert check_password(PASSWORD, account.password)
+    assert account.session_version == 1
+
+
+def test_setup_reset_invalidates_previously_issued_reset_link(reset_student):
+    batch, student, account = reset_student
+    token = "previously-issued-token"
+    account.reset_digest = hashlib.sha256(token.encode()).hexdigest()
+    account.reset_expires_at = timezone.now() + timedelta(hours=1)
+    account.save(update_fields=["reset_digest", "reset_expires_at"])
+    browser = Client()
+    legacy_link = reverse("students:reset", args=[account.pk, token])
+    assert browser.get(legacy_link).status_code == 200
+    setup = reverse("students:setup", args=[batch.setup_token])
+    browser.post(setup, {"action": "send", "email": student.email})
+    browser.post(setup, {
+        "code": read_code(), "password": NEW_PASSWORD, "confirm_password": NEW_PASSWORD,
+    })
+    assert browser.get(legacy_link).status_code == 410
+    account.refresh_from_db()
+    assert account.reset_digest == ""
+    assert account.reset_expires_at is None

@@ -319,7 +319,7 @@ Batch management: student roster, classes, exams, and bans.
 
   <div class="card card-body mb-3">
     <h2>Student account setup</h2>
-    <p>Share one link with this batch. Each student verifies the email on their roster entry.</p>
+    <p>Share one link with this batch. Students verify their roster email to set or reset their password.</p>
     {% if batch.setup_token %}
       <label class="form-label" for="batch-setup-url">Batch setup link</label>
       <input class="form-input mb-3" id="batch-setup-url" readonly value="{{ request.scheme }}://{{ request.get_host }}{% url 'students:setup' batch.setup_token %}">
@@ -356,12 +356,6 @@ Batch management: student roster, classes, exams, and bans.
             </td>
             <td>
               <div class="flex gap-1 items-center" style="justify-content: flex-end;">
-                {% if student.account_id %}
-                <form method="post" action="{% url 'student-send-reset' batch.pk student.pk %}" class="inline-form">
-                  {% csrf_token %}
-                  <button class="btn btn-sm btn-outline" type="submit">Send reset link</button>
-                </form>
-                {% endif %}
                 <button type="button" class="btn btn-sm btn-outline"
                   data-action="openEditStudentModal" data-arg0="{{ student.pk }}" data-arg1="{{ student.roll_number }}" data-arg2="{{ student.name }}" data-arg3="{{ student.email|default:'' }}">
                   <i class="fa-solid fa-pen-to-square"></i> Edit

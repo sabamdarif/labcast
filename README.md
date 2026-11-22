@@ -289,15 +289,16 @@ email on the LAN.
     21CS022,Ali Raza,ali@college.example
     ```
 
-2. **Activate student accounts.** Open **Student List** in the batch and
+2. **Set up or reset student accounts.** Open **Student List** in the batch and
    choose **Create setup link**. Share the link with the batch. Students
-   enter their roll, verify the six-digit code sent to their roster email,
+   enter their roster email, verify the six-digit code sent to that address,
    and choose a password of at least 8 characters. Uppercase letters and symbols
    are not required; common and entirely numeric passwords are rejected.
    Codes expire after 15 minutes. Choose **Replace setup link** to retire the
-   old link. For an active account, **Send reset link** emails a one-hour link
-   to the student's verified address. The
-   student chooses their new password, and LabCast signs out older sessions.
+   old link. Activated students use the same setup page to reset their password
+   with a new email code. Resetting also changes the password used across their
+   batches and signs out older student sessions. Students with a new account
+   go to their dashboard; existing students sign in with their new password.
 3. **Run a class.** Start the class and select **Share Screen**. Students sign
     in and open the room link or enter its code on their dashboard. The teacher
     can publish Live Challenges and review student code in the live results.

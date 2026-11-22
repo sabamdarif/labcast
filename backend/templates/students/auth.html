@@ -15,6 +15,7 @@ Student batch activation and password recovery.
   {% if stage == "setup" %}
   <h1>Set up your account</h1>
   <p>{{ batch.name }}</p>
+  <p>Enter your roster email and verify the code from your inbox to set or reset your password.</p>
   <div id="setup-status-message" class="alert alert-error mb-3" style="display:none;" role="alert"></div>
   <form method="post" id="setup-send-form">
     {% csrf_token %}
@@ -34,7 +35,7 @@ Student batch activation and password recovery.
         <input class="form-input" name="code" id="setup-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required>
       </div>
       {% include "students/password_fields.html" %}
-      <button class="btn btn-primary" type="submit">Activate account</button>
+      <button class="btn btn-primary" type="submit">Set or reset password</button>
     </form>
   </div>
   {% elif stage == "reset" %}
@@ -46,7 +47,7 @@ Student batch activation and password recovery.
   </form>
   {% else %}
   <h1>Reset link expired</h1>
-  <p>Ask your teacher to send a new password reset link.</p>
+  <p>Use your batch setup link to reset your password. Ask your teacher for the link if you need it.</p>
   {% endif %}
 </div>
 {% endblock %}
@@ -137,7 +138,7 @@ Student batch activation and password recovery.
         const submitBtn = activateForm.querySelector("button[type=submit]");
         if (submitBtn) {
           submitBtn.disabled = true;
-          submitBtn.textContent = "Activating...";
+          submitBtn.textContent = "Saving...";
         }
 
         try {
@@ -172,7 +173,7 @@ Student batch activation and password recovery.
         } finally {
           if (submitBtn) {
             submitBtn.disabled = false;
-            submitBtn.textContent = "Activate account";
+            submitBtn.textContent = "Set or reset password";
           }
         }
       });

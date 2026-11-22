@@ -20,8 +20,6 @@ urlpatterns = [
     path("", views.DashboardView.as_view(), name="dashboard"),
     path("batches/<int:pk>/setup-link/", student_auth.BatchSetupLinkView.as_view(),
          name="batch-setup-link"),
-    path("batches/<int:pk>/students/<int:student_id>/reset/",
-         student_auth.SendStudentResetView.as_view(), name="student-send-reset"),
     path("batches/", batch_views.BatchListView.as_view(), name="batch-list"),
     path(
         "batches/<int:pk>/",
