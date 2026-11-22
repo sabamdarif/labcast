@@ -68,9 +68,9 @@ def current_account(request):
 
 
 def student_login_redirect(request):
-    from urllib.parse import urlencode
-
-    return redirect(reverse("students:login") + "?" + urlencode({"next": request.path}))
+    return redirect(reverse("accounts:login", query={
+        "role": "student", "next": request.get_full_path(),
+    }))
 
 
 def _limited(request, scope, identifier, attempts, seconds):
@@ -169,19 +169,13 @@ def student_login(request):
             return JsonResponse({"ok": False, "error": error_msg}, status=400)
 
         messages.error(request, error_msg)
-        is_from_portal = (
-            request.POST.get("source") == "portal"
-            or reverse("accounts:login") in request.META.get("HTTP_REFERER", "")
-        )
-        if is_from_portal:
-            return redirect(reverse("accounts:login") + "?role=student")
-        return render(
-            request, "students/auth.html", {"stage": "login", "next": target, "email": email},
-        )
 
     elif current_account(request):
         return redirect(target)
-    return render(request, "students/auth.html", {"stage": "login", "next": target})
+    query = {"role": "student"}
+    if target != reverse("students:dashboard"):
+        query["next"] = target
+    return redirect(reverse("accounts:login", query=query))
 
 
 @require_POST
@@ -208,14 +202,30 @@ def _code_digest(batch, student, nonce, code):
 
 
 def _send_code(request, batch):
-    roll = request.POST.get("roll", "").strip()
-    if not roll or len(roll) > 50 or _limited(request, "setup", f"{batch.pk}:{roll}", 4, 900):
-        if roll and len(roll) <= 50:
-            request.session["student_setup"] = {"batch": batch.pk, "roll": roll}
+    email = request.POST.get("email", "").strip().lower()
+    if not email or len(email) > 254:
+        messages.error(request, "Please enter a valid email address.")
         return
-    student = batch.students.filter(roll_number=roll, is_enrolled=True).exclude(email="").first()
-    if student is None or student.account_id:
-        request.session["student_setup"] = {"batch": batch.pk, "roll": roll}
+    if _limited(request, "setup", f"{batch.pk}:{email}", 4, 900):
+        messages.error(request, "Too many setup attempts. Please try again in 15 minutes.")
+        return
+    if User.objects.filter(email__iexact=email).exists():
+        messages.error(request, "This email is registered as a teacher account.")
+        return
+    student = batch.students.filter(email__iexact=email).first()
+    if student is None:
+        messages.error(request, "This email is not registered on the batch roster.")
+        return
+    if not student.is_enrolled:
+        messages.error(request, "Your roster enrollment is inactive. Contact your instructor.")
+        return
+    if BannedRoll.is_banned(batch, student.roll_number):
+        messages.error(
+            request, "Your account has been banned by your teacher. Contact your instructor.",
+        )
+        return
+    if student.account_id:
+        messages.error(request, "This account is already activated. Please sign in.")
         return
     nonce = secrets.token_urlsafe(24)
     code = f"{secrets.randbelow(1_000_000):06}"
@@ -234,11 +244,10 @@ def _send_code(request, batch):
         )
     except (SMTPException, OSError):
         StudentSetupCode.objects.filter(pk=verification.pk, digest=verification.digest).delete()
-        request.session["student_setup"] = {"batch": batch.pk, "roll": roll}
         messages.error(request, "Email delivery is unavailable. Please try again later.")
         return
     request.session["student_setup"] = {
-        "batch": batch.pk, "student": student.pk, "nonce": nonce, "roll": roll,
+        "batch": batch.pk, "student": student.pk, "nonce": nonce, "email": email,
     }
 
 
@@ -255,7 +264,7 @@ def _activate(request, batch):
     student = locked_batch.students.select_for_update().filter(
         pk=setup["student"], is_enrolled=True, account__isnull=True,
     ).exclude(email="").first()
-    if student is None:
+    if student is None or BannedRoll.is_banned(locked_batch, student.roll_number):
         return None
     verification = StudentSetupCode.objects.select_for_update().filter(
         student=student, expires_at__gt=timezone.now(), attempts__lt=CODE_ATTEMPTS,
@@ -323,12 +332,12 @@ def student_setup(request, token):
                 )
             messages.error(request, "The code is invalid or expired. Request a new code.")
     setup_info = request.session.get("student_setup", {})
-    code_requested = setup_info.get("batch") == batch.pk
+    code_requested = setup_info.get("batch") == batch.pk and bool(setup_info.get("student"))
     return render(request, "students/auth.html", {
         "stage": "setup",
         "batch": batch,
         "code_requested": code_requested,
-        "roll": setup_info.get("roll", "") if code_requested else "",
+        "email": setup_info.get("email", "") if code_requested else "",
     })
 
 

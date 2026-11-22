@@ -107,7 +107,7 @@ def test_student_setup_posts_to_setup_url_and_activates(
     batch.students.create(roll_number="R01", name="Ada", email="ada@example.test")
     setup_url = origin + reverse("students:setup", args=[batch.setup_token])
     page.goto(setup_url)
-    page.locator("#setup-roll").fill("R01")
+    page.locator("#setup-email").fill("ada@example.test")
     with page.expect_response(lambda response: response.request.method == "POST") as sent:
         page.get_by_role("button", name="Send verification code", exact=True).click()
     assert sent.value.url == setup_url
@@ -121,6 +121,55 @@ def test_student_setup_posts_to_setup_url_and_activates(
     page.locator("#confirm-password").fill(PASSWORD)
     page.get_by_role("button", name="Activate account", exact=True).click()
     page.wait_for_url(origin + reverse("students:dashboard"))
+
+
+@pytest.mark.parametrize("room_kind", ["class", "exam"])
+@pytest.mark.parametrize("reduced_motion", ["no-preference", "reduce"])
+def test_room_link_highlights_portal_and_returns_after_login(
+    browser_teacher, browser_page, monkeypatch, room_kind, reduced_motion,
+):
+    from django.contrib.auth.hashers import make_password
+
+    from accounts.models import StudentAccount
+    from classes.models import Batch, LabClass
+    from exams.models import Exam, ExamStatus
+
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    page, _, origin = browser_page
+    page.emulate_media(reduced_motion=reduced_motion)
+    page.set_viewport_size({"width": 390, "height": 844})
+    batch = Batch.objects.create(teacher=browser_teacher, name="Browser room link")
+    account = StudentAccount.objects.create(
+        email="room-link@example.test", password=make_password(PASSWORD),
+    )
+    batch.students.create(roll_number="R01", name="Ada", email=account.email, account=account)
+    if room_kind == "class":
+        room = LabClass.objects.create(teacher=browser_teacher, batch=batch, name="Waiting class")
+        path = reverse("classes:join", args=[room.code])
+    else:
+        exam = Exam.objects.create(teacher=browser_teacher, batch=batch, status=ExamStatus.ACTIVE)
+        path = reverse("exams:workspace", args=[exam.code])
+
+    page.goto(origin + path)
+    assert page.url == origin + reverse("accounts:login", query={"role": "student", "next": path})
+    assert page.get_by_role("tab", name="Student Access").get_attribute("aria-selected") == "true"
+    assert page.locator("#student-signin-notice").is_visible()
+    assert page.locator("#student-email").evaluate("input => input === document.activeElement")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    card = page.locator("#auth")
+    assert card.evaluate("card => getComputedStyle(card).outlineStyle") == "solid"
+    animation = card.evaluate("card => getComputedStyle(card).animationName")
+    assert animation == ("none" if reduced_motion == "reduce" else "signin-highlight")
+    assert card.evaluate("card => getComputedStyle(card).animationIterationCount") != "infinite"
+
+    page.locator("#student-email").fill(account.email)
+    page.locator("#student-password").fill("wrong-password")
+    page.locator("#student-signin-btn").click()
+    page.locator("#student-error-banner").wait_for(state="visible")
+    assert "Incorrect password" in page.locator("#student-error-text").inner_text()
+    page.locator("#student-password").fill(PASSWORD)
+    page.locator("#student-signin-btn").click()
+    page.wait_for_url(origin + path)
 
 
 def test_authenticator_activation_and_recovery_login(browser_teacher, browser_page):

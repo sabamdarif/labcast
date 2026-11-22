@@ -299,9 +299,13 @@ email on the LAN.
    to the student's verified address. The
    student chooses their new password, and LabCast signs out older sessions.
 3. **Run a class.** Start the class and select **Share Screen**. Students sign
-   in and open the room link or enter its code on their dashboard. The teacher
-   can publish Live Challenges and review student code in the live results.
-   Published questions stay in class history after withdrawal.
+    in and open the room link or enter its code on their dashboard. The teacher
+    can publish Live Challenges and review student code in the live results.
+    Published questions stay in class history after withdrawal.
+    Opening a class or exam link while signed out shows the unified portal with
+    **Student Access** selected, a brief highlight, and a sign-in reminder.
+    Signing in returns the student to that link. The highlight stays still when
+    the browser requests reduced motion.
 4. **Review past classes.** Students can filter past classes by attendance,
    see their answers, and submit more Live Challenge attempts. Teachers can
    review new attempts in **After-class submissions**. An answer marked

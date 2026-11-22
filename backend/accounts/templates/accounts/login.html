@@ -3,7 +3,7 @@
 {% comment %}
 SPDX-License-Identifier: MIT
 SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-Student credential entry and teacher email and password sign-in.
+Student and teacher sign-in with feedback when a room link requires login.
 {% endcomment %}
 
 {% block title %}LabCast: Unified Classroom Portal{% endblock %}
@@ -55,7 +55,7 @@ Student credential entry and teacher email and password sign-in.
   <!-- Main Centered Authentication Portal -->
   <main class="portal-wrapper">
     <div class="portal-card-container">
-      <div class="auth-card" id="auth" data-active-role="{{ active_role|default:'student' }}">
+      <div class="auth-card {% if active_role != 'teacher' and request.GET.next %}signin-required{% endif %}" id="auth" data-active-role="{{ active_role|default:'student' }}">
 
         <!-- Video Camera Icon Badge -->
         <div class="auth-card__icon-badge">
@@ -96,7 +96,10 @@ Student credential entry and teacher email and password sign-in.
 
         <form class="auth-form {% if active_role != 'teacher' %}active{% endif %}" id="student-form" data-role="student" method="post" action="{% url 'students:login' %}">
           {% csrf_token %}
-          <input type="hidden" name="source" value="portal">
+          {% if request.GET.next %}
+            <input type="hidden" name="next" value="{{ request.GET.next }}">
+            <p class="signin-notice" id="student-signin-notice" role="status">Please sign in to continue. You will return to your link after signing in.</p>
+          {% endif %}
           <div class="form-error-banner" id="student-error-banner" style="display:none;" role="alert">
             <span class="form-error-icon"><i class="fa-solid fa-circle-exclamation"></i></span>
             <div>

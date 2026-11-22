@@ -137,6 +137,40 @@ body.unified-portal-body {
   font-size: 1.5rem;
 }
 
+.signin-required {
+  outline: 2px solid var(--primary-container);
+  outline-offset: 3px;
+  animation: signin-highlight 0.9s ease-out 2;
+}
+
+.signin-notice {
+  border-left: 3px solid var(--primary-container);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-low);
+  color: var(--foreground);
+  padding: 0.75rem 1rem;
+  margin: 0 0 1.25rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+@keyframes signin-highlight {
+  0%, 100% {
+    outline-offset: 3px;
+    outline-color: var(--primary-container);
+  }
+  50% {
+    outline-offset: 8px;
+    outline-color: var(--ring);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .signin-required {
+    animation: none;
+  }
+}
+
 
 .auth-card__header {
   text-align: center;

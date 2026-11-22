@@ -3,11 +3,13 @@
 """Verify the teacher and student portal entry points."""
 
 import pytest
+from django.contrib.auth.hashers import make_password
 from django.urls import reverse
 
 from accounts.models import StudentAccount, User
 from attendance.models import Attendance
 from classes.models import Batch, BatchStudent, ClassStatus, LabClass
+from exams.models import Exam, ExamStatus
 from tests.conftest import student_join
 
 
@@ -42,6 +44,75 @@ def test_unified_landing_role_query_param(client):
     resp_student = client.get(student_url)
     assert resp_student.status_code == 200
     assert resp_student.context["active_role"] == "student"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("path", ["/123456/", "/class/123456/", "/exam/123456/"])
+def test_room_links_open_unified_student_login_with_return_target(client, path):
+    target = path + "?from=shared&group=2"
+    response = client.get(target, follow=True)
+    assert response.redirect_chain == [(reverse("accounts:login", query={
+        "role": "student", "next": target,
+    }), 302)]
+    assert response.context["active_role"] == "student"
+    content = response.content.decode()
+    assert "signin-required" in content
+    assert "Please sign in to continue." in content
+    assert f'name="next" value="{path}?from=shared&amp;group=2"' in content
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role", ["student", "teacher"])
+def test_ordinary_portal_visit_has_no_signin_highlight(client, role):
+    response = client.get(reverse("accounts:login"), {"role": role})
+    assert b"signin-required" not in response.content
+    assert b"Please sign in to continue." not in response.content
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("room_kind", ["class", "exam"])
+@pytest.mark.parametrize("ajax", [False, True])
+def test_portal_student_login_preserves_room_link_after_bad_password(client, room_kind, ajax):
+    teacher = User.objects.create_user("portal-return-teacher", is_teacher=True)
+    batch = Batch.objects.create(teacher=teacher, name="Portal return")
+    if room_kind == "class":
+        room = LabClass.objects.create(teacher=teacher, batch=batch, name="Class")
+        path = reverse("classes:join", args=[room.code])
+    else:
+        exam = Exam.objects.create(teacher=teacher, batch=batch, status=ExamStatus.ACTIVE)
+        path = reverse("exams:workspace", args=[exam.code])
+    account = StudentAccount.objects.create(
+        email="portal-return@example.test", password=make_password("student-passphrase-2093"),
+    )
+    batch.students.create(roll_number="R01", name="Ada", email=account.email, account=account)
+    headers = {"x-requested-with": "XMLHttpRequest"} if ajax else {}
+    payload = {"email": account.email, "password": "wrong-password", "next": path}
+    failed = client.post(reverse("students:login"), payload, headers=headers)
+    if ajax:
+        assert failed.status_code == 400
+        assert "Incorrect password" in failed.json()["error"]
+    else:
+        assert failed.url == reverse("accounts:login", query={"role": "student", "next": path})
+        retry = client.get(failed.url)
+        assert b"Incorrect password" in retry.content
+        assert f'name="next" value="{path}"' in retry.content.decode()
+    payload["password"] = "student-passphrase-2093"
+    success = client.post(reverse("students:login"), payload, headers=headers)
+    if ajax:
+        assert success.json() == {"ok": True, "redirect": path}
+    else:
+        assert success.url == path
+    assert client.get(path).status_code == 200
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("target", ["/123456/", "https://outside.example/", "//outside.example/"])
+def test_old_student_login_url_uses_portal_and_rejects_external_targets(client, target):
+    response = client.get(reverse("students:login"), {"next": target})
+    query = {"role": "student"}
+    if target == "/123456/":
+        query["next"] = target
+    assert response.url == reverse("accounts:login", query=query)
 
 
 @pytest.mark.django_db
@@ -204,4 +275,3 @@ def test_student_login_from_portal_fallback_redirects_to_portal(client):
     )
     assert response.status_code == 302
     assert response.url == reverse("accounts:login") + "?role=student"
-

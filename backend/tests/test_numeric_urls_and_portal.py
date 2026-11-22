@@ -20,7 +20,9 @@ def test_numeric_class_url_direct_access(client):
 
     response = client.get(f"/{cls.code}/")
     assert response.status_code == 302
-    assert response["Location"] == f"/students/login/?next=%2F{cls.code}%2F"
+    assert response["Location"] == reverse("accounts:login", query={
+        "role": "student", "next": f"/{cls.code}/",
+    })
 
     response_no_slash = client.get(f"/{cls.code}")
     assert response_no_slash.status_code in (301, 302)

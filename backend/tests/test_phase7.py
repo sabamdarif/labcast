@@ -1,13 +1,10 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-"""
-Class lifecycle and the student join flow.
-
-Students are identified by the Django session, not a device: they enter the
-class code plus a roll number that must exist on the class's batch roster.
-"""
+"""Verify class lifecycle and signed-in roster student access."""
 
 import pytest
 from django.test import Client
+from django.urls import reverse
 
 from accounts.models import User
 from attendance.models import Attendance
@@ -209,7 +206,9 @@ def test_join_active_class_requires_student_login(client):
     cls.start()
     response = client.get(f"/{cls.code}/")
     assert response.status_code == 302
-    assert response["Location"] == f"/students/login/?next=%2F{cls.code}%2F"
+    assert response["Location"] == reverse("accounts:login", query={
+        "role": "student", "next": f"/{cls.code}/",
+    })
 
 
 @pytest.mark.django_db
@@ -303,7 +302,7 @@ def test_leave_ends_attendance_and_clears_session(client):
     assert attendance.left_at is not None
     assert "labcast_student" not in client.session
     replacement = Client()
-    assert replacement.get(f"/{cls.code}/")["Location"].startswith("/students/login/")
+    assert replacement.get(f"/{cls.code}/")["Location"].startswith("/accounts/login/")
     assert client.get(f"/{cls.code}/").status_code == 200
 
 

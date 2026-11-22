@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 from uuid import uuid4
 
 import pytest
-from django.contrib.auth.hashers import check_password
+from django.contrib.auth.hashers import check_password, make_password
 from django.core import mail
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -67,7 +67,7 @@ def test_one_batch_link_activates_two_roster_students_and_rejects_bad_codes(clas
     for roll, address in (("R01", "ada@example.test"), ("R02", "grace@example.test")):
         browser = Client()
         assert browser.get(setup).status_code == 200
-        sent = browser.post(setup, {"action": "send", "roll": roll, "email": "fake@example.test"})
+        sent = browser.post(setup, {"action": "send", "email": address})
         assert sent["Location"] == setup
         assert mail.outbox[-1].to == [address]
         code = read_code()
@@ -101,7 +101,7 @@ def test_verified_roster_email_links_batches_without_replacing_password(classroo
     ):
         browser = Client()
         setup = reverse("students:setup", args=[batch.setup_token])
-        browser.post(setup, {"action": "send", "roll": roster.roll_number})
+        browser.post(setup, {"action": "send", "email": roster.email})
         response = browser.post(
             setup,
             {
@@ -131,13 +131,13 @@ def test_activation_code_expiry_and_password_reset_revoke_student_sessions(class
     roster = batch.students.create(roll_number="R01", name="Ada", email="ada@example.test")
     browser = Client()
     setup = reverse("students:setup", args=[batch.setup_token])
-    browser.post(setup, {"action": "send", "roll": roster.roll_number})
+    browser.post(setup, {"action": "send", "email": roster.email})
     code = read_code()
     StudentSetupCode.objects.update(expires_at=timezone.now() - timedelta(seconds=1))
     payload = {"password": PASSWORD, "confirm_password": PASSWORD}
     assert browser.post(setup, {**payload, "code": code}).status_code == 200
     assert not StudentAccount.objects.exists()
-    browser.post(setup, {"action": "send", "roll": roster.roll_number})
+    browser.post(setup, {"action": "send", "email": roster.email})
     assert browser.post(setup, {**payload, "code": read_code()}).status_code == 302
 
     room.start()
@@ -157,7 +157,7 @@ def test_activation_code_expiry_and_password_reset_revoke_student_sessions(class
     new = {"password": new_password, "confirm_password": new_password}
     assert second.post(reset_path, new)["Location"] == reverse("students:login")
     assert second.post(reset_path, new).status_code == 410
-    assert browser.get(join_url)["Location"].startswith(reverse("students:login"))
+    assert browser.get(join_url)["Location"].startswith(reverse("accounts:login"))
     assert (
         browser.post(
             reverse("students:login"),
@@ -165,6 +165,7 @@ def test_activation_code_expiry_and_password_reset_revoke_student_sessions(class
                 "email": roster.email,
                 "password": PASSWORD,
             },
+            follow=True,
         ).status_code
         == 200
     )
@@ -379,7 +380,7 @@ def test_exam_checks_follow_exact_draft_and_teacher_marks_final_answer(classroom
 
 
 @pytest.mark.parametrize("password", ["qevu4829", "paru2112093"])
-def test_setup_send_code_ajax_and_roll_retention(classroom, password):
+def test_setup_send_code_ajax_and_email_retention(classroom, password):
     _, batch, _ = classroom
     batch.setup_token = "ajax-test-batch"
     batch.save(update_fields=["setup_token"])
@@ -392,7 +393,7 @@ def test_setup_send_code_ajax_and_roll_retention(classroom, password):
 
     response = browser.post(
         setup,
-        {"action": "send", "roll": "R99"},
+        {"action": "send", "email": "ada@example.test"},
         headers={"x-requested-with": "XMLHttpRequest", "accept": "application/json"},
     )
     assert response.status_code == 200
@@ -401,7 +402,7 @@ def test_setup_send_code_ajax_and_roll_retention(classroom, password):
 
     reloaded = browser.get(setup)
     assert reloaded.status_code == 200
-    assert 'value="R99"' in reloaded.content.decode()
+    assert 'value="ada@example.test"' in reloaded.content.decode()
     assert reloaded.content.count(b'minlength="8"') == 2
     assert b"Use at least 8 characters." in reloaded.content
 
@@ -487,8 +488,6 @@ def test_student_login_specific_error_cases(classroom):
     assert resp_unactivated.status_code == 400
     assert "not been activated" in resp_unactivated.json()["error"]
 
-    from django.contrib.auth.hashers import make_password
-
     account = StudentAccount.objects.create(
         email="enrolled@example.test",
         password=make_password(PASSWORD),
@@ -516,3 +515,69 @@ def test_student_login_specific_error_cases(classroom):
     )
     assert resp_banned.status_code == 400
     assert "banned by your teacher" in resp_banned.json()["error"]
+
+
+def test_student_setup_error_handling(classroom):
+    teacher, batch, _ = classroom
+    batch.setup_token = "setup-error-test"
+    batch.save(update_fields=["setup_token"])
+    setup_url = reverse("students:setup", args=[batch.setup_token])
+    ajax_headers = {"x-requested-with": "XMLHttpRequest", "accept": "application/json"}
+    browser = Client()
+
+    teacher.email = "teacher@example.test"
+    teacher.save(update_fields=["email"])
+    resp_teacher = browser.post(
+        setup_url,
+        {"action": "send", "email": "teacher@example.test"},
+        headers=ajax_headers,
+    )
+    assert resp_teacher.status_code == 400
+    assert "registered as a teacher account" in resp_teacher.json()["error"]
+
+    resp_not_registered = browser.post(
+        setup_url,
+        {"action": "send", "email": "unlisted@example.test"},
+        headers=ajax_headers,
+    )
+    assert resp_not_registered.status_code == 400
+    assert "not registered on the batch roster" in resp_not_registered.json()["error"]
+
+    inactive = batch.students.create(
+        roll_number="R90", name="Inactive", email="inactive@example.test", is_enrolled=False,
+    )
+    resp_inactive = browser.post(
+        setup_url,
+        {"action": "send", "email": inactive.email},
+        headers=ajax_headers,
+    )
+    assert resp_inactive.status_code == 400
+    assert "inactive" in resp_inactive.json()["error"]
+
+    banned = batch.students.create(
+        roll_number="R91", name="Banned", email="banned@example.test", is_enrolled=True,
+    )
+    BannedRoll.ban(batch, banned.roll_number, reason="Cheating", created_by=teacher)
+    resp_banned = browser.post(
+        setup_url,
+        {"action": "send", "email": banned.email},
+        headers=ajax_headers,
+    )
+    assert resp_banned.status_code == 400
+    assert "banned by your teacher" in resp_banned.json()["error"]
+
+    account = StudentAccount.objects.create(
+        email="activated@example.test", password=make_password(PASSWORD),
+    )
+    active = batch.students.create(
+        roll_number="R92", name="Active", email="activated@example.test",
+        is_enrolled=True, account=account,
+    )
+    resp_activated = browser.post(
+        setup_url,
+        {"action": "send", "email": active.email},
+        headers=ajax_headers,
+    )
+    assert resp_activated.status_code == 400
+    assert "already activated" in resp_activated.json()["error"]
+
