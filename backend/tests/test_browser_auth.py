@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-"""Exercise signup, account styling, and authenticator recovery in Chromium."""
+"""Exercise account setup, styling, sign-in, and recovery in Chromium."""
 
 import os
 import re
@@ -92,6 +92,35 @@ def test_signup_mobile_layout_and_csp(browser_page):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not violations
     assert mail.outbox
+
+
+def test_student_setup_posts_to_setup_url_and_activates(
+    browser_teacher, browser_page, monkeypatch,
+):
+    from classes.models import Batch
+
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    page, _, origin = browser_page
+    batch = Batch.objects.create(
+        teacher=browser_teacher, name="Browser setup", setup_token="browser-student-setup",
+    )
+    batch.students.create(roll_number="R01", name="Ada", email="ada@example.test")
+    setup_url = origin + reverse("students:setup", args=[batch.setup_token])
+    page.goto(setup_url)
+    page.locator("#setup-roll").fill("R01")
+    with page.expect_response(lambda response: response.request.method == "POST") as sent:
+        page.get_by_role("button", name="Send verification code", exact=True).click()
+    assert sent.value.url == setup_url
+    assert sent.value.status == 200
+    page.locator("#setup-activation-section").wait_for(state="visible")
+    assert mail.outbox[-1].to == ["ada@example.test"]
+    code = re.search(r"code is ([0-9]{6})", str(mail.outbox[-1].body))
+    assert code
+    page.locator("#setup-code").fill(code[1])
+    page.locator("#new-password").fill(PASSWORD)
+    page.locator("#confirm-password").fill(PASSWORD)
+    page.get_by_role("button", name="Activate account", exact=True).click()
+    page.wait_for_url(origin + reverse("students:dashboard"))
 
 
 def test_authenticator_activation_and_recovery_login(browser_teacher, browser_page):

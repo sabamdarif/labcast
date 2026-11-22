@@ -27,8 +27,9 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
 from classes.models import Batch, BatchStudent, StudentSetupCode
+from security.models import BannedRoll
 
-from .models import StudentAccount
+from .models import StudentAccount, User
 from .views import TeacherRequiredMixin
 
 SESSION_KEY = "student_account"
@@ -103,19 +104,71 @@ def student_login(request):
         target, {request.get_host()}, require_https=request.is_secure(),
     ) or not target.startswith("/"):
         target = reverse("students:dashboard")
+    is_ajax = (
+        request.headers.get("x-requested-with") == "XMLHttpRequest"
+        or "application/json" in request.headers.get("Accept", "")
+    )
     if request.method == "POST":
         email = request.POST.get("email", "").strip().lower()
         password = request.POST.get("password", "")
-        if len(email) <= 254 and len(password) <= 128 and not _limited(
-            request, "login", email, 12, 15 * 60,
-        ):
+        error_msg = None
+
+        if not email or not password or len(email) > 254 or len(password) > 128:
+            error_msg = "Please enter a valid email and password."
+        elif _limited(request, "login", email, 12, 15 * 60):
+            error_msg = "Too many sign-in attempts. Please try again in 15 minutes."
+        elif User.objects.filter(email__iexact=email).exists():
+            error_msg = (
+                "This email is registered as a teacher account. "
+                "Please switch to Teacher Sign In above."
+            )
+        else:
             account = StudentAccount.objects.filter(email=email).first()
             if account is None:
-                make_password(password)
-            elif check_password(password, account.password):
-                _sign_in(request, account)
-                return redirect(target)
-        messages.error(request, "Could not sign in. Check your email and password or try later.")
+                if BatchStudent.objects.filter(email__iexact=email, is_enrolled=True).exists():
+                    error_msg = (
+                        "This email is on a batch roster but has not been activated. "
+                        "Use your batch setup link to create your password."
+                    )
+                elif BatchStudent.objects.filter(email__iexact=email, is_enrolled=False).exists():
+                    error_msg = "Your roster enrollment is inactive. Contact your instructor."
+                else:
+                    error_msg = (
+                        "No student account found with this email. "
+                        "Check the spelling or ask your teacher for your batch setup link."
+                    )
+            elif not check_password(password, account.password):
+                error_msg = (
+                    "Incorrect password. Please try again or ask your teacher for a password reset."
+                )
+            else:
+                memberships = BatchStudent.objects.filter(account=account, is_enrolled=True)
+                if not memberships.exists():
+                    error_msg = "Your student account is not enrolled in any active batch."
+                elif all(BannedRoll.is_banned(m.batch_id, m.roll_number) for m in memberships):
+                    error_msg = (
+                        "Your account has been banned by your teacher. Contact your instructor."
+                    )
+                else:
+                    _sign_in(request, account)
+                    if is_ajax:
+                        return JsonResponse({"ok": True, "redirect": target})
+                    return redirect(target)
+
+        if is_ajax:
+            return JsonResponse({"ok": False, "error": error_msg}, status=400)
+
+        messages.error(request, error_msg)
+        is_from_portal = (
+            request.POST.get("source") == "portal"
+            or reverse("accounts:login") in request.META.get("HTTP_REFERER", "")
+        )
+        if is_from_portal:
+            return redirect(reverse("accounts:login") + "?role=student")
+        return render(
+            request, "students/auth.html", {"stage": "login", "next": target, "email": email},
+        )
+
     elif current_account(request):
         return redirect(target)
     return render(request, "students/auth.html", {"stage": "login", "next": target})

@@ -96,6 +96,13 @@ Student credential entry and teacher email and password sign-in.
 
         <form class="auth-form {% if active_role != 'teacher' %}active{% endif %}" id="student-form" data-role="student" method="post" action="{% url 'students:login' %}">
           {% csrf_token %}
+          <input type="hidden" name="source" value="portal">
+          <div class="form-error-banner" id="student-error-banner" style="display:none;" role="alert">
+            <span class="form-error-icon"><i class="fa-solid fa-circle-exclamation"></i></span>
+            <div>
+              <p class="form-error-text" id="student-error-text"></p>
+            </div>
+          </div>
           <div class="form-group">
             <label class="form-label" for="student-email">Email</label>
             <input class="form-input" type="email" name="email" id="student-email" maxlength="254" autocomplete="username" required>
@@ -104,7 +111,7 @@ Student credential entry and teacher email and password sign-in.
             <label class="form-label" for="student-password">Password</label>
             <input class="form-input" type="password" name="password" id="student-password" maxlength="128" autocomplete="current-password" required>
           </div>
-          <button type="submit" class="btn btn-primary btn-full btn-lg mt-1">Sign in</button>
+          <button type="submit" class="btn btn-primary btn-full btn-lg mt-1" id="student-signin-btn">Sign in</button>
           <p class="form-caption">Ask your teacher for the batch setup link or a password reset.</p>
         </form>
 
@@ -114,6 +121,26 @@ Student credential entry and teacher email and password sign-in.
           {% if request.GET.next %}
             <input type="hidden" name="next" value="{{ request.GET.next }}">
           {% endif %}
+
+          <div class="form-error-banner" id="teacher-error-banner" {% if not form.errors %}style="display:none;"{% endif %} role="alert">
+            <span class="form-error-icon"><i class="fa-solid fa-circle-exclamation"></i></span>
+            <div>
+              <p class="form-error-text" id="teacher-error-text">
+                {% for error in form.non_field_errors %}
+                  {{ error }}
+                {% empty %}
+                  {% for field in form %}
+                    {% for error in field.errors %}
+                      {{ error }}
+                    {% endfor %}
+                  {% endfor %}
+                  {% if not form.non_field_errors and not form.errors.login and not form.errors.password %}
+                    Invalid email or password. Please try again.
+                  {% endif %}
+                {% endfor %}
+              </p>
+            </div>
+          </div>
 
           <div class="form-group">
             <label class="form-label" for="teacher-username">Email</label>
@@ -127,27 +154,7 @@ Student credential entry and teacher email and password sign-in.
                    placeholder="Enter your password" required autocomplete="current-password">
           </div>
 
-          {% if form.errors %}
-            <div class="form-error-banner">
-              <span class="form-error-icon"><i class="fa-solid fa-circle-exclamation"></i></span>
-              <div>
-                {% for error in form.non_field_errors %}
-                  <p class="form-error-text">{{ error }}</p>
-                {% empty %}
-                  {% for field in form %}
-                    {% for error in field.errors %}
-                      <p class="form-error-text">{{ error }}</p>
-                    {% endfor %}
-                  {% endfor %}
-                  {% if not form.non_field_errors and not form.errors.login and not form.errors.password %}
-                    <p class="form-error-text">Invalid email or password. Please try again.</p>
-                  {% endif %}
-                {% endfor %}
-              </div>
-            </div>
-          {% endif %}
-
-          <button type="submit" class="btn btn-primary btn-full btn-lg mt-1">
+          <button type="submit" class="btn btn-primary btn-full btn-lg mt-1" id="teacher-signin-btn">
             <span>Sign In as Teacher</span>
             <i class="fa-solid fa-arrow-right btn-arrow"></i>
           </button>

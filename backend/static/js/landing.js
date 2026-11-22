@@ -139,4 +139,113 @@ document.addEventListener("DOMContentLoaded", function () {
     if (e.target === helpModal) closeHelpModal();
     if (e.target === reportModal) closeReportModal();
   });
+
+  var studentForm = document.getElementById("student-form");
+  var studentErrorBanner = document.getElementById("student-error-banner");
+  var studentErrorText = document.getElementById("student-error-text");
+  var studentBtn = document.getElementById("student-signin-btn");
+
+  if (studentForm) {
+    studentForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      if (studentErrorBanner) {
+        studentErrorBanner.style.display = "none";
+        if (studentErrorText) studentErrorText.textContent = "";
+      }
+      if (studentBtn) {
+        studentBtn.disabled = true;
+        studentBtn.textContent = "Signing in...";
+      }
+
+      try {
+        var formData = new FormData(studentForm);
+        var csrfToken = studentForm.querySelector("[name=csrfmiddlewaretoken]")?.value || "";
+        var resp = await fetch(studentForm.action, {
+          method: "POST",
+          body: formData,
+          headers: {
+            "X-Requested-With": "XMLHttpRequest",
+            "Accept": "application/json",
+            "X-CSRFToken": csrfToken,
+          },
+        });
+        var data = await resp.json().catch(function () { return {}; });
+        if (!resp.ok) {
+          if (studentErrorBanner && studentErrorText) {
+            studentErrorText.textContent = data.error || "Could not sign in. Check your credentials.";
+            studentErrorBanner.style.display = "flex";
+          }
+          return;
+        }
+        if (data.redirect) {
+          window.location.href = data.redirect;
+        }
+      } catch (_) {
+        if (studentErrorBanner && studentErrorText) {
+          studentErrorText.textContent = "Network error. Please try again.";
+          studentErrorBanner.style.display = "flex";
+        }
+      } finally {
+        if (studentBtn) {
+          studentBtn.disabled = false;
+          studentBtn.textContent = "Sign in";
+        }
+      }
+    });
+  }
+
+  var teacherForm = document.getElementById("teacher-form");
+  var teacherErrorBanner = document.getElementById("teacher-error-banner");
+  var teacherErrorText = document.getElementById("teacher-error-text");
+  var teacherBtn = document.getElementById("teacher-signin-btn");
+
+  if (teacherForm) {
+    teacherForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      if (teacherErrorBanner) {
+        teacherErrorBanner.style.display = "none";
+        if (teacherErrorText) teacherErrorText.textContent = "";
+      }
+      var origContent = teacherBtn ? teacherBtn.innerHTML : "";
+      if (teacherBtn) {
+        teacherBtn.disabled = true;
+        teacherBtn.textContent = "Signing in...";
+      }
+
+      try {
+        var formData = new FormData(teacherForm);
+        var csrfToken = teacherForm.querySelector("[name=csrfmiddlewaretoken]")?.value || "";
+        var resp = await fetch(teacherForm.action, {
+          method: "POST",
+          body: formData,
+          headers: {
+            "X-Requested-With": "XMLHttpRequest",
+            "Accept": "application/json",
+            "X-CSRFToken": csrfToken,
+          },
+        });
+        var data = await resp.json().catch(function () { return {}; });
+        if (!resp.ok) {
+          if (teacherErrorBanner && teacherErrorText) {
+            teacherErrorText.textContent = data.error || "Invalid email or password.";
+            teacherErrorBanner.style.display = "flex";
+          }
+          return;
+        }
+        if (data.redirect) {
+          window.location.href = data.redirect;
+        }
+      } catch (_) {
+        if (teacherErrorBanner && teacherErrorText) {
+          teacherErrorText.textContent = "Network error. Please try again.";
+          teacherErrorBanner.style.display = "flex";
+        }
+      } finally {
+        if (teacherBtn) {
+          teacherBtn.disabled = false;
+          teacherBtn.innerHTML = origContent;
+        }
+      }
+    });
+  }
 });

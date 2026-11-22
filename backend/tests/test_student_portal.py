@@ -25,6 +25,7 @@ from classes.models import (
     StudentSetupCode,
 )
 from exams.models import Exam, ExamDraft, ExamParticipant, ExamQuestion, ExamStatus
+from security.models import BannedRoll
 
 from .conftest import student_join
 
@@ -424,5 +425,66 @@ def test_setup_send_code_ajax_and_roll_retention(classroom):
     assert activate.status_code == 200
     assert activate.json() == {"ok": True, "redirect": reverse("students:dashboard")}
     assert browser.get(reverse("students:dashboard")).status_code == 200
+
+
+def test_student_login_specific_error_cases(classroom):
+    teacher, batch, _ = classroom
+    login_url = reverse("students:login")
+    ajax_headers = {"x-requested-with": "XMLHttpRequest", "accept": "application/json"}
+    browser = Client()
+
+    resp_nonexistent = browser.post(
+        login_url,
+        {"email": "nobody@example.test", "password": PASSWORD},
+        headers=ajax_headers,
+    )
+    assert resp_nonexistent.status_code == 400
+    assert "No student account found" in resp_nonexistent.json()["error"]
+
+    teacher.email = "instructor@example.test"
+    teacher.save(update_fields=["email"])
+    resp_teacher = browser.post(
+        login_url,
+        {"email": "instructor@example.test", "password": PASSWORD},
+        headers=ajax_headers,
+    )
+    assert resp_teacher.status_code == 400
+    assert "registered as a teacher account" in resp_teacher.json()["error"]
+
+    batch.students.create(roll_number="R77", name="Unactivated", email="unactivated@example.test")
+    resp_unactivated = browser.post(
+        login_url,
+        {"email": "unactivated@example.test", "password": PASSWORD},
+        headers=ajax_headers,
+    )
+    assert resp_unactivated.status_code == 400
+    assert "not been activated" in resp_unactivated.json()["error"]
+
+    from django.contrib.auth.hashers import make_password
+    account = StudentAccount.objects.create(
+        email="enrolled@example.test",
+        password=make_password(PASSWORD),
+    )
+    student = batch.students.create(
+        roll_number="R88", name="Enrolled", email="enrolled@example.test", account=account,
+    )
+
+    resp_wrong_pw = browser.post(
+        login_url,
+        {"email": "enrolled@example.test", "password": "wrong-password-12345"},
+        headers=ajax_headers,
+    )
+    assert resp_wrong_pw.status_code == 400
+    assert "Incorrect password" in resp_wrong_pw.json()["error"]
+
+    BannedRoll.ban(batch, student.roll_number, reason="Test ban", created_by=teacher)
+    resp_banned = browser.post(
+        login_url,
+        {"email": "enrolled@example.test", "password": PASSWORD},
+        headers=ajax_headers,
+    )
+    assert resp_banned.status_code == 400
+    assert "banned by your teacher" in resp_banned.json()["error"]
+
 
 

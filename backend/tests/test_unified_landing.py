@@ -5,7 +5,7 @@
 import pytest
 from django.urls import reverse
 
-from accounts.models import User
+from accounts.models import StudentAccount, User
 from attendance.models import Attendance
 from classes.models import Batch, BatchStudent, ClassStatus, LabClass
 from tests.conftest import student_join
@@ -168,3 +168,40 @@ def test_google_adapter_allows_signup_and_activates_teacher(rf):
 
     saved = adapter.save_user(request, sociallogin)
     assert saved.is_teacher is True
+
+
+@pytest.mark.django_db
+def test_teacher_login_student_email_cross_detection(client):
+    StudentAccount.objects.create(email="student@example.test", password="some-password-12345")
+    url = reverse("accounts:login")
+    response = client.post(
+        url,
+        {"login": "student@example.test", "password": "anypassword12345"},
+        headers={"x-requested-with": "XMLHttpRequest", "accept": "application/json"},
+    )
+    assert response.status_code == 400
+    assert "registered as a student account" in response.json()["error"]
+
+
+@pytest.mark.django_db
+def test_teacher_login_ajax_response(client):
+    url = reverse("accounts:login")
+    response = client.post(
+        url,
+        {"login": "unknown_prof@example.test", "password": "anypassword12345"},
+        headers={"x-requested-with": "XMLHttpRequest", "accept": "application/json"},
+    )
+    assert response.status_code == 400
+    assert "No teacher account found" in response.json()["error"]
+
+
+@pytest.mark.django_db
+def test_student_login_from_portal_fallback_redirects_to_portal(client):
+    url = reverse("students:login")
+    response = client.post(
+        url,
+        {"email": "unknown@example.test", "password": "badpassword", "source": "portal"},
+    )
+    assert response.status_code == 302
+    assert response.url == reverse("accounts:login") + "?role=student"
+

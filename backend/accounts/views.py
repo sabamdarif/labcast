@@ -18,6 +18,7 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db import transaction
 from django.db.models import Count, Q
+from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.utils.decorators import method_decorator
 from django.views.generic import TemplateView
@@ -26,6 +27,7 @@ from classes.forms import BatchForm
 from classes.models import Batch, BatchStudent, ClassStatus, LabClass
 from exams.models import Exam, ExamStatus
 
+from .forms import TeacherLoginForm
 from .models import User
 
 
@@ -60,6 +62,7 @@ class UnifiedLoginView(LoginView):
     Renders the unified Student / Teacher portal from LabSphere UX.
     """
 
+    form_class = TeacherLoginForm
     template_name = "accounts/login.html"
 
     def get_context_data(self, **kwargs):  # type: ignore[override]
@@ -73,6 +76,40 @@ class UnifiedLoginView(LoginView):
         else:
             ctx["active_role"] = "student"
         return ctx
+
+    def post(self, request, *args, **kwargs):
+        is_ajax = (
+            request.headers.get("x-requested-with") == "XMLHttpRequest"
+            or "application/json" in request.headers.get("Accept", "")
+        )
+        if is_ajax:
+            form = self.get_form()
+            if form.is_valid():
+                response = self.form_valid(form)
+                if response.status_code in (301, 302) and "Location" in response:
+                    return JsonResponse({"ok": True, "redirect": response["Location"]})
+                return response
+            return self.form_invalid(form)
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        if (
+            self.request.headers.get("x-requested-with") == "XMLHttpRequest"
+            or "application/json" in self.request.headers.get("Accept", "")
+        ):
+            error_msg = None
+            if form.non_field_errors():
+                error_msg = form.non_field_errors()[0]
+            else:
+                for field in form:
+                    if field.errors:
+                        error_msg = field.errors[0]
+                        break
+            return JsonResponse(
+                {"ok": False, "error": error_msg or "Invalid email or password."},
+                status=400,
+            )
+        return super().form_invalid(form)
 
 
 class TeacherSignupView(SignupView):
