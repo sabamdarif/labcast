@@ -371,3 +371,58 @@ def test_exam_checks_follow_exact_draft_and_teacher_marks_final_answer(classroom
     )
     operator.post(reverse("exams:api-force-submit", args=[exam.pk, other_participant.pk]))
     assert other_participant.submissions.get().browser_check == "unchecked"
+
+
+def test_setup_send_code_ajax_and_roll_retention(classroom):
+    _, batch, _ = classroom
+    batch.setup_token = "ajax-test-batch"
+    batch.save(update_fields=["setup_token"])
+    batch.students.create(roll_number="R99", name="Ada", email="ada@example.test")
+    browser = Client()
+    setup = reverse("students:setup", args=[batch.setup_token])
+
+    initial = browser.get(setup)
+    assert initial.status_code == 200
+
+    response = browser.post(
+        setup,
+        {"action": "send", "roll": "R99"},
+        headers={"x-requested-with": "XMLHttpRequest", "accept": "application/json"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert mail.outbox[-1].to == ["ada@example.test"]
+
+    reloaded = browser.get(setup)
+    assert reloaded.status_code == 200
+    assert 'value="R99"' in reloaded.content.decode()
+
+    ajax_headers = {"x-requested-with": "XMLHttpRequest", "accept": "application/json"}
+    bad_code = browser.post(
+        setup,
+        {"code": "000000", "password": PASSWORD, "confirm_password": PASSWORD},
+        headers=ajax_headers,
+    )
+    assert bad_code.status_code == 400
+    assert bad_code.json()["ok"] is False
+    assert "code is invalid or expired" in bad_code.json()["error"]
+
+    short_pw = browser.post(
+        setup,
+        {"code": read_code(), "password": "short", "confirm_password": "short"},
+        headers=ajax_headers,
+    )
+    assert short_pw.status_code == 400
+    assert short_pw.json()["ok"] is False
+    assert "at least 15" in short_pw.json()["error"]
+
+    activate = browser.post(
+        setup,
+        {"code": read_code(), "password": PASSWORD, "confirm_password": PASSWORD},
+        headers=ajax_headers,
+    )
+    assert activate.status_code == 200
+    assert activate.json() == {"ok": True, "redirect": reverse("students:dashboard")}
+    assert browser.get(reverse("students:dashboard")).status_code == 200
+
+

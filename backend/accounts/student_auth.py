@@ -14,6 +14,7 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.db import transaction
+from django.http import JsonResponse
 from django.middleware.csrf import rotate_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -146,10 +147,12 @@ def _code_digest(batch, student, nonce, code):
 def _send_code(request, batch):
     roll = request.POST.get("roll", "").strip()
     if not roll or len(roll) > 50 or _limited(request, "setup", f"{batch.pk}:{roll}", 4, 900):
+        if roll and len(roll) <= 50:
+            request.session["student_setup"] = {"batch": batch.pk, "roll": roll}
         return
     student = batch.students.filter(roll_number=roll, is_enrolled=True).exclude(email="").first()
     if student is None or student.account_id:
-        request.session["student_setup"] = {"batch": batch.pk}
+        request.session["student_setup"] = {"batch": batch.pk, "roll": roll}
         return
     nonce = secrets.token_urlsafe(24)
     code = f"{secrets.randbelow(1_000_000):06}"
@@ -168,9 +171,12 @@ def _send_code(request, batch):
         )
     except (SMTPException, OSError):
         StudentSetupCode.objects.filter(pk=verification.pk, digest=verification.digest).delete()
+        request.session["student_setup"] = {"batch": batch.pk, "roll": roll}
         messages.error(request, "Email delivery is unavailable. Please try again later.")
         return
-    request.session["student_setup"] = {"batch": batch.pk, "student": student.pk, "nonce": nonce}
+    request.session["student_setup"] = {
+        "batch": batch.pk, "student": student.pk, "nonce": nonce, "roll": roll,
+    }
 
 
 @transaction.atomic
@@ -214,12 +220,24 @@ def _activate(request, batch):
 def student_setup(request, token):
     batch = get_object_or_404(Batch, setup_token=token)
     if request.method == "POST":
+        is_ajax = (
+            request.headers.get("x-requested-with") == "XMLHttpRequest"
+            or "application/json" in request.headers.get("Accept", "")
+        )
         if request.POST.get("action") == "send":
             _send_code(request, batch)
+            if is_ajax:
+                storage = messages.get_messages(request)
+                error_msgs = [str(m) for m in storage if m.level >= messages.constants.ERROR]
+                if error_msgs:
+                    return JsonResponse({"ok": False, "error": error_msgs[0]}, status=400)
+                return JsonResponse({"ok": True})
             return redirect("students:setup", token=token)
         try:
             result = _activate(request, batch)
         except ValidationError as error:
+            if is_ajax:
+                return JsonResponse({"ok": False, "error": error.messages[0]}, status=400)
             for message in error.messages:
                 messages.error(request, message)
         else:
@@ -228,13 +246,26 @@ def student_setup(request, token):
                 request.session.pop("student_setup", None)
                 if created:
                     _sign_in(request, account)
+                    if is_ajax:
+                        return JsonResponse({"ok": True, "redirect": reverse("students:dashboard")})
                     return redirect("students:dashboard")
                 messages.success(request, "Batch added. Sign in with your existing password.")
+                if is_ajax:
+                    return JsonResponse({"ok": True, "redirect": reverse("students:login")})
                 return redirect("students:login")
+            if is_ajax:
+                return JsonResponse(
+                    {"ok": False, "error": "The code is invalid or expired. Request a new code."},
+                    status=400,
+                )
             messages.error(request, "The code is invalid or expired. Request a new code.")
+    setup_info = request.session.get("student_setup", {})
+    code_requested = setup_info.get("batch") == batch.pk
     return render(request, "students/auth.html", {
-        "stage": "setup", "batch": batch,
-        "code_requested": request.session.get("student_setup", {}).get("batch") == batch.pk,
+        "stage": "setup",
+        "batch": batch,
+        "code_requested": code_requested,
+        "roll": setup_info.get("roll", "") if code_requested else "",
     })
 
 

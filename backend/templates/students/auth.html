@@ -7,6 +7,11 @@ Student sign-in, batch activation and password recovery.
 {% block title %}Student Account · LabCast{% endblock %}
 {% block content %}
 <div class="card card-body" style="max-width:32rem;margin-inline:auto">
+  {% if messages %}
+  {% for message in messages %}
+  <div class="alert alert-{{ message.tags|default:'info' }} mb-3">{{ message }}</div>
+  {% endfor %}
+  {% endif %}
   {% if stage == "login" %}
   <h1>Student sign-in</h1>
   <form method="post">
@@ -27,27 +32,28 @@ Student sign-in, batch activation and password recovery.
   {% elif stage == "setup" %}
   <h1>Set up your account</h1>
   <p>{{ batch.name }}</p>
-  <form method="post">
+  <div id="setup-status-message" class="alert alert-error mb-3" style="display:none;" role="alert"></div>
+  <form method="post" id="setup-send-form">
     {% csrf_token %}
     <input type="hidden" name="action" value="send">
     <div class="form-group">
       <label class="form-label" for="setup-roll">Roll number</label>
-      <input class="form-input" name="roll" id="setup-roll" maxlength="50" required>
+      <input class="form-input" name="roll" id="setup-roll" maxlength="50" value="{{ roll }}" required>
     </div>
-    <button class="btn btn-outline" type="submit">Send verification code</button>
+    <button class="btn btn-outline" id="setup-send-btn" type="submit">{% if code_requested %}Resend verification code{% else %}Send verification code{% endif %}</button>
   </form>
-  {% if code_requested %}
-  <p class="mt-3">If this roll has an eligible roster email, a verification code was sent.</p>
-  <form method="post">
-    {% csrf_token %}
-    <div class="form-group">
-      <label class="form-label" for="setup-code">Verification code</label>
-      <input class="form-input" name="code" id="setup-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required>
-    </div>
-    {% include "students/password_fields.html" %}
-    <button class="btn btn-primary" type="submit">Activate account</button>
-  </form>
-  {% endif %}
+  <div id="setup-activation-section" {% if not code_requested %}hidden{% endif %}>
+    <p class="mt-3">If this roll has an eligible roster email, a verification code was sent.</p>
+    <form method="post" id="setup-activate-form">
+      {% csrf_token %}
+      <div class="form-group">
+        <label class="form-label" for="setup-code">Verification code</label>
+        <input class="form-input" name="code" id="setup-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required>
+      </div>
+      {% include "students/password_fields.html" %}
+      <button class="btn btn-primary" type="submit">Activate account</button>
+    </form>
+  </div>
   {% elif stage == "reset" %}
   <h1>Reset your password</h1>
   <form method="post">
@@ -60,4 +66,135 @@ Student sign-in, batch activation and password recovery.
   <p>Ask your teacher to send a new password reset link.</p>
   {% endif %}
 </div>
+{% endblock %}
+{% block scripts %}
+{% if stage == "setup" %}
+<script nonce="{{ csp_nonce }}">
+  (function () {
+    const sendForm = document.getElementById("setup-send-form");
+    const rollInput = document.getElementById("setup-roll");
+    const sendBtn = document.getElementById("setup-send-btn");
+    const activationSection = document.getElementById("setup-activation-section");
+    const activateForm = document.getElementById("setup-activate-form");
+    const codeInput = document.getElementById("setup-code");
+    const statusMsg = document.getElementById("setup-status-message");
+
+    if (sendForm && rollInput && sendBtn) {
+      sendForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const roll = rollInput.value.trim();
+        if (!roll) {
+          rollInput.focus();
+          return;
+        }
+        if (statusMsg) {
+          statusMsg.style.display = "none";
+          statusMsg.textContent = "";
+        }
+        sendBtn.disabled = true;
+        const originalText = sendBtn.textContent;
+        sendBtn.textContent = "Sending...";
+
+        try {
+          const formData = new FormData(sendForm);
+          const csrfToken = sendForm.querySelector("[name=csrfmiddlewaretoken]")?.value || "";
+          const response = await fetch(sendForm.action || window.location.href, {
+            method: "POST",
+            body: formData,
+            headers: {
+              "X-Requested-With": "XMLHttpRequest",
+              "Accept": "application/json",
+              "X-CSRFToken": csrfToken,
+            },
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) {
+            if (statusMsg) {
+              statusMsg.textContent = data.error || "Failed to send verification code.";
+              statusMsg.style.display = "block";
+            }
+            sendBtn.textContent = originalText;
+            return;
+          }
+          if (activationSection) {
+            activationSection.hidden = false;
+          }
+          sendBtn.textContent = "Resend verification code";
+          if (codeInput) {
+            codeInput.focus();
+          }
+        } catch (_) {
+          if (statusMsg) {
+            statusMsg.textContent = "Network error. Please try again.";
+            statusMsg.style.display = "block";
+          }
+          sendBtn.textContent = originalText;
+        } finally {
+          sendBtn.disabled = false;
+        }
+      });
+    }
+
+    if (activateForm) {
+      activateForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        if (statusMsg) {
+          statusMsg.style.display = "none";
+          statusMsg.textContent = "";
+        }
+        const pw = activateForm.querySelector("#new-password")?.value || "";
+        const confirmPw = activateForm.querySelector("#confirm-password")?.value || "";
+        if (pw !== confirmPw) {
+          if (statusMsg) {
+            statusMsg.textContent = "The passwords must match.";
+            statusMsg.style.display = "block";
+          }
+          return;
+        }
+        const submitBtn = activateForm.querySelector("button[type=submit]");
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Activating...";
+        }
+
+        try {
+          const formData = new FormData(activateForm);
+          const csrfToken = activateForm.querySelector("[name=csrfmiddlewaretoken]")?.value || "";
+          const response = await fetch(activateForm.action || window.location.href, {
+            method: "POST",
+            body: formData,
+            headers: {
+              "X-Requested-With": "XMLHttpRequest",
+              "Accept": "application/json",
+              "X-CSRFToken": csrfToken,
+            },
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) {
+            if (statusMsg) {
+              statusMsg.textContent = data.error || "The code is invalid or expired. Request a new code.";
+              statusMsg.style.display = "block";
+            }
+            return;
+          }
+          if (data.redirect) {
+            window.location.href = data.redirect;
+            return;
+          }
+        } catch (_) {
+          if (statusMsg) {
+            statusMsg.textContent = "Network error. Please try again.";
+            statusMsg.style.display = "block";
+          }
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Activate account";
+          }
+        }
+      });
+    }
+  })();
+</script>
+{% endif %}
 {% endblock %}
