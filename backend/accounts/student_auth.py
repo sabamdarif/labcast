@@ -9,7 +9,12 @@ from smtplib import SMTPException
 
 from django.contrib import messages
 from django.contrib.auth.hashers import check_password, make_password
-from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.password_validation import (
+    CommonPasswordValidator,
+    MinimumLengthValidator,
+    NumericPasswordValidator,
+    validate_password,
+)
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
@@ -36,6 +41,11 @@ SESSION_KEY = "student_account"
 CODE_LIFETIME = timedelta(minutes=15)
 CODE_ATTEMPTS = 5
 RESET_LIFETIME = timedelta(hours=1)
+PASSWORD_VALIDATORS = (
+    MinimumLengthValidator(min_length=8),
+    CommonPasswordValidator(),
+    NumericPasswordValidator(),
+)
 
 
 def student_memberships(request):
@@ -84,7 +94,7 @@ def _password(request):
         raise ValidationError("Use a password with at most 128 characters.")
     if password != request.POST.get("confirm_password", ""):
         raise ValidationError("The passwords must match.")
-    validate_password(password)
+    validate_password(password, password_validators=PASSWORD_VALIDATORS)
     return password
 
 

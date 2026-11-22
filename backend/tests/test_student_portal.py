@@ -8,13 +8,16 @@ from urllib.parse import urlparse
 from uuid import uuid4
 
 import pytest
+from django.contrib.auth.hashers import check_password
 from django.core import mail
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client
+from django.test import Client, RequestFactory
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import StudentAccount, User
+from accounts.student_auth import _password
 from attendance.models import Attendance
 from classes.models import (
     Batch,
@@ -150,7 +153,8 @@ def test_activation_code_expiry_and_password_reset_revoke_student_sessions(class
     reset_path = urlparse(str(mail.outbox[-1].body).splitlines()[-1]).path
     second = Client()
     assert second.get(reset_path).status_code == 200
-    new = {"password": NEW_PASSWORD, "confirm_password": NEW_PASSWORD}
+    new_password = "qevu4829"
+    new = {"password": new_password, "confirm_password": new_password}
     assert second.post(reset_path, new)["Location"] == reverse("students:login")
     assert second.post(reset_path, new).status_code == 410
     assert browser.get(join_url)["Location"].startswith(reverse("students:login"))
@@ -169,7 +173,7 @@ def test_activation_code_expiry_and_password_reset_revoke_student_sessions(class
             reverse("students:login"),
             {
                 "email": roster.email,
-                "password": NEW_PASSWORD,
+                "password": new_password,
                 "next": join_url,
             },
         )["Location"]
@@ -374,7 +378,8 @@ def test_exam_checks_follow_exact_draft_and_teacher_marks_final_answer(classroom
     assert other_participant.submissions.get().browser_check == "unchecked"
 
 
-def test_setup_send_code_ajax_and_roll_retention(classroom):
+@pytest.mark.parametrize("password", ["qevu4829", "paru2112093"])
+def test_setup_send_code_ajax_and_roll_retention(classroom, password):
     _, batch, _ = classroom
     batch.setup_token = "ajax-test-batch"
     batch.save(update_fields=["setup_token"])
@@ -397,6 +402,8 @@ def test_setup_send_code_ajax_and_roll_retention(classroom):
     reloaded = browser.get(setup)
     assert reloaded.status_code == 200
     assert 'value="R99"' in reloaded.content.decode()
+    assert reloaded.content.count(b'minlength="8"') == 2
+    assert b"Use at least 8 characters." in reloaded.content
 
     ajax_headers = {"x-requested-with": "XMLHttpRequest", "accept": "application/json"}
     bad_code = browser.post(
@@ -410,21 +417,41 @@ def test_setup_send_code_ajax_and_roll_retention(classroom):
 
     short_pw = browser.post(
         setup,
-        {"code": read_code(), "password": "short", "confirm_password": "short"},
+        {"code": read_code(), "password": "qevu482", "confirm_password": "qevu482"},
         headers=ajax_headers,
     )
     assert short_pw.status_code == 400
     assert short_pw.json()["ok"] is False
-    assert "at least 15" in short_pw.json()["error"]
+    assert "at least 8" in short_pw.json()["error"]
 
     activate = browser.post(
         setup,
-        {"code": read_code(), "password": PASSWORD, "confirm_password": PASSWORD},
+        {"code": read_code(), "password": password, "confirm_password": password},
         headers=ajax_headers,
     )
     assert activate.status_code == 200
     assert activate.json() == {"ok": True, "redirect": reverse("students:dashboard")}
     assert browser.get(reverse("students:dashboard")).status_code == 200
+    account = StudentAccount.objects.get(email="ada@example.test")
+    assert check_password(password, account.password)
+
+
+@pytest.mark.parametrize(
+    ("password", "confirmation", "error"),
+    [
+        ("password", "password", "too common"),
+        ("12345678", "12345678", "entirely numeric"),
+        ("x" * 129, "x" * 129, "at most 128"),
+        ("qevu4829", "different", "must match"),
+    ],
+)
+def test_student_password_rejects_weak_or_invalid_input(password, confirmation, error):
+    request = RequestFactory().post(
+        "/",
+        {"password": password, "confirm_password": confirmation},
+    )
+    with pytest.raises(ValidationError, match=error):
+        _password(request)
 
 
 def test_student_login_specific_error_cases(classroom):
@@ -461,12 +488,16 @@ def test_student_login_specific_error_cases(classroom):
     assert "not been activated" in resp_unactivated.json()["error"]
 
     from django.contrib.auth.hashers import make_password
+
     account = StudentAccount.objects.create(
         email="enrolled@example.test",
         password=make_password(PASSWORD),
     )
     student = batch.students.create(
-        roll_number="R88", name="Enrolled", email="enrolled@example.test", account=account,
+        roll_number="R88",
+        name="Enrolled",
+        email="enrolled@example.test",
+        account=account,
     )
 
     resp_wrong_pw = browser.post(
@@ -485,6 +516,3 @@ def test_student_login_specific_error_cases(classroom):
     )
     assert resp_banned.status_code == 400
     assert "banned by your teacher" in resp_banned.json()["error"]
-
-
-
