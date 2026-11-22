@@ -1,0 +1,35 @@
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Render one roster row for the batch page and saved student edits.
+{% endcomment %}
+<tr id="roster-row-{{ student.roll_number }}" data-student-id="{{ student.pk }}">
+  <td class="mono">{{ student.roll_number }}</td>
+  <td>{{ student.name }}</td>
+  <td>{{ student.email|default:"" }}</td>
+  <td>{% if student.account_id %}Active{% elif student.email %}Awaiting setup{% else %}Email needed{% endif %}</td>
+  <td id="roster-banned-cell-{{ student.roll_number }}">
+    {% if student.roll_number in banned_rolls %}<span class="badge badge-blocked">Banned</span>{% endif %}
+  </td>
+  <td>
+    <div class="flex gap-1 items-center" style="justify-content: flex-end;">
+      <button type="button" class="btn btn-sm btn-outline"
+        data-action="openEditStudentModal" data-arg0="{{ student.pk }}" data-arg1="{{ student.roll_number }}" data-arg2="{{ student.name }}" data-arg3="{{ student.email|default:'' }}">
+        <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Edit
+      </button>
+      <form method="post" action="{% url 'batch-ban' batch.pk %}" class="inline-form"
+        data-confirm="Ban {{ student.roll_number }} from this batch?">
+        {% csrf_token %}
+        <input type="hidden" name="roll_number" value="{{ student.roll_number }}">
+        <input type="hidden" name="reason" value="Banned from batch">
+        <button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i
+            class="fa-solid fa-shield-halved"></i> Ban</button>
+      </form>
+      <form method="post" action="{% url 'batch-student-delete' batch.pk student.pk %}" class="inline-form"
+        data-confirm="Remove {{ student.roll_number }} from the student list?">
+        {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i
+            class="fa-solid fa-trash"></i> Remove</button>
+      </form>
+    </div>
+  </td>
+</tr>

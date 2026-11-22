@@ -303,6 +303,7 @@ Batch management: student roster, classes, exams, and bans.
 
 
 <div id="batch-tab-roster" class="tab-panel">
+  <div id="student-edit-status" class="alert alert-success mb-3" role="status" hidden></div>
   <div class="card mb-3" style="max-width:560px">
     <div class="card-body">
       <form method="post" action="{% url 'batch-roster-upload' batch.pk %}" enctype="multipart/form-data">
@@ -346,36 +347,7 @@ Batch management: student roster, classes, exams, and bans.
         </thead>
         <tbody>
           {% for student in students %}
-          <tr id="roster-row-{{ student.roll_number }}">
-            <td class="mono">{{ student.roll_number }}</td>
-            <td>{{ student.name }}</td>
-            <td>{{ student.email|default:"" }}</td>
-            <td>{% if student.account_id %}Active{% elif student.email %}Awaiting setup{% else %}Email needed{% endif %}</td>
-            <td id="roster-banned-cell-{{ student.roll_number }}">
-              {% if student.roll_number in banned_rolls %}<span class="badge badge-blocked">Banned</span>{% endif %}
-            </td>
-            <td>
-              <div class="flex gap-1 items-center" style="justify-content: flex-end;">
-                <button type="button" class="btn btn-sm btn-outline"
-                  data-action="openEditStudentModal" data-arg0="{{ student.pk }}" data-arg1="{{ student.roll_number }}" data-arg2="{{ student.name }}" data-arg3="{{ student.email|default:'' }}">
-                  <i class="fa-solid fa-pen-to-square"></i> Edit
-                </button>
-                <form method="post" action="{% url 'batch-ban' batch.pk %}" class="inline-form"
-                  data-confirm="Ban {{ student.roll_number }} from this batch?">
-                  {% csrf_token %}
-                  <input type="hidden" name="roll_number" value="{{ student.roll_number }}">
-                  <input type="hidden" name="reason" value="Banned from batch">
-                  <button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i
-                      class="fa-solid fa-shield-halved"></i> Ban</button>
-                </form>
-                <form method="post" action="{% url 'batch-student-delete' batch.pk student.pk %}" class="inline-form"
-                  data-confirm="Remove {{ student.roll_number }} from the student list?">
-                  {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline btn-outline-danger"><i
-                      class="fa-solid fa-trash"></i> Remove</button>
-                </form>
-              </div>
-            </td>
-          </tr>
+          {% include "classes/student_row.html" %}
           {% endfor %}
         </tbody>
       </table>
@@ -544,6 +516,7 @@ Batch management: student roster, classes, exams, and bans.
     <div class="modal-body">
       <form id="edit-student-form" method="post" action="">
         {% csrf_token %}
+        <div id="edit-student-error" class="alert alert-error mb-3" role="alert" hidden></div>
         <div class="form-group">
           <label class="form-label" for="edit-student-roll">Roll number</label>
           <input type="text" id="edit-student-roll" name="roll_number" required class="form-input">
@@ -555,6 +528,7 @@ Batch management: student roster, classes, exams, and bans.
         <div class="form-group">
           <label class="form-label" for="edit-student-email">Email address</label>
           <input type="email" id="edit-student-email" name="email" class="form-input" placeholder="student@example.edu">
+          <p class="form-hint">Changing the email requires verification again through the batch setup link. Student history is kept.</p>
         </div>
         <div class="flex gap-1" style="justify-content: flex-end; margin-top: 1.25rem;">
           <button type="button" class="btn btn-outline" data-action="closeEditStudentModal">Cancel</button>
@@ -723,10 +697,13 @@ Batch management: student roster, classes, exams, and bans.
     var nameInput = document.getElementById('edit-student-name');
     var emailInput = document.getElementById('edit-student-email');
     if (modal && form && rollInput && nameInput && emailInput) {
+      if (form.querySelector('button[type="submit"]').disabled) return;
+      form.dataset.studentId = studentId;
       form.action = '/dashboard/batches/{{ batch.pk }}/students/' + studentId + '/edit/';
       rollInput.value = rollNumber;
       nameInput.value = name;
       emailInput.value = email || '';
+      document.getElementById('edit-student-error').hidden = true;
       modal.style.display = 'flex';
       nameInput.focus();
     }
@@ -754,6 +731,53 @@ Batch management: student roster, classes, exams, and bans.
     if (initialSem) {
       filterSemester(initialYear, initialSem);
     }
+
+    var editForm = document.getElementById('edit-student-form');
+    editForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      var button = editForm.querySelector('button[type="submit"]');
+      if (button.disabled) return;
+      var errorBox = document.getElementById('edit-student-error');
+      var statusBox = document.getElementById('student-edit-status');
+      errorBox.hidden = true;
+      statusBox.hidden = true;
+      button.disabled = true;
+      button.textContent = 'Saving...';
+
+      try {
+        var response = await fetch(editForm.action, {
+          method: 'POST',
+          headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'Accept': 'application/json'
+          },
+          body: new FormData(editForm)
+        });
+        var data = await response.json().catch(function () { return null; });
+        if (!response.ok || !data || data.status !== 'ok') {
+          throw new Error((data && data.message) || 'Could not save changes. Please try again.');
+        }
+        var row = document.querySelector(
+          '#batch-tab-roster tr[data-student-id="' + editForm.dataset.studentId + '"]'
+        );
+        var body = document.createElement('tbody');
+        body.innerHTML = data.row_html;
+        if (!row || !body.firstElementChild) {
+          throw new Error('Changes were saved. Reload the student list to see them.');
+        }
+        row.replaceWith(body.firstElementChild);
+        closeEditStudentModal();
+        switchBatchTab('roster');
+        statusBox.textContent = data.message;
+        statusBox.hidden = false;
+      } catch (error) {
+        errorBox.textContent = error.message || 'Could not save changes. Please try again.';
+        errorBox.hidden = false;
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Save changes';
+      }
+    });
 
     // Handle unban and class delete without full page reload
     document.addEventListener('submit', function (e) {

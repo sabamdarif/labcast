@@ -613,6 +613,71 @@ def reset_student(classroom):
     return batch, student, account
 
 
+@pytest.mark.parametrize("method", ["edit", "csv"])
+def test_corrected_student_email_can_verify_again_without_losing_history(reset_student, method):
+    batch, student, old_account = reset_student
+    room = LabClass.objects.create(
+        teacher=batch.teacher, batch=batch, name="Completed class", status=ClassStatus.ENDED,
+    )
+    attendance = Attendance.objects.create(
+        lab_class=room, student=student, roll_number=student.roll_number, name=student.name,
+    )
+    setup = reverse("students:setup", args=[batch.setup_token])
+    browser = Client()
+    browser.post(setup, {"action": "send", "email": student.email})
+    previous_code = read_code()
+    teacher = Client()
+    teacher.force_login(batch.teacher)
+    new_email = "corrected@example.test"
+    if method == "edit":
+        changed = teacher.post(reverse("batch-student-edit", args=[batch.pk, student.pk]), {
+            "roll_number": student.roll_number, "name": student.name, "email": new_email,
+        })
+    else:
+        content = f"roll,name,email\n{student.roll_number},{student.name},{new_email}\n".encode()
+        changed = teacher.post(reverse("batch-roster-upload", args=[batch.pk]), {
+            "roster": SimpleUploadedFile("roster.csv", content),
+        })
+    assert changed.status_code == 302
+    assert new_email.encode() in teacher.get(reverse("batch-detail", args=[batch.pk])).content
+    payload = {"password": NEW_PASSWORD, "confirm_password": NEW_PASSWORD}
+    headers = {"accept": "application/json"}
+    rejected = browser.post(setup, {**payload, "code": previous_code}, headers=headers)
+    assert rejected.status_code == 400
+    assert browser.post(
+        setup, {"action": "send", "email": new_email}, headers=headers,
+    ).status_code == 200
+    assert mail.outbox[-1].to == [new_email]
+    activated = browser.post(setup, {**payload, "code": read_code()}, headers=headers)
+    assert activated.json() == {"ok": True, "redirect": reverse("students:dashboard")}
+    student.refresh_from_db()
+    assert student.account is not None
+    assert student.account.email == new_email
+    assert student.account_id != old_account.pk
+    assert check_password(NEW_PASSWORD, student.account.password)
+    old_account.refresh_from_db()
+    assert old_account.email == "reset@example.test"
+    assert check_password(PASSWORD, old_account.password)
+    attendance.refresh_from_db()
+    assert attendance.student_id == student.pk
+    history = browser.get(reverse("students:class-history", args=[room.code]))
+    assert history.status_code == 200
+    assert b"Completed class" in history.content
+
+
+def test_student_email_correction_requires_owning_teacher(reset_student):
+    batch, student, account = reset_student
+    outsider = Client()
+    outsider.force_login(User.objects.create_user("outsider", is_teacher=True))
+    response = outsider.post(reverse("batch-student-edit", args=[batch.pk, student.pk]), {
+        "roll_number": student.roll_number, "name": student.name, "email": "different@example.test",
+    })
+    assert response.status_code == 404
+    student.refresh_from_db()
+    assert student.email == account.email
+    assert student.account_id == account.pk
+
+
 @pytest.mark.parametrize("failure", [
     "wrong_code", "expired_code", "exhausted_attempts", "other_browser", "weak_password",
 ])

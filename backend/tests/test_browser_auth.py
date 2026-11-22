@@ -138,6 +138,62 @@ def test_student_setup_posts_to_setup_url_and_sets_or_resets_password(
     assert account.session_version == (2 if activated else 1)
 
 
+def test_student_edits_stay_on_roster_without_reloading(browser_teacher, browser_page, monkeypatch):
+    from django.contrib.auth.hashers import make_password
+
+    from accounts.models import StudentAccount
+    from classes.models import Batch
+
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    page, _, origin = browser_page
+    batch = Batch.objects.create(teacher=browser_teacher, name="Student edits")
+    account = StudentAccount.objects.create(
+        email="ada@example.test", password=make_password(PASSWORD),
+    )
+    student = batch.students.create(
+        roll_number="101", name="Ada", email=account.email, account=account,
+    )
+    batch.students.create(roll_number="102", name="Other", email="other@example.test")
+    sign_in(page, origin, browser_teacher)
+    url = origin + reverse("batch-detail", args=[batch.pk]) + "#roster"
+    page.goto(url)
+    page.evaluate("window.studentEditMarker = 'no-reload'")
+    row = page.locator(f'tr[data-student-id="{student.pk}"]')
+    row.get_by_role("button", name="Edit", exact=True).click()
+    page.locator("#edit-student-name").fill("Ada Updated")
+    page.locator("#edit-student-email").fill("other@example.test")
+    with page.expect_response(lambda response: response.request.method == "POST") as rejected:
+        page.get_by_role("button", name="Save changes", exact=True).click()
+    assert rejected.value.status == 400
+    page.locator("#edit-student-error").wait_for(state="visible")
+    assert "already assigned" in page.locator("#edit-student-error").inner_text()
+    assert page.locator("#edit-student-name").input_value() == "Ada Updated"
+    assert page.evaluate("window.studentEditMarker") == "no-reload"
+    assert page.url == url
+    assert page.locator("#edit-student-modal").is_visible()
+
+    page.locator("#edit-student-roll").fill("101-A")
+    page.locator("#edit-student-email").fill("corrected@example.test")
+    with page.expect_response(lambda response: response.request.method == "POST") as saved:
+        page.get_by_role("button", name="Save changes", exact=True).click()
+    assert saved.value.status == 200
+    page.locator("#student-edit-status").wait_for(state="visible")
+    assert page.evaluate("window.studentEditMarker") == "no-reload"
+    assert page.url == url
+    assert page.locator("#batch-tab-roster").is_visible()
+    assert not page.locator("#batch-tab-classes").is_visible()
+    assert not page.locator("#edit-student-modal").is_visible()
+    assert "corrected@example.test" in row.inner_text()
+    assert "Awaiting setup" in row.inner_text()
+    row.get_by_role("button", name="Edit", exact=True).click()
+    assert page.locator("#edit-student-roll").input_value() == "101-A"
+    assert page.locator("#edit-student-name").input_value() == "Ada Updated"
+    assert page.locator("#edit-student-email").input_value() == "corrected@example.test"
+    student.refresh_from_db()
+    assert student.email == "corrected@example.test"
+    assert student.account_id is None
+
+
 @pytest.mark.parametrize("room_kind", ["class", "exam"])
 @pytest.mark.parametrize("reduced_motion", ["no-preference", "reduce"])
 def test_room_link_highlights_portal_and_returns_after_login(

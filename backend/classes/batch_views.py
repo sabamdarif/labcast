@@ -1,11 +1,8 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-"""
-Batch management: cohorts, their CSV rosters, and roll-number bans.
+"""Manage batches, roster emails, and roll-number bans.
 
-A batch is a teacher's student group (e.g. "2025-29"). Its roster is uploaded
-once and every class in the batch draws from it, so the teacher does not
-re-enter the same students each session.
+Changing a roster email requires setup again without changing shared credentials.
 """
 
 from django.contrib import messages
@@ -15,13 +12,14 @@ from django.db import transaction
 from django.db.models import Count, Q, QuerySet
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.views.generic import View
 
 from accounts.views import TeacherRequiredMixin
 from classes.forms import BatchForm, RosterUploadForm
-from classes.models import Batch, BatchStudent, ClassStatus, LabClass
+from classes.models import Batch, BatchStudent, ClassStatus, LabClass, StudentSetupCode
 from classes.roster import parse_roster
 from exams.forms import ExamCreateForm
 from security.models import BannedRoll
@@ -60,22 +58,26 @@ def _ingest(batch: Batch, upload) -> tuple[int, list[str], str]:
         email_owners = {student.email: student.roll_number for student in existing.values()
                         if student.email}
         students = []
+        changed_students = []
         for row in parsed.rows:
             roll = row["roll_number"]
             previous = existing.get(roll)
             email = row.get("email", previous.email if previous else "")
-            if previous and previous.account_id and email != previous.email:
-                return 0, parsed.warnings, f"{roll} already has an account with another email."
             if email and email_owners.setdefault(email, roll) != roll:
                 return 0, parsed.warnings, f"Email {email} is already assigned to another roll."
+            email_changed = previous is not None and email != previous.email
+            if previous and email_changed:
+                changed_students.append(previous.pk)
             students.append(BatchStudent(
                 batch=batch, roll_number=roll, name=row["name"], email=email, is_enrolled=True,
+                account_id=previous.account_id if previous and not email_changed else None,
             ))
         BatchStudent.objects.bulk_create(
             students, batch_size=500, update_conflicts=True,
-            update_fields=["name", "email", "is_enrolled"],
+            update_fields=["name", "email", "is_enrolled", "account"],
             unique_fields=["batch", "roll_number"],
         )
+        StudentSetupCode.objects.filter(student_id__in=changed_students).delete()
     return len(parsed.rows), parsed.warnings, ""
 
 
@@ -278,22 +280,29 @@ class BatchStudentDeleteView(TeacherRequiredMixin, View):
 
 
 class BatchStudentEditView(TeacherRequiredMixin, View):
-    """Update a student's roll number, name, or email."""
+    """Update a roster entry without leaving the student list."""
 
+    def _error(self, request, batch, message):
+        if _is_json_request(request):
+            return JsonResponse({"status": "error", "message": message}, status=400)
+        messages.error(request, message)
+        return redirect(reverse("batch-detail", args=[batch.pk]) + "#roster")
+
+    @transaction.atomic
     def post(self, request, pk, student_id):  # type: ignore[override]
-        batch = _teacher_batch(request, pk)
-        student = get_object_or_404(BatchStudent, batch=batch, pk=student_id)
+        batch = get_object_or_404(Batch.objects.select_for_update(), pk=pk, teacher=request.user)
+        student = get_object_or_404(
+            BatchStudent.objects.select_for_update(), batch=batch, pk=student_id,
+        )
         roll = request.POST.get("roll_number", "").strip()
         name = request.POST.get("name", "").strip()
         email = request.POST.get("email", "").strip().lower()
 
         if not roll or not name:
-            messages.error(request, "Roll number and name are required.")
-            return redirect("batch-detail", pk=batch.pk)
+            return self._error(request, batch, "Roll number and name are required.")
 
         if len(roll) > 50 or len(name) > 200:
-            messages.error(request, "Roll number or name is too long.")
-            return redirect("batch-detail", pk=batch.pk)
+            return self._error(request, batch, "Roll number or name is too long.")
 
         if (
             roll != student.roll_number
@@ -301,22 +310,15 @@ class BatchStudentEditView(TeacherRequiredMixin, View):
             .exclude(pk=student.pk)
             .exists()
         ):
-            messages.error(request, f"Roll number {roll} already exists in this batch.")
-            return redirect("batch-detail", pk=batch.pk)
+            return self._error(request, batch, f"Roll number {roll} already exists in this batch.")
 
         if email:
             if len(email) > 254:
-                messages.error(request, "Email must be 254 characters or fewer.")
-                return redirect("batch-detail", pk=batch.pk)
+                return self._error(request, batch, "Email must be 254 characters or fewer.")
             try:
                 validate_email(email)
             except ValidationError:
-                messages.error(request, "Enter a valid email address.")
-                return redirect("batch-detail", pk=batch.pk)
-
-        if student.account_id and email != (student.email or "").lower():
-            messages.error(request, f"{roll} already has an account with another email.")
-            return redirect("batch-detail", pk=batch.pk)
+                return self._error(request, batch, "Enter a valid email address.")
 
         if (
             email
@@ -325,17 +327,31 @@ class BatchStudentEditView(TeacherRequiredMixin, View):
             .exclude(pk=student.pk)
             .exists()
         ):
-            messages.error(
-                request, f"Email {email} is already assigned to another student in this batch."
+            return self._error(
+                request, batch,
+                f"Email {email} is already assigned to another student in this batch.",
             )
-            return redirect("batch-detail", pk=batch.pk)
 
         student.roll_number = roll
         student.name = name
+        email_changed = email != (student.email or "").lower()
+        if email_changed:
+            student.account = None
+            StudentSetupCode.objects.filter(student=student).delete()
         student.email = email
-        student.save(update_fields=["roll_number", "name", "email"])
-        messages.success(request, f"Updated student {roll}.")
-        return redirect("batch-detail", pk=batch.pk)
+        student.save(update_fields=["roll_number", "name", "email", "account"])
+        message = f"Updated student {roll}."
+        if email_changed and email:
+            message += " Use the batch setup link to verify the new email."
+        if _is_json_request(request):
+            row_html = render_to_string("classes/student_row.html", {
+                "batch": batch,
+                "student": student,
+                "banned_rolls": set(batch.bans.values_list("roll_number", flat=True)),
+            }, request=request)
+            return JsonResponse({"status": "ok", "message": message, "row_html": row_html})
+        messages.success(request, message)
+        return redirect(reverse("batch-detail", args=[batch.pk]) + "#roster")
 
 
 def _is_json_request(request) -> bool:

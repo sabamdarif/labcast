@@ -289,6 +289,12 @@ email on the LAN.
     21CS022,Ali Raza,ali@college.example
     ```
 
+   Use **Edit** in the student list or re-upload the CSV to correct an email,
+   including after activation. Edits save in place without leaving **Student List**;
+   validation errors stay in the edit dialog. The student must verify the new email through
+   the batch setup link before accessing that batch again. History stays with
+   the roster row. Other batch enrollments and the old account are unchanged.
+
 2. **Set up or reset student accounts.** Open **Student List** in the batch and
    choose **Create setup link**. Share the link with the batch. Students
    enter their roster email, verify the six-digit code sent to that address,

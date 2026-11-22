@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-"""
-Batches: CSV roster ingestion, roll-number admission, bans, and attendance.
-
-This is the replacement for the old device/IP identity layer, so it covers both
-the parser in isolation and the full upload -> join -> attendance path.
-"""
+"""Test roster imports, email corrections, batch access, and attendance."""
 
 import datetime
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import StudentAccount, User
+from accounts.student_auth import SESSION_KEY, student_memberships
 from attendance.models import Attendance
-from classes.models import Batch, BatchStudent, ClassStatus, LabClass
+from classes.models import Batch, BatchStudent, ClassStatus, LabClass, StudentSetupCode
 from classes.roster import parse_roster
 from security.models import BannedRoll
 
@@ -402,7 +400,7 @@ def test_edit_student_name_and_roll(client):
         {"roll_number": "101-A", "name": "New Name", "email": "new@example.com"},
     )
     assert response.status_code == 302
-    assert response.url == reverse("batch-detail", kwargs={"pk": batch.pk})
+    assert response.url == reverse("batch-detail", kwargs={"pk": batch.pk}) + "#roster"
     student.refresh_from_db()
     assert student.roll_number == "101-A"
     assert student.name == "New Name"
@@ -422,49 +420,188 @@ def test_edit_student_duplicate_roll_rejected(client):
         {"roll_number": "101", "name": "Student Two Renamed"},
     )
     assert response.status_code == 302
+    assert response.url == reverse("batch-detail", args=[batch.pk]) + "#roster"
     student2.refresh_from_db()
     assert student2.roll_number == "102"
     assert student2.name == "Student Two"
 
 
 @pytest.mark.django_db
-def test_edit_student_duplicate_email_rejected(client):
+@pytest.mark.parametrize("header", [
+    {"x-requested-with": "XMLHttpRequest"}, {"accept": "application/json"},
+])
+def test_ajax_student_edit_returns_updated_escaped_roster_row(client, header):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    student = batch.students.create(roll_number="101", name="Old Name")
+    client.force_login(teacher)
+    response = client.post(reverse("batch-student-edit", args=[batch.pk, student.pk]), {
+        "roll_number": "101-A", "name": 'Ada <script>alert("test")</script>',
+        "email": "Ada@Example.com",
+    }, headers=header)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "ok"
+    assert "verify the new email" in data["message"]
+    assert f'data-student-id="{student.pk}"' in data["row_html"]
+    assert 'id="roster-row-101-A"' in data["row_html"]
+    assert 'data-arg1="101-A"' in data["row_html"]
+    assert "ada@example.com" in data["row_html"]
+    assert "Awaiting setup" in data["row_html"]
+    assert '<script>alert("test")</script>' not in data["row_html"]
+    assert "&lt;script&gt;" in data["row_html"]
+    student.refresh_from_db()
+    assert student.roll_number == "101-A"
+    assert student.email == "ada@example.com"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("changes", "error"), [
+    ({"roll_number": ""}, "required"),
+    ({"name": ""}, "required"),
+    ({"roll_number": "r" * 51}, "too long"),
+    ({"name": "n" * 201}, "too long"),
+    ({"roll_number": "102"}, "already exists"),
+    ({"email": "e" * 255}, "254 characters"),
+    ({"email": "not-an-email"}, "valid email"),
+    ({"email": "other@example.com"}, "already assigned"),
+])
+def test_ajax_student_edit_validation_preserves_roster_account(client, changes, error):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    account = StudentAccount.objects.create(email="ada@example.com", password="hash")
+    student = batch.students.create(
+        roll_number="101", name="Ada", email=account.email, account=account,
+    )
+    batch.students.create(roll_number="102", name="Other", email="other@example.com")
+    client.force_login(teacher)
+    response = client.post(reverse("batch-student-edit", args=[batch.pk, student.pk]), {
+        "roll_number": "101", "name": "Ada", "email": account.email, **changes,
+    }, headers={"accept": "application/json"})
+    assert response.status_code == 400
+    assert response.json()["status"] == "error"
+    assert error in response.json()["message"]
+    student.refresh_from_db()
+    assert student.roll_number == "101"
+    assert student.name == "Ada"
+    assert student.email == account.email
+    assert student.account_id == account.pk
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("activated", [False, True])
+@pytest.mark.parametrize("method", ["edit", "csv"])
+def test_update_student_duplicate_email_rejected(client, activated, method):
     teacher = _teacher()
     batch = _batch(teacher)
     BatchStudent.objects.create(
         batch=batch, roll_number="101", name="Student One", email="one@example.com",
     )
+    account = StudentAccount.objects.create(email="two@example.com", password="hash") if (
+        activated
+    ) else None
     student2 = BatchStudent.objects.create(
         batch=batch, roll_number="102", name="Student Two", email="two@example.com",
+        account=account,
     )
     client.force_login(teacher)
 
-    response = client.post(
-        reverse("batch-student-edit", kwargs={"pk": batch.pk, "student_id": student2.pk}),
-        {"roll_number": "102", "name": "Student Two", "email": "one@example.com"},
-    )
+    if method == "edit":
+        response = client.post(
+            reverse("batch-student-edit", kwargs={"pk": batch.pk, "student_id": student2.pk}),
+            {"roll_number": "102", "name": "Student Two", "email": "one@example.com"},
+        )
+    else:
+        response = client.post(reverse("batch-roster-upload", args=[batch.pk]), {
+            "roster": _csv("roll,name,email\n102,Student Two,one@example.com\n"),
+        })
     assert response.status_code == 302
     student2.refresh_from_db()
     assert student2.email == "two@example.com"
+    assert student2.account_id == (account.pk if account else None)
 
 
 @pytest.mark.django_db
-def test_edit_student_account_email_mismatch_rejected(client):
+@pytest.mark.parametrize("method", ["edit", "csv"])
+def test_correct_activated_student_email_requires_setup_and_keeps_other_batches(client, method):
     teacher = _teacher()
     batch = _batch(teacher)
     account = StudentAccount.objects.create(email="active@example.com", password="hash")
     student = BatchStudent.objects.create(
         batch=batch, roll_number="101", name="Student", email="active@example.com", account=account,
     )
+    other_batch = _batch(_teacher("another_teacher"))
+    other_student = other_batch.students.create(
+        roll_number="201", name="Student", email=account.email, account=account,
+    )
+    room = LabClass.objects.create(teacher=teacher, batch=batch, name="Past class")
+    attendance = Attendance.objects.create(
+        lab_class=room, student=student, roll_number=student.roll_number, name=student.name,
+    )
+    StudentSetupCode.objects.create(
+        student=student, digest="pending-code", expires_at=timezone.now(),
+    )
+    browser = Client()
+    session = browser.session
+    session[SESSION_KEY] = {"id": account.pk, "version": account.session_version}
+    session.save()
+    assert student_memberships(browser.get(reverse("students:dashboard")).wsgi_request).filter(
+        pk=student.pk,
+    ).exists()
     client.force_login(teacher)
 
-    response = client.post(
-        reverse("batch-student-edit", kwargs={"pk": batch.pk, "student_id": student.pk}),
-        {"roll_number": "101", "name": "Student", "email": "different@example.com"},
-    )
+    if method == "edit":
+        response = client.post(
+            reverse("batch-student-edit", kwargs={"pk": batch.pk, "student_id": student.pk}),
+            {"roll_number": "101", "name": "Student", "email": "Different@Example.com"},
+        )
+    else:
+        response = client.post(reverse("batch-roster-upload", args=[batch.pk]), {
+            "roster": _csv("roll,name,email\n101,Student,Different@Example.com\n"),
+        })
     assert response.status_code == 302
     student.refresh_from_db()
-    assert student.email == "active@example.com"
+    assert student.email == "different@example.com"
+    assert student.account_id is None
+    assert student.is_enrolled
+    assert not StudentSetupCode.objects.filter(student=student).exists()
+    account.refresh_from_db()
+    assert account.email == "active@example.com"
+    assert account.password == "hash"
+    assert account.session_version == 1
+    other_student.refresh_from_db()
+    assert other_student.email == account.email
+    assert other_student.account_id == account.pk
+    attendance.refresh_from_db()
+    assert attendance.student_id == student.pk
+    memberships = student_memberships(browser.get(reverse("students:dashboard")).wsgi_request)
+    assert not memberships.filter(pk=student.pk).exists()
+    assert memberships.filter(pk=other_student.pk).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("method", ["edit", "csv", "csv_without_email"])
+def test_unchanged_roster_email_keeps_activated_account(client, method):
+    teacher = _teacher()
+    batch = _batch(teacher)
+    account = StudentAccount.objects.create(email="active@example.com", password="hash")
+    student = batch.students.create(
+        roll_number="101", name="Student", email=account.email, account=account,
+    )
+    client.force_login(teacher)
+    if method == "edit":
+        client.post(reverse("batch-student-edit", args=[batch.pk, student.pk]), {
+            "roll_number": "101-A", "name": "New name", "email": "Active@Example.com",
+        })
+    else:
+        content = "roll,name\n101,New name\n" if method == "csv_without_email" else (
+            "roll,name,email\n101,New name,Active@Example.com\n"
+        )
+        client.post(reverse("batch-roster-upload", args=[batch.pk]), {"roster": _csv(content)})
+    student.refresh_from_db()
+    assert student.email == account.email
+    assert student.account_id == account.pk
+    assert student.name == "New name"
 
 
 @pytest.mark.django_db
