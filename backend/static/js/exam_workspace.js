@@ -360,7 +360,7 @@
     window.switchDrawerTab("results");
     if (resultStatusBanner) {
       resultStatusBanner.innerHTML =
-        '<div class="text-xs text-muted"><i class="fa-solid fa-rotate-right fa-spin"></i> Running test cases...</div>';
+        '<div class="results-loading-state"><i class="fa-solid fa-rotate-right fa-spin"></i><span>Running test cases...</span></div>';
     }
     if (runStatus) runStatus.textContent = "Testing…";
     if (runBtn) {

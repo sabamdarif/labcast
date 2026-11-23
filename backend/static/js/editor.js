@@ -933,6 +933,7 @@
       if (videoContainer) videoContainer.style.display = "none";
       if (challengeSpecsContainer)
         challengeSpecsContainer.style.display = "block";
+      setChallengeMode("challenge");
     } else {
       if (tabBtnStream) tabBtnStream.classList.add("active");
       if (tabBtnChallenge) tabBtnChallenge.classList.remove("active");
@@ -1116,7 +1117,7 @@
     window.switchDrawerTab("results");
     if (resultStatusBanner) {
       resultStatusBanner.innerHTML =
-        '<div class="text-xs text-muted"><i class="fa-solid fa-rotate-right fa-spin"></i> Running test cases...</div>';
+        '<div class="results-loading-state"><i class="fa-solid fa-rotate-right fa-spin"></i><span>Running test cases...</span></div>';
     }
     if (runStatus) runStatus.textContent = "Testing…";
     if (runBtn) {

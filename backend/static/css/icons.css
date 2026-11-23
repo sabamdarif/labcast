@@ -25,6 +25,20 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+@keyframes fa-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.fa-spin {
+  animation: fa-spin 1s infinite linear;
+  transform-origin: center center;
+}
+
 
 .fa-solid:not(:last-child),
 .fas:not(:last-child),
