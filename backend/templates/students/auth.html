@@ -15,7 +15,7 @@ Student batch activation and password recovery.
   {% if stage == "setup" %}
   <h1>Set up your account</h1>
   <p>{{ batch.name }}</p>
-  <p>Enter your roster email and verify the code from your inbox to set or reset your password.</p>
+  <p>Enter your registered student email and verify the code from your inbox to set or reset your password.</p>
   <div id="setup-status-message" class="alert alert-error mb-3" style="display:none;" role="alert"></div>
   <form method="post" id="setup-send-form">
     {% csrf_token %}

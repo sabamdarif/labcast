@@ -58,7 +58,7 @@ document.addEventListener("DOMContentLoaded", function () {
       if (portalTitle) portalTitle.textContent = "Student Sign In";
       if (portalSubtitle)
         portalSubtitle.textContent =
-          "Sign in with the email on your batch roster";
+          "Sign in with your registered student email";
       if (navRoleToggle) navRoleToggle.textContent = "Teacher Sign In";
     }
   }

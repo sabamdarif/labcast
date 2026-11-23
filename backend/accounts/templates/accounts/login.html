@@ -23,12 +23,6 @@ Student and teacher sign-in with feedback when a room link requires login.
         </span>
         <span class="portal-brand__text">LabCast</span>
       </a>
-
-      <div class="portal-nav__actions">
-        <button type="button" class="portal-nav-link" id="nav-role-toggle">
-          {% if active_role == 'teacher' %}Student Access{% else %}Teacher Sign In{% endif %}
-        </button>
-      </div>
     </div>
   </header>
 
@@ -71,7 +65,7 @@ Student and teacher sign-in with feedback when a room link requires login.
             {% if active_role == 'teacher' %}
               Sign in with your instructor account to broadcast and manage classes
             {% else %}
-              Sign in with the email on your batch roster
+              Sign in with your registered student email
             {% endif %}
           </p>
         </div>
