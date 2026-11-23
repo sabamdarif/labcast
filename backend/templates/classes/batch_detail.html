@@ -320,14 +320,17 @@ Batch management: student roster, classes, exams, and bans.
 
   <div class="card card-body mb-3">
     <h2>Student account setup</h2>
-    <p>Share one link with this batch. Students verify their roster email to set or reset their password.</p>
     {% if batch.setup_token %}
-      <label class="form-label" for="batch-setup-url">Batch setup link</label>
-      <input class="form-input mb-3" id="batch-setup-url" readonly value="{{ request.scheme }}://{{ request.get_host }}{% url 'students:setup' batch.setup_token %}">
+      <div class="flex items-center gap-1 mb-3">
+        <input class="form-input" id="batch-setup-url" readonly value="{{ request.scheme }}://{{ request.get_host }}{% url 'students:setup' batch.setup_token %}" style="flex: 1;" data-action="select" title="Click to copy URL">
+        <button type="button" class="btn btn-outline" id="btn-copy-setup-url" data-action="copySetupUrl">
+          <i class="fa-solid fa-copy"></i> <span>Copy Link</span>
+        </button>
+      </div>
     {% endif %}
     <form method="post" action="{% url 'batch-setup-link' batch.pk %}">
       {% csrf_token %}
-      <button type="submit" class="btn btn-outline btn-sm">{% if batch.setup_token %}Replace setup link{% else %}Create setup link{% endif %}</button>
+      <button type="submit" class="btn btn-outline btn-sm">{% if batch.setup_token %}Generate New Link{% else %}Create setup link{% endif %}</button>
     </form>
   </div>
 
@@ -542,6 +545,35 @@ Batch management: student roster, classes, exams, and bans.
 <script nonce="{{ csp_nonce }}">
   var activeYear = '{{ current_year }}';
   var activeSem = '{{ current_semester }}';
+
+  function copySetupUrl() {
+    var input = document.getElementById('batch-setup-url');
+    if (!input || !input.value) return;
+
+    function onCopied() {
+      var btn = document.getElementById('btn-copy-setup-url');
+      if (!btn) return;
+      btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Copied!</span>';
+      setTimeout(function () {
+        btn.innerHTML = '<i class="fa-solid fa-copy"></i> <span>Copy Link</span>';
+      }, 2000);
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(input.value).then(onCopied).catch(function () {
+        input.select();
+        input.setSelectionRange(0, 99999);
+        document.execCommand('copy');
+        onCopied();
+      });
+    } else {
+      input.select();
+      input.setSelectionRange(0, 99999);
+      document.execCommand('copy');
+      onCopied();
+    }
+  }
+  window.copySetupUrl = copySetupUrl;
 
   function switchBatchTab(tabName) {
     var panels = document.querySelectorAll('.tab-panel');

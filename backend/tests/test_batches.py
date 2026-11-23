@@ -692,3 +692,25 @@ def test_batch_detail_post_default_semester(client):
     cls = LabClass.objects.filter(batch=batch).latest("created_at")
     assert cls.semester is not None
     assert cls.academic_year is not None
+
+
+@pytest.mark.django_db
+def test_batch_setup_link_ui_rendering(client):
+    teacher = _teacher("setup_ui_teacher")
+    batch = Batch.objects.create(
+        teacher=teacher, name="2025-29", setup_token="test-setup-token-123"
+    )
+    client.force_login(teacher)
+
+    response = client.get(reverse("batch-detail", kwargs={"pk": batch.pk}))
+    assert response.status_code == 200
+    content = response.content.decode()
+
+    assert "Share one link with this batch" not in content
+    assert "Batch setup link" not in content
+    assert "Replace setup link" not in content
+    assert "Generate New Link" in content
+    assert "Copy Link" in content
+    assert 'id="btn-copy-setup-url"' in content
+    assert 'data-action="copySetupUrl"' in content
+
