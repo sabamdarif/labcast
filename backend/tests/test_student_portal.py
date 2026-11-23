@@ -818,6 +818,10 @@ def test_student_dashboard_ui_layout_and_active_session_card(reset_student):
     assert "Join Class" in content
     assert f"OS Kernel Lab · {batch.name}" not in content
     assert 'class="form-input room-code-field"' in content
+    assert f">{account.email}</span>" in content
+    assert f"Roll: {student.roll_number}" in content
+    assert "Log Out" in content
+    assert "fa-right-from-bracket" in content
 
 
 def test_student_cannot_join_class_from_another_batch(reset_student):

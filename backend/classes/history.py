@@ -69,7 +69,7 @@ class StudentDashboardView(View):
     def get(self, request):
         if not current_account(request):
             return student_login_redirect(request)
-        memberships = _available_memberships(request).select_related("batch")
+        memberships = _available_memberships(request).select_related("batch", "account")
         batches = memberships.values("batch_id")
         rooms = LabClass.objects.filter(batch_id__in=batches).select_related("batch")
         enrolled = LabClass.enrolled_students.through.objects.filter(
