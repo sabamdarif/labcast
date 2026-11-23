@@ -102,16 +102,6 @@ Shared page shell, local assets, and account navigation.
               <span>Log Out</span>
             </button>
           </form>
-          {% if lab_class and state == "joined" and not practice %}
-          <div class="profile-dropdown__divider"></div>
-          <form method="post" action="{% url 'classes:leave' lab_class.code %}" class="profile-dropdown__form">
-            {% csrf_token %}
-            <button type="submit" class="profile-dropdown__action profile-dropdown__action-danger" role="menuitem" title="Leave Class">
-              <i class="fa-solid fa-right-from-bracket"></i>
-              <span>Leave Class</span>
-            </button>
-          </form>
-          {% endif %}
         </div>
       </div>
       {% elif participant %}
