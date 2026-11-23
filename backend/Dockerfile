@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 # Build the application and static files into an immutable image.
-FROM python:3.14-slim AS app
+FROM python:3.15-slim AS app
 
 COPY --from=ghcr.io/astral-sh/uv:0.12.2 /uv /uvx /usr/local/bin/
 WORKDIR /app
