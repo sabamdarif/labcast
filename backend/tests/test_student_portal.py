@@ -792,3 +792,57 @@ def test_setup_reset_invalidates_previously_issued_reset_link(reset_student):
     account.refresh_from_db()
     assert account.reset_digest == ""
     assert account.reset_expires_at is None
+
+
+def test_student_dashboard_ui_layout_and_active_session_card(reset_student):
+    batch, student, account = reset_student
+    room = LabClass.objects.create(
+        teacher=batch.teacher, batch=batch, name="OS Kernel Lab", status=ClassStatus.ACTIVE,
+    )
+    browser = Client()
+    session = browser.session
+    session["student_account"] = {"id": account.pk, "version": account.session_version}
+    session.save()
+
+    response = browser.get(reverse("students:dashboard"))
+    assert response.status_code == 200
+    content = response.content.decode()
+
+    assert ">My dashboard</a>" not in content
+    assert f"{student.name} · {batch.name}" in content
+    assert "live-banner" in content
+    assert "Live now" in content
+    assert "OS Kernel Lab" in content
+    assert f"#{room.code}" in content
+    assert f'href="{reverse("classes:join", args=[room.code])}"' in content
+    assert "Join Class" in content
+    assert f"OS Kernel Lab · {batch.name}" not in content
+    assert 'class="form-input room-code-field"' in content
+
+
+def test_student_cannot_join_class_from_another_batch(reset_student):
+    batch, student, account = reset_student
+    teacher = batch.teacher
+    other_batch = Batch.objects.create(teacher=teacher, name="Other Batch 2026")
+    other_room = LabClass.objects.create(
+        teacher=teacher, batch=other_batch, name="Compiler Lab", status=ClassStatus.ACTIVE,
+    )
+    browser = Client()
+    session = browser.session
+    session["student_account"] = {"id": account.pk, "version": account.session_version}
+    session.save()
+
+    dashboard = browser.get(reverse("students:dashboard"))
+    assert dashboard.status_code == 200
+    assert "Compiler Lab" not in dashboard.content.decode()
+
+    response = browser.get(reverse("classes:join", args=[other_room.code]))
+    assert response.status_code == 403
+    assert b"This class is unavailable to your account." in response.content
+
+    post_resp = browser.post(
+        reverse("classes:join-by-code"), {"code": other_room.code}, follow=True,
+    )
+    assert post_resp.status_code == 403
+    assert b"This class is unavailable to your account." in post_resp.content
+

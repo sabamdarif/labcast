@@ -1,8 +1,41 @@
 /* SPDX-License-Identifier: MIT
  * SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
- * Student dashboard contribution graph.
+ * Student dashboard contribution graph, room code form, and active session styles.
  */
-.room-code-field { width: 8rem; }
+.room-code-field {
+    width: 12rem;
+    padding: 0.625rem 0.875rem;
+    font-size: 1.125rem;
+    font-family: var(--font-mono, monospace);
+    font-weight: 600;
+    letter-spacing: 0.12em;
+}
+.room-code-btn {
+    padding: 0.625rem 1.25rem;
+    font-size: 0.9375rem;
+}
+.pulse-dot {
+    display: inline-block;
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background-color: currentColor;
+    animation: pulse-dot-anim 1.6s ease-in-out infinite;
+}
+@keyframes pulse-dot-anim {
+    0% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.35;
+        transform: scale(0.8);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
 .heatmap-scroll { overflow-x: auto; }
 .solve-heatmap, .heatmap-months {
     display: grid;

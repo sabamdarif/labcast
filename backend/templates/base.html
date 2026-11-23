@@ -79,8 +79,6 @@ Shared page shell, local assets, and account navigation.
       </div>
       {% elif student_profile or student or request.session.student_account %}
       {% firstof student_profile student as profile %}
-      <a href="{% url 'students:dashboard' %}" class="btn btn-sm btn-outline">My dashboard</a>
-
       <div class="profile-dropdown">
         <button type="button" class="profile-dropdown__trigger" id="profile-dropdown-trigger" aria-expanded="false" aria-haspopup="true" aria-label="Student profile menu" title="{% if student %}You are in this class as {{ profile.name }} ({{ profile.roll_number }}){% else %}Student account{% endif %}">
           <div class="user-avatar">{{ profile.name|default:"Student"|slice:":1"|upper }}</div>
@@ -91,6 +89,7 @@ Shared page shell, local assets, and account navigation.
             <div class="profile-dropdown__details">
               <span class="profile-dropdown__name">{{ profile.name }}</span>
               <span class="profile-dropdown__meta mono">Roll: {{ profile.roll_number }}</span>
+              {% if profile.batch %}<span class="profile-dropdown__meta">{{ profile.batch.name }}</span>{% endif %}
             </div>
           </div>
           <form method="post" action="{% url 'students:logout' %}" class="profile-dropdown__form">
