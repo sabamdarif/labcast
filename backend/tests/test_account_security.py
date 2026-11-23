@@ -344,3 +344,21 @@ def test_google_identity_must_be_linked_before_it_can_sign_in(rf, settings):
         linked.lookup()
         assert linked.is_existing
         assert linked.user == teacher
+
+
+def test_account_settings_layout_renders_profile_dropdown(client):
+    teacher = User.objects.create_user(
+        "nav-teacher", email="navteacher@example.test", password=PASSWORD, is_teacher=True,
+    )
+    client.force_login(teacher)
+    response = client.get("/accounts/settings/")
+    assert response.status_code == 200
+    content = response.content.decode()
+
+    assert '<a href="/dashboard/">Dashboard</a>' not in content
+    assert 'class="profile-dropdown"' in content
+    assert 'class="profile-dropdown__trigger"' in content
+    assert 'id="profile-dropdown-trigger"' in content
+    assert 'class="profile-dropdown__name">navteacher@example.test</span>' in content
+    assert 'class="user-avatar">N</div>' in content
+

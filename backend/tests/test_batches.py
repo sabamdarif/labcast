@@ -709,8 +709,10 @@ def test_batch_setup_link_ui_rendering(client):
     assert "Share one link with this batch" not in content
     assert "Batch setup link" not in content
     assert "Replace setup link" not in content
+    assert "Rows are added or updated by roll number" not in content
     assert "Generate New Link" in content
     assert "Copy Link" in content
     assert 'id="btn-copy-setup-url"' in content
+    assert 'class="pin-banner-copy-btn"' in content
     assert 'data-action="copySetupUrl"' in content
 

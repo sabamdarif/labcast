@@ -311,7 +311,6 @@ Batch management: student roster, classes, exams, and bans.
         <div class="form-group">
           <label class="form-label" for="{{ upload_form.roster.id_for_label }}">Upload student list CSV (roll, name, email)</label>
           {{ upload_form.roster }}
-          <p class="form-hint">Rows are added or updated by roll number; existing students are kept.</p>
         </div>
         <button type="submit" class="btn btn-primary btn-sm">Upload List</button>
       </form>
@@ -323,7 +322,7 @@ Batch management: student roster, classes, exams, and bans.
     {% if batch.setup_token %}
       <div class="flex items-center gap-1 mb-3">
         <input class="form-input" id="batch-setup-url" readonly value="{{ request.scheme }}://{{ request.get_host }}{% url 'students:setup' batch.setup_token %}" style="flex: 1;" data-action="select" title="Click to copy URL">
-        <button type="button" class="btn btn-outline" id="btn-copy-setup-url" data-action="copySetupUrl">
+        <button type="button" class="pin-banner-copy-btn" id="btn-copy-setup-url" data-action="copySetupUrl">
           <i class="fa-solid fa-copy"></i> <span>Copy Link</span>
         </button>
       </div>
@@ -546,30 +545,54 @@ Batch management: student roster, classes, exams, and bans.
   var activeYear = '{{ current_year }}';
   var activeSem = '{{ current_semester }}';
 
-  function copySetupUrl() {
+  var _copySetupTimeout = null;
+  function copySetupUrl(e) {
+    if (e && e.stopPropagation) {
+      e.stopPropagation();
+    }
     var input = document.getElementById('batch-setup-url');
     if (!input || !input.value) return;
+
+    var text = input.value;
+    var copied = false;
+
+    try {
+      var textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.top = '-9999px';
+      textarea.style.left = '-9999px';
+      textarea.setAttribute('readonly', '');
+      document.body.appendChild(textarea);
+      textarea.select();
+      textarea.setSelectionRange(0, textarea.value.length);
+      copied = document.execCommand('copy');
+      document.body.removeChild(textarea);
+    } catch (err) {
+      copied = false;
+    }
 
     function onCopied() {
       var btn = document.getElementById('btn-copy-setup-url');
       if (!btn) return;
       btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Copied!</span>';
-      setTimeout(function () {
+      btn.classList.add('copied');
+      if (_copySetupTimeout) clearTimeout(_copySetupTimeout);
+      _copySetupTimeout = setTimeout(function () {
         btn.innerHTML = '<i class="fa-solid fa-copy"></i> <span>Copy Link</span>';
+        btn.classList.remove('copied');
       }, 2000);
     }
 
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(input.value).then(onCopied).catch(function () {
-        input.select();
-        input.setSelectionRange(0, 99999);
-        document.execCommand('copy');
+      navigator.clipboard.writeText(text).then(function () {
         onCopied();
+      }).catch(function () {
+        if (copied) {
+          onCopied();
+        }
       });
-    } else {
-      input.select();
-      input.setSelectionRange(0, 99999);
-      document.execCommand('copy');
+    } else if (copied) {
       onCopied();
     }
   }
@@ -762,6 +785,11 @@ Batch management: student roster, classes, exams, and bans.
     var initialYear = '{{ selected_year|default:"" }}' || activeYear;
     if (initialSem) {
       filterSemester(initialYear, initialSem);
+    }
+
+    var setupCopyBtn = document.getElementById('btn-copy-setup-url');
+    if (setupCopyBtn) {
+      setupCopyBtn.addEventListener('click', copySetupUrl);
     }
 
     var editForm = document.getElementById('edit-student-form');
