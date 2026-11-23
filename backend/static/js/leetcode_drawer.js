@@ -95,7 +95,7 @@
   function clearResults(statusBanner, caseTabsContainer, detailContainer) {
     if (statusBanner) {
       statusBanner.innerHTML =
-        "<div class='text-xs text-muted'>Click <strong>Run</strong> to evaluate against test cases.</div>";
+        "<div class='results-empty-state'>Click <strong>Run</strong> to evaluate against test cases.</div>";
     }
     if (caseTabsContainer) {
       caseTabsContainer.style.display = "none";
@@ -191,16 +191,8 @@
     let errorBlock = "";
     if (result.error) {
       errorBlock = `
-        <div class="leetcode-label text-danger">Error / Traceback:</div>
+        <div class="leetcode-label text-danger">Error:</div>
         <div class="leetcode-box text-danger" style="color: var(--destructive); background: rgba(239, 68, 68, 0.08);">${escapeHtml(result.error)}</div>
-      `;
-    }
-
-    let stdoutBlock = "";
-    if (result.stdout) {
-      stdoutBlock = `
-        <div class="leetcode-label">Stdout:</div>
-        <div class="leetcode-box">${escapeHtml(result.stdout)}</div>
       `;
     }
 
@@ -210,7 +202,6 @@
       <div class="leetcode-box" style="border-color: ${result.passed ? "rgba(34, 197, 94, 0.3)" : "rgba(239, 68, 68, 0.3)"}">${escapeHtml(result.actual_output || "(no output)")}</div>
       <div class="leetcode-label">Expected =</div>
       <div class="leetcode-box">${escapeHtml(result.expected_output || "")}</div>
-      ${stdoutBlock}
       ${errorBlock}
     `;
   }
