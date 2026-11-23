@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """Tests for student attendance lifecycle, leave beacons, and away history tracking."""
 
@@ -11,6 +12,7 @@ from django.utils import timezone
 from accounts.models import User
 from attendance.models import Attendance
 from classes.models import Batch, BatchStudent, LabClass
+from classes.views import format_away_duration
 from exams.models import Exam, ExamParticipant, ExamStatus, ParticipantStatus
 from tests.conftest import student_join
 
@@ -291,3 +293,19 @@ def test_exam_export_csv_includes_away_time(client: Client):
     content = res.content.decode("utf-8")
     assert "Away Time" in content
     assert "2m 5s" in content
+
+
+def test_format_away_duration():
+    assert format_away_duration(0) == "0s"
+    assert format_away_duration(45) == "45s"
+    assert format_away_duration(60) == "1m"
+    assert format_away_duration(75) == "1m 15s"
+    assert format_away_duration(240) == "4m"
+    assert format_away_duration(252) == "4m 12s"
+    assert format_away_duration(3600) == "1h"
+    assert format_away_duration(3605) == "1h 0m 5s"
+    assert format_away_duration(3660) == "1h 1m"
+    assert format_away_duration(3672) == "1h 1m 12s"
+    # 709 minutes and 18 seconds (11h 49m 18s)
+    assert format_away_duration(709 * 60 + 18) == "11h 49m 18s"
+

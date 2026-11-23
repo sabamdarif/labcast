@@ -61,14 +61,25 @@ def _teacher_class(request, code: str) -> LabClass:
 
 
 def format_away_duration(seconds: int) -> str:
-    """Format total away seconds as human readable (e.g. 45s, 4m, 4m 12s)."""
+    """Format total away seconds as human readable (e.g. 45s, 4m, 4m 12s, 1h 4m 12s)."""
     if seconds < 60:
         return f"{seconds}s"
-    minutes = seconds // 60
+    if seconds < 3600:
+        minutes = seconds // 60
+        rem_sec = seconds % 60
+        if rem_sec == 0:
+            return f"{minutes}m"
+        return f"{minutes}m {rem_sec}s"
+    hours = seconds // 3600
+    rem_min = (seconds % 3600) // 60
     rem_sec = seconds % 60
     if rem_sec == 0:
-        return f"{minutes}m"
-    return f"{minutes}m {rem_sec}s"
+        if rem_min == 0:
+            return f"{hours}h"
+        return f"{hours}h {rem_min}m"
+    if rem_min == 0:
+        return f"{hours}h 0m {rem_sec}s"
+    return f"{hours}h {rem_min}m {rem_sec}s"
 
 
 def _attendance_row(
