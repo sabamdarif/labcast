@@ -25,6 +25,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.generic import DetailView, View
 
+from accounts.student_auth import SESSION_KEY as ACCOUNT_SESSION_KEY
 from accounts.student_auth import current_account, student_login_redirect, student_memberships
 from accounts.views import TeacherRequiredMixin
 from attendance.models import Attendance
@@ -44,6 +45,7 @@ from classes.models import (
     ClassTestCase,
     LabClass,
 )
+from config.room_events import authorize_events, event_channel, notify, session_event
 from exams.models import Exam
 from security.models import BannedRoll
 from security.payloads import json_object
@@ -52,6 +54,7 @@ from .admission import (
     CLASS_SESSION as SESSION_KEY,
 )
 from .admission import remember_room, request_limited, room_membership, signaling_binding
+from .challenges import deliver_challenge, serialize_class_question, student_challenge
 from .feedback import Verdict
 from .submissions import record_attempt
 
@@ -109,37 +112,8 @@ def _attendance_row(
         "is_rejoined": is_rejoined,
         "total_away_seconds": away_sec,
         "away_display": away_display,
-    }
-
-
-def _serialize_class_question(q: ClassQuestion, include_hidden: bool = False) -> dict[str, Any]:
-    test_cases = []
-    for tc in q.test_cases.all():
-        if tc.is_hidden and not include_hidden:
-            continue
-        test_cases.append(
-            {
-                "id": tc.pk,
-                "order": tc.order,
-                "input_params": tc.input_params,
-                "input_data": tc.input_data,
-                "expected_output": tc.expected_output,
-                "is_hidden": tc.is_hidden,
-            }
-        )
-    return {
-        "id": q.pk,
-        "order": q.order,
-        "title": q.title,
-        "description_markdown": q.description_markdown,
-        "function_name": q.function_name,
-        "return_type": q.return_type,
-        "takes_input": q.takes_input,
-        "parameters": q.parameters,
-        "starter_code": q.starter_code,
-        "is_published": q.is_published,
-        "published_at": q.published_at.isoformat() if q.published_at else None,
-        "test_cases": test_cases,
+        "left_at": attendance.left_at.isoformat() if attendance.left_at else None,
+        "recorded_away_seconds": attendance.total_away_seconds,
     }
 
 
@@ -207,7 +181,7 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
             )
 
         questions = [
-            _serialize_class_question(q, include_hidden=True)
+            serialize_class_question(q, include_hidden=True)
             for q in cls.questions.all().prefetch_related("test_cases")
         ]
         ctx["questions"] = questions
@@ -265,6 +239,7 @@ class ClassStartView(TeacherRequiredMixin, View):
             )
             return redirect("classes:detail", code=code)
         cls.start()
+        notify(event_channel("class", cls.pk))
         return redirect("classes:detail", code=code)
 
 
@@ -280,6 +255,7 @@ class ClassStopView(TeacherRequiredMixin, View):
                 return redirect("classes:detail", code=code)
             cls.end()
             cls.attendance.filter(left_at__isnull=True).update(left_at=timezone.now())
+            notify(event_channel("class", cls.pk), event_channel("class", cls.pk, "teacher"))
         if not delete_room(str(cls.room_id)):
             cache.set(f"room-disconnect:{cls.pk}", True, timeout=7 * 86400)
             from exams.tasks import disconnect_class
@@ -307,6 +283,7 @@ class ClassDeleteView(TeacherRequiredMixin, View):
         )
         batch = cls.batch
         if cls.status == ClassStatus.PENDING:
+            notify(event_channel("class", cls.pk))
             cls.delete()
             if _is_json_request(request):
                 return JsonResponse({"status": "ok", "action": "delete", "code": code})
@@ -390,8 +367,9 @@ class UnbanStudentView(TeacherRequiredMixin, View):
     def post(self, request, code, attendance_id):  # type: ignore[override]
         cls = _teacher_class(request, code)
         attendance = get_object_or_404(cls.attendance, pk=attendance_id)
-        BannedRoll.unban(cls.batch, attendance.roll_number)
-        attendance.mark_rejoined()
+        with transaction.atomic():
+            BannedRoll.unban(cls.batch, attendance.roll_number)
+            attendance.mark_rejoined()
         if _is_json_request(request):
             return JsonResponse(
                 {
@@ -404,11 +382,37 @@ class UnbanStudentView(TeacherRequiredMixin, View):
         return redirect("classes:detail", code=code)
 
 
+class ClassStudentEvents(View):
+    """Subscribe a roster member to class state, including a ban being lifted."""
+
+    def get(self, request, code):
+        cls = get_object_or_404(LabClass, code=code)
+        student = student_memberships(request).filter(batch_id=cls.batch_id).first()
+        if not student:
+            return HttpResponse(status=403)
+        return authorize_events(
+            event_channel("class", cls.pk),
+            event_channel("batch", cls.batch_id, f"student-{student.pk}"),
+            event_channel("account", student.account_id),
+            session_event(request.session.session_key),
+        )
+
+
+class ClassMonitorEvents(TeacherRequiredMixin, View):
+    """Subscribe the class owner to roster and result changes."""
+
+    def get(self, request, code):
+        cls = _teacher_class(request, code)
+        return authorize_events(event_channel("class", cls.pk, "teacher"))
+
+
 class ClassStatusAPI(View):
-    """GET: JSON class status for student polling."""
+    """GET: Current class state for students."""
 
     def get(self, request, code):  # type: ignore[override]
         cls = get_object_or_404(LabClass, code=code)
+        if request.GET.get("member") == "1" and not current_account(request):
+            return JsonResponse({"error": "Unauthorized session."}, status=403)
         active_q = cls.questions.filter(is_published=True).order_by("-published_at", "-id").first()
         data: dict[str, Any] = {
             "status": cls.status,
@@ -429,6 +433,9 @@ class ClassStatusAPI(View):
                         data["student_status"] = "active"
                 else:
                     data["student_status"] = "removed"
+        if "student_status" not in data and request.session.get(ACCOUNT_SESSION_KEY):
+            if not room_membership(request, cls):
+                data["student_status"] = "removed"
         response = JsonResponse(data)
         response["Cache-Control"] = "private, no-store"
         return response
@@ -477,7 +484,7 @@ class ClassJoinView(View):
                 cls = get_object_or_404(LabClass.objects.select_for_update(), pk=cls.pk)
                 if cls.status == ClassStatus.ENDED:
                     return redirect("students:class-history", code=cls.code)
-                attendance, _ = Attendance.objects.select_for_update().get_or_create(
+                attendance, created = Attendance.objects.select_for_update().get_or_create(
                     lab_class=cls, student=student,
                     defaults={"roll_number": student.roll_number, "name": student.name},
                 )
@@ -487,6 +494,8 @@ class ClassJoinView(View):
                     return HttpResponse("This class is unavailable to your account.", status=403)
                 if attendance.left_at is not None:
                     attendance.mark_rejoined()
+                elif created:
+                    notify(event_channel("class", cls.pk, "teacher"))
             remember_room(request, SESSION_KEY, cls.code, attendance.pk)
 
         state = "joined" if attendance else "pending"
@@ -516,7 +525,7 @@ class ClassJoinView(View):
                 sub = ClassQuestionSubmission.objects.filter(
                     attendance=attendance, question=active_q
                 ).first()
-                q_data = _serialize_class_question(active_q, include_hidden=False)
+                q_data = student_challenge(active_q)
                 if sub:
                     q_data["has_submitted"] = True
                     q_data["verdict"] = sub.verdict
@@ -569,7 +578,7 @@ class ClassQuestionAPI(TeacherRequiredMixin, View):
     def get(self, request, code):  # type: ignore[override]
         cls = _teacher_class(request, code)
         questions = [
-            _serialize_class_question(q, include_hidden=True)
+            serialize_class_question(q, include_hidden=True)
             for q in cls.questions.all().prefetch_related("test_cases")
         ]
         return JsonResponse({"status": "ok", "questions": questions})
@@ -672,7 +681,7 @@ class ClassQuestionAPI(TeacherRequiredMixin, View):
         return JsonResponse(
             {
                 "status": "ok",
-                "question": _serialize_class_question(q, include_hidden=True),
+                "question": serialize_class_question(q, include_hidden=True),
             }
         )
 
@@ -712,11 +721,16 @@ class ClassQuestionPublishAPI(TeacherRequiredMixin, View):
             q.is_published = True
             q.published_at = q.published_at or timezone.now()
             q.save(update_fields=["is_published", "published_at"])
+            cls.challenge_revision += 1
+            cls.save(update_fields=["challenge_revision"])
+            pending = [False]
+            transaction.on_commit(lambda: deliver_challenge(cls.pk, pending))
 
         return JsonResponse(
             {
                 "status": "ok",
-                "question": _serialize_class_question(q),
+                "question": student_challenge(q),
+                "delivery_pending": pending[0],
             }
         )
 
@@ -725,15 +739,23 @@ class ClassQuestionWithdrawAPI(TeacherRequiredMixin, View):
     """Teacher API: withdraw active live question."""
 
     def post(self, request, code, pk):  # type: ignore[override]
-        cls = _teacher_class(request, code)
-        q = get_object_or_404(ClassQuestion, lab_class=cls, pk=pk)
-        q.is_published = False
-        q.save(update_fields=["is_published"])
-        return JsonResponse({"status": "ok"})
+        pending = [False]
+        with transaction.atomic():
+            cls = get_object_or_404(
+                LabClass.objects.select_for_update(), code=code, teacher=request.user,
+            )
+            q = get_object_or_404(cls.questions, pk=pk)
+            if q.is_published:
+                q.is_published = False
+                q.save(update_fields=["is_published"])
+                cls.challenge_revision += 1
+                cls.save(update_fields=["challenge_revision"])
+                transaction.on_commit(lambda: deliver_challenge(cls.pk, pending))
+        return JsonResponse({"status": "ok", "delivery_pending": pending[0]})
 
 
 class ClassQuestionResultsAPI(TeacherRequiredMixin, View):
-    """Show latest live attempts without sending source in the polling response."""
+    """Show latest live attempts with code available on demand."""
 
     def get(self, request, code, pk):
         cls = _teacher_class(request, code)
@@ -796,15 +818,16 @@ class ClassActiveQuestionAPI(View):
             return JsonResponse({"error": "Forbidden"}, status=403)
         active_q = cls.questions.filter(is_published=True).order_by("-published_at", "-id").first()
         if not active_q:
-            return JsonResponse({"active": False})
+            return JsonResponse({"active": False, "revision": cls.challenge_revision})
 
         sub = ClassQuestionSubmission.objects.filter(
             attendance=attendance, question=active_q
         ).first()
-        q_data = _serialize_class_question(active_q, include_hidden=False)
+        q_data = student_challenge(active_q)
         return JsonResponse(
             {
                 "active": True,
+                "revision": cls.challenge_revision,
                 "question": q_data,
                 "submission": {
                     "verdict": sub.verdict,

@@ -337,3 +337,76 @@ def test_student_join_view_includes_active_question(student_client, active_class
     assert resp.status_code == 200
     assert "INITIAL_ACTIVE_QUESTION" in resp.content.decode("utf-8")
     assert "Two Numbers" in resp.content.decode("utf-8")
+
+
+@pytest.mark.django_db
+def test_committed_challenge_metadata_and_large_fallback(
+    client, teacher, active_class, django_capture_on_commit_callbacks, monkeypatch,
+):
+    from unittest.mock import MagicMock
+
+    transport = MagicMock()
+    monkeypatch.setattr("classes.challenges.Redis", MagicMock())
+    monkeypatch.setattr("classes.challenges.update_room_metadata", transport)
+    client.force_login(teacher)
+    question = active_class.questions.create(title="Live")
+    question.test_cases.create(expected_output="visible")
+    question.test_cases.create(expected_output="secret", is_hidden=True)
+    large = active_class.questions.create(title="Large", description_markdown="🧪" * 6000)
+    publish = "classes:question-publish-api"
+    withdraw = "classes:question-withdraw-api"
+
+    with django_capture_on_commit_callbacks(execute=True):
+        response = client.post(reverse(publish, args=[active_class.code, question.pk]))
+        assert response.status_code == 200
+        transport.assert_not_called()
+    room_id, payload = transport.call_args.args
+    assert room_id == str(active_class.room_id)
+    assert "secret" not in payload
+    assert json.loads(payload)["question"]["title"] == "Live"
+    assert json.loads(payload)["revision"] == 1
+
+    with django_capture_on_commit_callbacks(execute=True):
+        client.post(reverse(publish, args=[active_class.code, large.pk]))
+    assert json.loads(transport.call_args.args[1]) == {"revision": 2, "question_id": large.pk}
+
+    with django_capture_on_commit_callbacks(execute=True):
+        client.post(reverse(withdraw, args=[active_class.code, large.pk]))
+    assert json.loads(transport.call_args.args[1]) == {
+        "revision": 3, "question_id": None, "question": None,
+    }
+
+
+@pytest.mark.django_db
+def test_room_event_channels_require_membership(client, teacher, other_teacher, active_class):
+    teacher_url = reverse("class-monitor-events", args=[active_class.code])
+    student_url = reverse("class-events", args=[active_class.code])
+    assert client.get(student_url).status_code == 403
+    client.force_login(other_teacher)
+    assert client.get(teacher_url).status_code == 404
+    client.force_login(teacher)
+    assert client.get(teacher_url)["X-LabCast-Event-Channels"].endswith(":teacher")
+    client.logout()
+    student_join(client, active_class, "21BCS001")
+    response = client.get(student_url)
+    assert response.status_code == 204
+    assert ":teacher" not in response["X-LabCast-Event-Channels"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_publish_reports_retry_after_media_failure(client, teacher, active_class, monkeypatch):
+    from unittest.mock import Mock
+
+    sender = Mock(side_effect=TimeoutError)
+    retry = Mock()
+    monkeypatch.setattr("classes.challenges.sync_challenge", sender)
+    monkeypatch.setattr("exams.tasks.retry_challenge.delay", retry)
+    client.force_login(teacher)
+    question = active_class.questions.create(title="Still saved")
+    response = client.post(reverse("classes:question-publish-api", args=[
+        active_class.code, question.pk,
+    ]))
+    assert response.json()["delivery_pending"] is True
+    question.refresh_from_db()
+    assert question.is_published
+    retry.assert_called_once_with(active_class.pk)

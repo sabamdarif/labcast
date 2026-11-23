@@ -1,9 +1,50 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-"""Hash and compress vendored assets without requiring development source maps."""
+"""Version compiled assets together so toolchains can resolve sibling files."""
+
+import os
+import re
+import shutil
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from whitenoise.storage import CompressedManifestStaticFilesStorage
+
+WORKER = "js/workers/code_runner.js"
+RUNTIME_DIRS = ("vendor/compilers", "vendor/runners", "vendor/monaco")
+
+
+def immutable_static_file(_path, url):
+    return bool(re.search(r"/runtime/[a-f0-9]{12}/|\.[a-f0-9]{12}\.", url))
 
 
 class ProductionStaticStorage(CompressedManifestStaticFilesStorage):
     patterns = (("*.css", CompressedManifestStaticFilesStorage.patterns[0][1][:2]),)
+
+    def runtime_prefix(self):
+        files = (
+            hashed for name, hashed in self.hashed_files.items()
+            if name == WORKER or name.startswith(tuple(f"{path}/" for path in RUNTIME_DIRS))
+        )
+        digest = sha256("\n".join(sorted(files)).encode()).hexdigest()[:12]
+        return f"runtime/{digest}/"
+
+    def post_process(self, paths, dry_run=False, **options):
+        yield from super().post_process(paths, dry_run=dry_run, **options)
+        if dry_run:
+            return
+        root = Path(self.location)
+        target = root / self.runtime_prefix()
+        if target.exists():
+            return
+        target.parent.mkdir(exist_ok=True)
+        with TemporaryDirectory(dir=target.parent) as temp:
+            staging = Path(temp) / target.name
+            for directory in RUNTIME_DIRS:
+                shutil.copytree(root / directory, staging / directory, copy_function=os.link)
+            (staging / WORKER).parent.mkdir(parents=True)
+            for version in (WORKER, f"{WORKER}.gz", f"{WORKER}.br"):
+                if (root / version).exists():
+                    os.link(root / version, staging / version)
+            staging.rename(target)

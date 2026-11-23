@@ -288,6 +288,8 @@ class LabClass(models.Model):
     started_at = models.DateTimeField(null=True, blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)
 
+    challenge_revision = models.PositiveBigIntegerField(default=0)
+
     class Meta:
         ordering = ["-created_at"]
         verbose_name_plural = "classes"

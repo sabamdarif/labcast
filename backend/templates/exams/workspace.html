@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static runtime_assets %}
 {% block title %}{{ exam.title }} | LabCast Exam{% endblock %}
 
 {% block body_class %}student-workspace-active exam-workspace-active{% if has_infractions %} exam-infraction-active{% endif %}{% endblock %}
@@ -369,16 +369,18 @@
 <script src="{% static 'js/question_types.js' %}"></script>
 <script src="{% static 'js/leetcode_drawer.js' %}"></script>
 <script src="{% static 'js/test_evaluator.js' %}"></script>
-<script src="{% static 'vendor/monaco/vs/loader.js' %}"></script>
+<script src="{% runtime_assets_url %}vendor/monaco/vs/loader.js"></script>
 
 {{ questions_data|json_script:"exam-questions" }}
 {{ allowed_languages|json_script:"exam-languages" }}
 <script nonce="{{ csp_nonce }}">
+  window.RUNTIME_ASSETS_URL = "{% runtime_assets_url %}";
   window.STUDENT_EXAM_DATA = {
-    monacoLoader: "{% static 'vendor/monaco/vs/loader.js' %}",
+    monacoLoader: "{% runtime_assets_url %}vendor/monaco/vs/loader.js",
     examCode: "{{ exam.code }}",
     submitApiUrl: "{% url 'exams:submit-api' exam.code %}",
     infractionApiUrl: "{% url 'exams:infraction-api' exam.code %}",
+    roomEventsUrl: "{% url 'exam-events' exam.code %}",
     sessionStatusUrl: "{% url 'exams:session-status-api' exam.code %}",
     csrfToken: "{{ csrf_token }}",
     questions: JSON.parse(document.getElementById("exam-questions").textContent),
@@ -390,5 +392,6 @@
     joinToken: "{{ join_token }}"
   };
 </script>
+<script src="{% static 'js/room_events.js' %}"></script>
 <script src="{% static 'js/exam_workspace.js' %}"></script>
 {% endblock %}

@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """Exercise account setup, styling, sign-in, and recovery in Chromium."""
 
+import json
 import os
 import re
 
@@ -67,7 +68,7 @@ def sign_in(page, origin, user):
 def reauthenticate(page):
     if "/reauthenticate/" in page.url:
         page.locator('input[name="password"]').fill(PASSWORD)
-        page.locator('button[type="submit"]').first.click()
+        page.locator('main form button[type="submit"]').click()
 
 
 def test_signup_mobile_layout_and_csp(browser_page):
@@ -261,7 +262,7 @@ def test_authenticator_activation_and_recovery_login(browser_teacher, browser_pa
     page.reload()
     assert not page.locator("#recovery_codes").is_visible()
     page.goto(origin + reverse("account_logout"))
-    page.locator('button[type="submit"]').first.click()
+    page.locator('main form button[type="submit"]').click()
     page.goto(origin + "/accounts/login/?role=teacher")
     page.locator("#teacher-username").fill(browser_teacher.email)
     page.locator("#teacher-password").fill(PASSWORD)
@@ -450,3 +451,92 @@ def test_exam_turn_in_checks_unsent_autosaved_answers(browser_teacher, browser_p
     ).wait_for()
     answer.refresh_from_db()
     assert answer.verdict == "correct"
+
+
+def test_live_challenge_updates_open_student_panel(browser_teacher, browser_page, monkeypatch):
+    from django.contrib.auth.hashers import make_password
+
+    from accounts.models import StudentAccount
+    from classes.models import Batch, LabClass
+
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    events = []
+    monkeypatch.setattr("classes.challenges.sync_challenge", lambda _: None)
+    page, context, origin = browser_page
+    batch = Batch.objects.create(teacher=browser_teacher, name="Live Challenge browser")
+    email = "live-challenge@student.example.test"
+    account = StudentAccount.objects.create(email=email, password=make_password(PASSWORD))
+    batch.students.create(roll_number="A1", name="Ada", account=account)
+    room = LabClass.objects.create(teacher=browser_teacher, batch=batch, name="Live")
+    room.start()
+    question = room.questions.create(title="Live prompt", starter_code={"python": "print(1)"})
+    question.test_cases.create(expected_output="1")
+
+    page.route("**/livekit-client.umd.min.js", lambda route: route.fulfill(
+        content_type="application/javascript",
+        body="""
+          window.LivekitClient = { Room: class {
+            on(event, handler) { (this.handlers ??= {})[event] = handler; }
+            async connect() {
+              window.receiveRoomState = this.handlers.roomMetadata;
+              window.reconnectClass = this.handlers.reconnected;
+            }
+          }, Track: {}, RoomEvent: {
+            TrackSubscribed: "trackSubscribed", TrackUnsubscribed: "trackUnsubscribed",
+            Disconnected: "disconnected", Reconnecting: "reconnecting",
+            Reconnected: "reconnected", RoomMetadataChanged: "roomMetadata",
+          }};
+        """,
+    ))
+    page.on("request", lambda request: events.append(request.url))
+    teacher = context.browser.new_context().new_page()
+    teacher.route("**/livekit/**", lambda route: route.abort())
+    sign_in(teacher, origin, browser_teacher)
+    teacher.goto(origin + reverse("classes:detail", args=[room.code]))
+    page.goto(origin + reverse("classes:join", args=[room.code]))
+    page.locator("#student-email").fill(email)
+    page.locator("#student-password").fill(PASSWORD)
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    page.locator(".monaco-editor").wait_for()
+    page.wait_for_function("() => typeof window.receiveRoomState === 'function'")
+    page.evaluate("window.samePageMarker = true")
+
+    csrf = teacher.evaluate("window.CSRF")
+    published = teacher.request.post(
+        origin + reverse("classes:question-publish-api", args=[room.code, question.pk]),
+        headers={"X-CSRFToken": csrf},
+    )
+    assert published.ok
+    payload = json.dumps({
+        "revision": 1, "question_id": question.pk, "question": published.json()["question"],
+    })
+    page.evaluate("(state) => window.receiveRoomState(state)", payload)
+    page.wait_for_function(
+        "() => document.querySelector('#challenge-tab-title').textContent === 'Live prompt'",
+    )
+    page.evaluate("window.monacoInstance.setValue('print(42)')")
+    page.evaluate("(state) => window.receiveRoomState(state)", payload)
+    assert page.evaluate("window.monacoInstance.getValue()") == "print(42)"
+
+    withdrawn = teacher.request.post(
+        origin + reverse("classes:question-withdraw-api", args=[room.code, question.pk]),
+        headers={"X-CSRFToken": csrf},
+    )
+    assert withdrawn.ok
+    page.evaluate(
+        "() => window.receiveRoomState(JSON.stringify({revision: 2, question_id: null}))",
+    )
+    page.locator("#tab-btn-challenge").wait_for(state="hidden")
+    assert page.evaluate("window.samePageMarker")
+    assert not any("/questions/active/" in url or "/status/" in url for url in events)
+
+
+    republished = teacher.request.post(
+        origin + reverse("classes:question-publish-api", args=[room.code, question.pk]),
+        headers={"X-CSRFToken": csrf},
+    )
+    assert republished.ok
+    page.evaluate("window.reconnectClass()")
+    page.locator("#tab-btn-challenge").wait_for(state="visible")
+    assert page.evaluate("window.monacoInstance.getValue()") == "print(42)"
+    assert sum("/questions/active/" in url for url in events) == 1

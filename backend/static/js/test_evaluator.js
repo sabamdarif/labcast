@@ -95,7 +95,7 @@
 
   function getWorker() {
     if (!_codeWorker) {
-      _codeWorker = new Worker("/static/js/workers/code_runner.js");
+      _codeWorker = new Worker(`${window.RUNTIME_ASSETS_URL}js/workers/code_runner.js`);
     }
     return _codeWorker;
   }

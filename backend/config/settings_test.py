@@ -37,6 +37,8 @@ if os.environ.get("TEST_POSTGRES_HOST"):
 
 from .settings import *  # noqa: E402,F403
 
+ROOM_EVENTS_REDIS_URL = os.environ.get("TEST_REDIS_URL", "")
+
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 MAILERS = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
 STORAGES = {

@@ -94,8 +94,9 @@ revocation on staging. A missing SMTP configuration prevents startup in every
 mode. An unreachable configured SMTP service does not prevent previously
 verified teachers from signing in offline with passwords or passkeys.
 
-Stop and restart preserve data volumes. Take a database backup before applying
-migrations. Legacy student sessions using shared codes must rejoin with newly
+Stop and restart preserve data volumes. Deploy between active classes and
+exams so open pages load the current browser scripts. Take a database backup
+before applying migrations. Legacy student sessions using shared codes must rejoin with newly
 issued individual credentials. Public signup is open after email verification;
 operator invitations are optional.
 
@@ -115,6 +116,26 @@ Import on the destination with
 Keep the export protected. Compare row counts, ownership, roster history, and
 final submissions before inviting the legacy teachers.
 
+For custom Caddyfiles, copy the current signaling authorization and static
+routes from `caddy/Caddyfile.public`. The authorization upstream needs a plain
+HTTP request before Caddy upgrades the original request to LiveKit. The
+production Caddy image includes the collected assets under `/srv/static`.
+Proxy `/room-events/` to Django and allow long-lived event streams.
+
+## Measure the host
+
+Run an idle classroom and exam for five minutes with the browsers open.
+Count application requests in the browser or proxy logs after the initial
+connection. Idle panels should make zero recurring status or results
+requests. Server-sent event keepalives use the open connection.
+
+On the smallest candidate host, start with 25 students and increase to 100,
+300, and then double the load until an acceptance target fails. Run idle rooms,
+simultaneous classroom submissions, exam turn-in, and screen sharing
+separately. Record p95 update latency, server CPU, memory, database queries
+and writes, outbound bytes, and error rate. Record observed safe capacity
+with screen sharing and without it. Track the first resource that saturates.
+
 ## Acceptance before opening the site
 
 Exercise teacher verification and Google sign-in, student join and reset,
@@ -122,9 +143,10 @@ screen share, network loss and recovery, and TURN fallback on staged clients.
 Exercise each language and question mode in the exam workspace, verifying
 code draft saves and final submissions.
 
-Test 300 concurrent student sessions, including a room with 150 viewers.
-Separately run a synchronized 300-student exam. Target p95 status requests
-under 250 ms, p95 join-to-first-frame under 5 seconds with a teacher already
+Run the launch gate at 300 concurrent student sessions, including a room with
+150 viewers, and a separate 300-student exam. Target p95 Live Challenge
+appearance under one second, p95 status snapshots under 250 ms,
+and p95 join-to-first-frame under five seconds with a teacher already
 sharing, and under 0.5% server errors. Require no lost or duplicate final
 submissions. Record the hardware, media bitrate, TURN share, languages, and
 number of test cases.

@@ -413,6 +413,7 @@ Teacher class detail view with broadcast controls, questions, and live roster.
 <script src="{% static 'vendor/marked/marked.min.js' %}"></script>
 <script src="{% static 'js/markdown.js' %}"></script>
 <script src="{% static 'js/question_types.js' %}"></script>
+<script src="{% static 'js/room_events.js' %}"></script>
 <script src="{% static 'js/teacher.js' %}"></script>
 <script src="{% static 'js/teacher_questions.js' %}"></script>
 {% endif %}
@@ -468,20 +469,25 @@ Teacher class detail view with broadcast controls, questions, and live roster.
     return '<span class="text-muted text-xs">-</span>';
   }
 
-  let _rosterDebounceTimer = null;
-  function triggerRosterUpdate(delay = 500) {
-    if (_rosterDebounceTimer) clearTimeout(_rosterDebounceTimer);
-    _rosterDebounceTimer = setTimeout(fetchRoster, delay);
+  function awayDuration(seconds) {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor(seconds / 60) % 60;
+    if (hours) return `${hours}h ${minutes}m`;
+    return minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
   }
-  window.triggerRosterUpdate = triggerRosterUpdate;
 
-  let rosterPending = false;
+  function updateAwayBadges() {
+    document.querySelectorAll("#roster-body [data-left-at]").forEach((badge) => {
+      const elapsed = Math.max(0, Math.floor((Date.now() - Date.parse(badge.dataset.leftAt)) / 1000));
+      const away = elapsed + Number(badge.dataset.recordedAway);
+      badge.closest("tr").classList.toggle("text-muted", elapsed >= 10);
+      badge.closest(".badge").style.display = elapsed < 10 ? "none" : "";
+      badge.textContent = ` (${awayDuration(away)})`;
+    });
+  }
 
   function fetchRoster() {
-    if (rosterPending) return;
-    rosterPending = true;
-    if (!CODE) return;
-    fetch("/classes/" + CODE + "/roster/")
+    return fetch("/classes/" + CODE + "/roster/")
       .then(r => r.json())
       .then(data => {
         const tbody = document.getElementById("roster-body");
@@ -491,7 +497,7 @@ Teacher class detail view with broadcast controls, questions, and live roster.
         }
         if (!tbody || !data.students) return;
 
-        const currentSignature = data.students.map(s => `${s.id}:${s.roll_number}:${s.is_banned ? 1 : 0}:${s.is_left ? 1 : 0}:${s.is_rejoined ? 1 : 0}:${s.away_display || ''}`).join(",");
+        const currentSignature = data.students.map(s => `${s.id}:${s.roll_number}:${s.is_banned ? 1 : 0}:${s.left_at || ''}:${s.is_rejoined ? 1 : 0}:${s.recorded_away_seconds}`).join(",");
         const csrf = (typeof CSRF !== "undefined" && CSRF) ? CSRF : "{{ csrf_token }}";
 
         if (currentSignature !== lastRosterSignature) {
@@ -501,9 +507,8 @@ Teacher class detail view with broadcast controls, questions, and live roster.
               let badgeHtml = "";
               if (s.is_banned) {
                 badgeHtml = '<span class="badge badge-blocked"><i class="fa-solid fa-shield-halved"></i> Banned</span>';
-              } else if (s.is_left) {
-                const dur = s.away_display ? ` (${escapeHtml(s.away_display)})` : "";
-                badgeHtml = `<span class="badge badge-danger" title="Left class"><i class="fa-solid fa-right-from-bracket"></i> Left${dur}</span>`;
+              } else if (s.left_at) {
+                badgeHtml = `<span class="badge badge-danger" title="Left class"><i class="fa-solid fa-right-from-bracket"></i> Left<span data-left-at="${escapeHtml(s.left_at)}" data-recorded-away="${s.recorded_away_seconds}"></span></span>`;
               } else if (s.is_rejoined) {
                 const dur = s.away_display ? ` (away ${escapeHtml(s.away_display)})` : "";
                 badgeHtml = `<span class="badge badge-warning" title="Rejoined class"><i class="fa-solid fa-rotate"></i> Rejoined${dur}</span>`;
@@ -543,7 +548,7 @@ Teacher class detail view with broadcast controls, questions, and live roster.
             : '<tr id="empty-roster-row"><td colspan="5" class="text-center text-muted" style="padding: 2rem;">No students have joined yet.</td></tr>';
         } else {
           data.students.forEach(s => {
-            const row = tbody.querySelector(`tr[data-roll="${s.roll_number}"]`);
+            const row = tbody.querySelector(`tr[data-roll="${CSS.escape(s.roll_number)}"]`);
             if (row) {
               const cell = row.querySelector(".challenge-status-cell");
               if (cell) {
@@ -556,7 +561,7 @@ Teacher class detail view with broadcast controls, questions, and live roster.
           });
         }
       })
-      .catch(() => { }).finally(() => { rosterPending = false; });
+      .then(updateAwayBadges);
   }
 
   function updateRowState(form, action, roll, id) {
@@ -626,15 +631,6 @@ Teacher class detail view with broadcast controls, questions, and live roster.
     const submitBtn = form.querySelector("button[type=submit]");
     if (submitBtn) submitBtn.disabled = true;
 
-    if (typeof window.broadcastLiveKitData === "function") {
-      const livekitType = action === "ban" ? "STUDENT_BANNED" : (action === "unban" ? "STUDENT_UNBANNED" : "STUDENT_KICKED");
-      window.broadcastLiveKitData({
-        type: livekitType,
-        roll_number: roll,
-        attendance_id: parseInt(id, 10) || id,
-      });
-    }
-
     const csrf = form.querySelector('[name=csrfmiddlewaretoken]')?.value || (typeof CSRF !== "undefined" ? CSRF : "");
     try {
       const res = await fetch(form.action, {
@@ -653,7 +649,6 @@ Teacher class detail view with broadcast controls, questions, and live roster.
         }
         updateRowState(form, action, roll, id);
         lastRosterSignature = "";
-        fetchRoster();
       }
     } catch (err) {
       console.error("Failed to execute roster action:", err);
@@ -662,21 +657,11 @@ Teacher class detail view with broadcast controls, questions, and live roster.
     }
   });
 
-  let rosterInterval = null;
-  function scheduleRosterInterval() {
-    if (rosterInterval) clearInterval(rosterInterval);
-    const delay = (document.hidden ? 30000 : 20000) + Math.random() * 2000;
-    rosterInterval = setInterval(fetchRoster, delay);
-  }
-
   if (IS_ACTIVE) {
-    scheduleRosterInterval();
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) {
-        fetchRoster();
-      }
-      scheduleRosterInterval();
-    });
+    window.watchRoom("{% url 'class-monitor-events' lab_class.code %}", () => Promise.all([
+      fetchRoster(), window.refreshChallengeResults(),
+    ]), 400);
+    setInterval(updateAwayBadges, 1000);
   }
 </script>
 {% endblock %}

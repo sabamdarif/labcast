@@ -1,177 +1,116 @@
+// SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-// Teacher screen-share publisher + manage modal.
-// LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID (the class code), CSRF injected by Django.
+// Keep the teacher in the room while screen sharing starts and stops.
 
-/* global LIVEKIT_URL, LIVEKIT_TOKEN, ROOM_ID, CSRF, TURN_ICE_SERVERS, LivekitClient */
+/* global LIVEKIT_URL, LIVEKIT_TOKEN, TURN_ICE_SERVERS, LivekitClient */
 
-const { Room, RoomEvent, Track, ScreenSharePresets, createLocalScreenTracks } =
-  LivekitClient;
+const { Room, RoomEvent, Track, ScreenSharePresets, createLocalScreenTracks } = LivekitClient;
+const shareButton = document.getElementById("start-btn");
+const stopButton = document.getElementById("stop-btn");
+const preview = document.getElementById("preview");
+const previewWrapper = document.getElementById("preview-wrapper");
+const room = new Room({
+  dynacast: true,
+  ...(TURN_ICE_SERVERS.length && { rtcConfig: { iceServers: TURN_ICE_SERVERS } }),
+});
 
-const statusEl = () => document.getElementById("status");
-const statusDot = () => document.getElementById("status-dot");
-const viewerEl = () => document.getElementById("viewer-count");
-const startBtn = () => document.getElementById("start-btn");
-const stopBtn = () => document.getElementById("stop-btn");
+let connecting;
+let screenTrack;
 
-function setStatus(text, active) {
-  const el = statusEl();
-  if (el) el.textContent = text;
-  const dot = statusDot();
-  if (dot) dot.className = active ? "dot active" : "dot";
+function setStatus(text, active = false) {
+  document.getElementById("status").textContent = text;
+  document.getElementById("status-dot").classList.toggle("active", active);
 }
 
-let _room = null;
-
-async function startBroadcast() {
-  const sb = startBtn();
-  if (sb) sb.disabled = true;
-  setStatus("Connecting…", false);
-
-  const turnServers = TURN_ICE_SERVERS || [];
-  _room = new Room(
-    turnServers.length ? { rtcConfig: { iceServers: turnServers } } : {},
-  );
-
-  const updateCount = () => {
-    const ve = viewerEl();
-    if (ve) ve.textContent = _room.remoteParticipants.size;
-  };
-  _room.on(RoomEvent.ParticipantConnected, () => {
-    updateCount();
-    if (typeof window.triggerRosterUpdate === "function") {
-      window.triggerRosterUpdate(500);
-    }
-  });
-  _room.on(RoomEvent.ParticipantDisconnected, () => {
-    updateCount();
-    if (typeof window.triggerRosterUpdate === "function") {
-      window.triggerRosterUpdate(1500);
-      setTimeout(() => {
-        if (typeof window.triggerRosterUpdate === "function") {
-          window.triggerRosterUpdate(0);
-        }
-      }, 11000);
-    }
-  });
-
-  _room.on(RoomEvent.Disconnected, () => {
-    setStatus("Disconnected", false);
-    if (sb) sb.disabled = false;
-    const stb = stopBtn();
-    if (stb) stb.disabled = true;
-    hidePreview();
-  });
-
-  try {
-    await _room.connect(LIVEKIT_URL, LIVEKIT_TOKEN);
-  } catch (err) {
-    setStatus("Connection failed: " + err.message, false);
-    if (sb) sb.disabled = false;
-    return;
-  }
-
-  let tracks;
-  try {
-    tracks = await createLocalScreenTracks({
-      audio: false,
-      resolution: ScreenSharePresets.h1080fps30.resolution,
-      contentHint: "motion",
-    });
-  } catch (err) {
-    setStatus("Screen capture cancelled", false);
-    await _room.disconnect();
-    if (sb) sb.disabled = false;
-    return;
-  }
-
-  const screenTrack = tracks.find((t) => t.kind === "video");
-  if (!screenTrack) {
-    setStatus("No video track returned", false);
-    await _room.disconnect();
-    if (sb) sb.disabled = false;
-    return;
-  }
-
-  screenTrack.mediaStreamTrack.contentHint = "motion";
-
-  await _room.localParticipant.publishTrack(screenTrack, {
-    name: "screen_share",
-    source: Track.Source.ScreenShare,
-    simulcast: false,
-    degradationPreference: "maintain-framerate",
-    videoCodec: "vp8",
-    screenShareEncoding: {
-      maxBitrate: 3_000_000,
-      maxFramerate: 30,
-    },
-  });
-
-  setupPreview(screenTrack);
-
-  setStatus("Broadcasting", true);
-  const stb = stopBtn();
-  if (stb) stb.disabled = false;
-
-  screenTrack.mediaStreamTrack.onended = stopBroadcast;
+function updateCount() {
+  document.getElementById("viewer-count").textContent = room.remoteParticipants.size;
 }
 
-function setupPreview(screenTrack) {
-  const preview = document.getElementById("preview");
-  const wrapper = document.getElementById("preview-wrapper");
-  if (preview) {
-    preview.srcObject = new MediaStream([screenTrack.mediaStreamTrack]);
-    preview.play().catch(() => {});
-  }
-  if (wrapper) {
-    wrapper.style.display = "block";
-  }
-}
-
-function hidePreview() {
-  const pv = document.getElementById("preview");
-  if (pv) {
-    pv.pause();
-    pv.srcObject = null;
-  }
-  const wrapper = document.getElementById("preview-wrapper");
-  if (wrapper) wrapper.style.display = "none";
+function connectRoom() {
+  if (room.state === LivekitClient.ConnectionState.Connected) return Promise.resolve();
+  connecting ??= room.connect(LIVEKIT_URL, LIVEKIT_TOKEN, { autoSubscribe: false })
+    .finally(() => { connecting = null; });
+  return connecting;
 }
 
 async function stopBroadcast() {
-  const stb = stopBtn();
-  if (stb) stb.disabled = true;
-  if (_room) {
-    await _room.disconnect();
-    _room = null;
+  if (!screenTrack) return;
+  const track = screenTrack;
+  screenTrack = null;
+  track.mediaStreamTrack.onended = null;
+  track.stop();
+  preview.pause();
+  preview.srcObject = null;
+  previewWrapper.style.display = "none";
+  stopButton.disabled = true;
+  try {
+    await room.localParticipant.unpublishTrack(track);
+  } catch (error) {
+    console.warn("Could not unpublish screen:", error);
+  } finally {
+    shareButton.disabled = false;
   }
-  hidePreview();
-  setStatus("Stopped", false);
-  const sb = startBtn();
-  if (sb) sb.disabled = false;
+  setStatus("Ready");
 }
 
-window.broadcastLiveKitData = async function (dataObj) {
-  if (_room && _room.localParticipant) {
-    try {
-      const payload = new TextEncoder().encode(JSON.stringify(dataObj));
-      await _room.localParticipant.publishData(payload, { reliable: true });
-    } catch (err) {
-      console.warn("LiveKit publishData error:", err);
-    }
+async function startBroadcast() {
+  shareButton.disabled = true;
+  let track;
+  try {
+    [track] = await createLocalScreenTracks({
+      audio: false,
+      resolution: ScreenSharePresets.h1080fps15.resolution,
+      contentHint: "detail",
+    });
+  } catch (error) {
+    shareButton.disabled = false;
+    setStatus(error.name === "NotAllowedError" ? "Screen capture cancelled" : "Screen capture failed");
+    return;
   }
-};
 
-function confirmStopBroadcast() {
-  const stb = stopBtn();
-  const message = stb?.dataset.confirm || "Stop sharing your screen?";
-  if (!window.confirm(message)) return;
-  stopBroadcast();
+  try {
+    await connectRoom();
+    await room.localParticipant.publishTrack(track, {
+      name: "screen_share",
+      source: Track.Source.ScreenShare,
+      simulcast: true,
+      degradationPreference: "maintain-resolution",
+      videoCodec: "vp8",
+      screenShareEncoding: ScreenSharePresets.h1080fps15.encoding,
+      screenShareSimulcastLayers: [ScreenSharePresets.h360fps3, ScreenSharePresets.h720fps5],
+    });
+    screenTrack = track;
+    preview.srcObject = new MediaStream([track.mediaStreamTrack]);
+    previewWrapper.style.display = "block";
+    preview.play().catch(() => {});
+    stopButton.disabled = false;
+    setStatus("Broadcasting", true);
+    track.mediaStreamTrack.onended = stopBroadcast;
+    if (track.mediaStreamTrack.readyState === "ended") await stopBroadcast();
+  } catch (error) {
+    track?.stop();
+    shareButton.disabled = false;
+    setStatus("Could not share screen");
+    console.warn("Screen share failed:", error);
+  }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  const sb = stopBtn();
-  if (sb) sb.onclick = confirmStopBroadcast;
-  if (startBtn()) startBroadcast();
+room.on(RoomEvent.ParticipantConnected, updateCount);
+room.on(RoomEvent.ParticipantDisconnected, updateCount);
+room.on(RoomEvent.Connected, updateCount);
+room.on(RoomEvent.Reconnecting, () => setStatus("Reconnecting…"));
+room.on(RoomEvent.Reconnected, () => {
+  updateCount();
+  setStatus(screenTrack ? "Broadcasting" : "Ready", Boolean(screenTrack));
+});
+room.on(RoomEvent.Disconnected, () => {
+  updateCount();
+  stopBroadcast().finally(() => setStatus("Disconnected"));
 });
 
+window.startBroadcast = startBroadcast;
+stopButton.addEventListener("click", () => {
+  if (window.confirm(stopButton.dataset.confirm)) stopBroadcast();
+});
+connectRoom().catch(() => setStatus("Room connection unavailable"));

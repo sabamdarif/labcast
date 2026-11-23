@@ -17,6 +17,8 @@ from accounts.views import (
     TeacherSignupView,
     UnifiedLoginView,
 )
+from classes.views import ClassMonitorEvents, ClassStudentEvents
+from exams.views import ExamMonitorEvents, ExamStudentEvents
 
 
 def health_check(request):
@@ -37,6 +39,16 @@ def ready_check(request):
 
 
 urlpatterns = [
+    path("room-events/class/<code>/student/", ClassStudentEvents.as_view(), name="class-events"),
+    path(
+        "room-events/class/<code>/teacher/", ClassMonitorEvents.as_view(),
+        name="class-monitor-events",
+    ),
+    path("room-events/exam/<code>/student/", ExamStudentEvents.as_view(), name="exam-events"),
+    path(
+        "room-events/exam/<int:pk>/teacher/", ExamMonitorEvents.as_view(),
+        name="exam-monitor-events",
+    ),
     path("favicon.ico", RedirectView.as_view(url=static("images/favicon.ico"), permanent=True)),
     path("health/", health_check, name="health"),
     path("ready/", ready_check, name="ready"),
@@ -54,5 +66,5 @@ urlpatterns = [
     path("", RootRedirectView.as_view(), name="root"),
 ]
 
-if settings.DEBUG:
+if settings.BROWSER_RELOAD:
     urlpatterns.insert(0, path("__reload__/", include("django_browser_reload.urls")))

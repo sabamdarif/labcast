@@ -27,6 +27,8 @@ https://:{$LABCAST_HTTPS_PORT} {
 		route {
 			forward_auth {$LABCAST_DJANGO_UPSTREAM} {
 				uri /broadcast/authorize/?{query}
+				header_up -Connection
+				header_up -Upgrade
 				header_up X-LabCast-Client-IP {remote_host}
 			}
 			uri strip_prefix /livekit
@@ -47,6 +49,8 @@ http://:{$LABCAST_TUNNEL_PORT} {
 		route {
 			forward_auth {$LABCAST_DJANGO_UPSTREAM} {
 				uri /broadcast/authorize/?{query}
+				header_up -Connection
+				header_up -Upgrade
 				header_up X-LabCast-Client-IP {remote_host}
 			}
 			uri strip_prefix /livekit

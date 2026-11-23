@@ -327,23 +327,20 @@ Teacher live monitoring and submission inspection for one exam.
   </div>
 </div>
 
+<script src="{% static 'js/room_events.js' %}"></script>
 <script nonce="{{ csp_nonce }}">
   (function () {
     var examId = {{ exam.pk }};
-    var pollUrl = "{% url 'exams:api-submissions' exam.pk %}";
+    var submissionsUrl = "{% url 'exams:api-submissions' exam.pk %}";
   var detailBaseUrl = "/dashboard/exams/" + examId + "/api/submissions/";
   var infractionBaseUrl = "/dashboard/exams/" + examId + "/api/infractions/";
   var isExamActive = {% if exam.status == "ACTIVE" %}true{% else %} false{% endif %};
-  var pollInterval = null;
 
   var currentModalQuestions = [];
   var activeModalQIdx = 0;
 
-  let monitorPending = false;
-  function pollSubmissions() {
-    if (monitorPending) return;
-    monitorPending = true;
-    fetch(pollUrl)
+  function refreshSubmissions() {
+    return fetch(submissionsUrl)
       .then(function (res) {return res.json();})
       .then(function (data) {
         document.getElementById('stat-joined').textContent = data.joined_count;
@@ -410,8 +407,7 @@ Teacher live monitoring and submission inspection for one exam.
         }
         existing.forEach((row) => row.remove());
       })
-      .catch(function (_) { })
-      .finally(function () { monitorPending = false; });
+      .catch(function (_) { });
   }
 
   function unlockStudent(participantId) {
@@ -425,7 +421,7 @@ Teacher live monitoring and submission inspection for one exam.
       .then(function (res) {return res.json();})
       .then(function (data) {
         if (data.status === 'ok') {
-          pollSubmissions();
+          if (!isExamActive) refreshSubmissions();
           var banner = document.getElementById('modal-infraction-lock-banner');
           if (banner) banner.style.display = 'none';
         }
@@ -445,7 +441,7 @@ Teacher live monitoring and submission inspection for one exam.
       if (lockBtn) {
         fetch('/dashboard/exams/' + examId + '/api/lock-student/' + lockBtn.dataset.id + '/', {
           method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}'}
-        }).then(pollSubmissions);
+        }).catch(function (_) { });
         return;
       }
       var unlockBtn = e.target.closest('.btn-unlock-student');
@@ -467,20 +463,8 @@ Teacher live monitoring and submission inspection for one exam.
     }
   });
 
-  function scheduleMonitorPoll() {
-    if (pollInterval) clearInterval(pollInterval);
-    var delay = (document.hidden ? 25000 : 12000) + Math.random() * 2000;
-    pollInterval = setInterval(pollSubmissions, delay);
-  }
-
   if (isExamActive) {
-    scheduleMonitorPoll();
-    document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) {
-        pollSubmissions();
-      }
-      scheduleMonitorPoll();
-    });
+    window.watchRoom("{% url 'exam-monitor-events' exam.pk %}", refreshSubmissions, 400);
   }
 
   window.openStudentModal = function (participantId, roll, name) {
@@ -642,7 +626,7 @@ Teacher live monitoring and submission inspection for one exam.
               if (!response.ok) throw new Error("Review could not be saved.");
               activeQ.verdict = (await response.json()).verdict;
               verdict.textContent = activeQ.verdict;
-              pollSubmissions();
+              if (!isExamActive) refreshSubmissions();
             } catch (error) {
               verdict.textContent = error.message;
             } finally {

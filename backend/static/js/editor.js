@@ -49,25 +49,25 @@
     python: {
       name: "Pyodide Python 3 runtime",
       file: "pyodide.asm.wasm",
-      url: "/static/vendor/compilers/pyodide/pyodide.asm.wasm",
+      url: `${window.RUNTIME_ASSETS_URL}vendor/compilers/pyodide/pyodide.asm.wasm`,
       estimatedBytes: 10170000,
     },
     c: {
       name: "Clang C compiler",
       file: "clang",
-      url: "/static/vendor/compilers/clang/clang",
+      url: `${window.RUNTIME_ASSETS_URL}vendor/compilers/clang/clang`,
       estimatedBytes: 35750000,
     },
     cpp: {
       name: "Clang C++ compiler",
       file: "clang",
-      url: "/static/vendor/compilers/clang/clang",
+      url: `${window.RUNTIME_ASSETS_URL}vendor/compilers/clang/clang`,
       estimatedBytes: 35750000,
     },
     java: {
       name: "Java runtime",
       file: "java.min.js",
-      url: "/static/vendor/compilers/java.min.js",
+      url: `${window.RUNTIME_ASSETS_URL}vendor/compilers/java.min.js`,
       estimatedBytes: 3100,
     },
   };
@@ -172,18 +172,18 @@
   }
 
   function setupMonaco() {
-    const initialLang = activeQuestion?.submitted_language || langSelect.value || "python";
-    if (window.AFTER_CLASS_PRACTICE) langSelect.value = initialLang;
-    const initialCode =
-      currentMode === "challenge" && activeQuestion
-        ? getChallengeCode(activeQuestion, initialLang)
-        : getSavedCode(initialLang);
-
-    require.config({ paths: { vs: "/static/vendor/monaco/vs" } });
+    require.config({ paths: { vs: `${window.RUNTIME_ASSETS_URL}vendor/monaco/vs` } });
 
     require(["vs/editor/editor.main"], function () {
       const container = document.getElementById("monaco-host");
       if (!container) return;
+
+      const initialLang = activeQuestion?.submitted_language || langSelect.value || "python";
+      if (window.AFTER_CLASS_PRACTICE) langSelect.value = initialLang;
+      const initialCode =
+        currentMode === "challenge" && activeQuestion
+          ? getChallengeCode(activeQuestion, initialLang)
+          : getSavedCode(initialLang);
 
       monacoInstance = monaco.editor.create(container, {
         value: initialCode,
@@ -352,7 +352,7 @@
         const match = await cache.match(spec.url);
         if (match) return true;
       }
-      if (localStorage.getItem("labcast_cached_" + spec.file) === "true") {
+      if (localStorage.getItem("labcast_cached_" + spec.url) === "true") {
         return true;
       }
     } catch (_) {}
@@ -456,7 +456,7 @@
       }
 
       try {
-        localStorage.setItem("labcast_cached_" + spec.file, "true");
+        localStorage.setItem("labcast_cached_" + spec.url, "true");
       } catch (_) {}
 
       const lang = langSelect ? langSelect.value : "";
@@ -721,7 +721,7 @@
     if (codeWorker) {
       codeWorker.terminate();
     }
-    codeWorker = new Worker("/static/js/workers/code_runner.js");
+    codeWorker = new Worker(`${window.RUNTIME_ASSETS_URL}js/workers/code_runner.js`);
 
     codeWorker.onmessage = function (e) {
       const msg = e.data;
@@ -1414,44 +1414,10 @@
     }
   });
 
-  window.onLiveQuestionPublished = (q) => handleQuestionPublished(q, false);
-  window.onLiveQuestionWithdrawn = (qId) => handleQuestionWithdrawn(qId);
-
-  let isFetchingActiveQuestion = false;
-  window.onClassStatusUpdate = async function (status) {
-    if (!status) return;
-    const activeQId = status.active_question_id;
-
-    if (activeQId) {
-      if (
-        (!activeQuestion || activeQuestion.id !== activeQId) &&
-        !isFetchingActiveQuestion
-      ) {
-        isFetchingActiveQuestion = true;
-        try {
-          const roomId = getRoomId();
-          const url =
-            typeof ACTIVE_QUESTION_API_URL !== "undefined" &&
-            ACTIVE_QUESTION_API_URL
-              ? ACTIVE_QUESTION_API_URL
-              : window.ACTIVE_QUESTION_API_URL ||
-                `/classes/${encodeURIComponent(roomId)}/questions/active/`;
-          const resp = await fetch(url);
-          const data = await resp.json();
-          if (data.active && data.question) {
-            handleQuestionPublished(data.question, false);
-          }
-        } catch (_) {
-        } finally {
-          isFetchingActiveQuestion = false;
-        }
-      }
-    } else {
-      if (activeQuestion) {
-        handleQuestionWithdrawn(activeQuestion.id);
-      }
-    }
+  window.onLiveQuestionPublished = (question) => {
+    if (activeQuestion?.id !== question.id) handleQuestionPublished(question, false);
   };
+  window.onLiveQuestionWithdrawn = (qId) => handleQuestionWithdrawn(qId);
 
   if (clearConsoleBtn && consoleOutput) {
     clearConsoleBtn.addEventListener("click", () => {
@@ -1880,7 +1846,6 @@
   });
 
   setupMonaco();
-  initWorker();
   if (activeQuestion) {
     handleQuestionPublished(activeQuestion, true);
   }

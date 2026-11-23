@@ -32,6 +32,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
 from classes.models import Batch, BatchStudent, StudentSetupCode
+from config.room_events import event_channel, notify, session_event
 from security.models import BannedRoll
 
 from .models import StudentAccount, User
@@ -180,16 +181,21 @@ def student_login(request):
 
 @require_POST
 def student_logout(request):
+    previous_session = request.session.session_key
     if grant := request.session.get("labcast_student"):
         from attendance.models import Attendance
 
-        Attendance.objects.filter(
+        attendance = Attendance.objects.filter(
             pk=grant.get("attendance_id"), student__in=student_memberships(request),
             left_at__isnull=True,
-        ).update(left_at=timezone.now())
+        ).first()
+        if attendance:
+            attendance.mark_left()
     for key in (SESSION_KEY, "labcast_student", "labcast_exam", "student_setup"):
         request.session.pop(key, None)
     request.session.cycle_key()
+    if previous_session:
+        notify(session_event(previous_session))
     rotate_token(request)
     return redirect("students:login")
 
@@ -289,6 +295,7 @@ def _set_password(request, batch):
         account.save(update_fields=[
             "password", "session_version", "reset_digest", "reset_expires_at",
         ])
+        notify(event_channel("account", account.pk))
     student.account = account
     student.save(update_fields=["account"])
     verification.delete()
@@ -381,6 +388,7 @@ def student_reset(request, pk, token):
                 reset_digest="", reset_expires_at=None,
             ):
                 return render(request, "students/auth.html", {"stage": "expired"}, status=410)
+            notify(event_channel("account", account.pk))
             messages.success(request, "Password changed. Sign in with your new password.")
             return redirect("students:login")
     response = render(request, "students/auth.html", {"stage": "reset"})

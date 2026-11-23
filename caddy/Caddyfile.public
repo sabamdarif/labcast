@@ -14,10 +14,20 @@
 		route {
 			forward_auth django:8000 {
 				uri /broadcast/authorize/?{query}
+				header_up -Connection
+				header_up -Upgrade
 				header_up X-LabCast-Client-IP {remote_host}
 			}
 			uri strip_prefix /livekit
 			reverse_proxy livekit:7880
+		}
+	}
+	handle /static/* {
+		root * /srv
+		@immutable path_regexp immutable ^/static/(runtime/[a-f0-9]{12}/|.*\.[a-f0-9]{12}\.)
+		header @immutable Cache-Control "public, max-age=31536000, immutable"
+		file_server {
+			precompressed br gzip
 		}
 	}
 	handle {

@@ -4,7 +4,7 @@ SPDX-License-Identifier: MIT
 SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 Student class join and workspace view.
 {% endcomment %}
-{% load static %}
+{% load static runtime_assets %}
 {% block title %}Join class: LabCast{% endblock %}
 
 {% block body_class %}{% if state == "joined" %}student-workspace-active{% endif %}{% endblock %}
@@ -61,6 +61,9 @@ Student class join and workspace view.
               style="font-size: 0.65rem; padding: 0.1rem 0.35rem; margin-left: 0.3rem;">{% if practice %}After class{% else %}LIVE{% endif %}</span>
           </button>
         </div>
+        {% if not practice %}
+        <span id="status" class="text-xs text-muted" role="status">Connecting…</span>
+        {% endif %}
       </div>
     </div>
 
@@ -224,58 +227,19 @@ Student class join and workspace view.
 {% endblock %}
 
 {% block scripts %}
+{% if not practice and state != "ended" %}
+<script src="{% static 'js/room_events.js' %}"></script>
+{% endif %}
 {% if state == "pending" %}
 <script nonce="{{ csp_nonce }}">
-  (function () {
-    const STATUS_URL = "{% url 'classes:status-api' lab_class.code %}";
-    let pollCount = 0;
-    let timerId = null;
-    let isReloading = false;
-    let checking = false;
-
-    async function pollStatus() {
-      if (isReloading || checking) return;
-      checking = true;
-      try {
-        const r = await fetch(STATUS_URL);
-        const d = await r.json();
-        if (d.status === "ACTIVE" || d.status === "ENDED") {
-          isReloading = true;
-          setTimeout(() => location.reload(), Math.random() * 1500);
-          return;
-        }
-      } catch (_) {
-      } finally {
-        checking = false;
-        pollCount++;
-        scheduleNext();
-      }
+  const stopWaiting = window.watchRoom("{% url 'class-events' lab_class.code %}", async () => {
+    const response = await fetch("{% url 'classes:status-api' lab_class.code %}?member=1", {cache: "no-store"});
+    const state = response.ok ? await response.json() : null;
+    if ([403, 404].includes(response.status) || (state && (state.status !== "PENDING" || state.student_status === "removed"))) {
+      stopWaiting();
+      setTimeout(() => location.reload(), Math.random() * 1000);
     }
-
-    function scheduleNext() {
-      if (isReloading) return;
-      if (timerId) clearTimeout(timerId);
-
-      let delay;
-      if (document.hidden) {
-        delay = 15000;
-      } else if (pollCount < 3) {
-        delay = 3500;
-      } else {
-        delay = 5000 * (0.8 + Math.random() * 0.4);
-      }
-      timerId = setTimeout(pollStatus, delay * (0.85 + Math.random() * 0.3));
-    }
-
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && !isReloading) {
-        if (timerId) clearTimeout(timerId);
-        pollStatus();
-      }
-    });
-
-    scheduleNext();
-  })();
+  });
 </script>
 {% endif %}
 
@@ -289,17 +253,15 @@ Student class join and workspace view.
   {% if not practice %}
   window.LIVEKIT_URL = "{{ livekit_url }}";
   window.LIVEKIT_TOKEN = "{{ livekit_token }}";
-  window.STATUS_URL = "{% url 'classes:status-api' lab_class.code %}";
+  window.CLASS_EVENTS_URL = "{% url 'class-events' lab_class.code %}";
+  window.STATUS_URL = "{% url 'classes:status-api' lab_class.code %}?member=1";
+  window.INITIAL_CHALLENGE_REVISION = {{ lab_class.challenge_revision }};
   window.ACTIVE_QUESTION_API_URL = "{% url 'classes:active-question-api' lab_class.code %}";
   window.TURN_ICE_SERVERS = JSON.parse(document.getElementById("turn-ice-servers").textContent);
-  window.CLASS_TEACHER_IDENTITY = "teacher-{{ lab_class.teacher_id }}";
   window.JOIN_TOKEN = "{{ join_token }}";
-  {% if student %}
-  window.STUDENT_ROLL = "{{ student.roll_number|escapejs }}";
-  window.STUDENT_ATTENDANCE_ID = {{student.pk}};
-  {% endif %}
 
   {% endif %}
+  window.RUNTIME_ASSETS_URL = "{% runtime_assets_url %}";
   window.ROOM_ID = "{{ lab_class.code }}";
   window.CSRF = "{{ csrf_token }}";
   window.INITIAL_ACTIVE_QUESTION = JSON.parse(document.getElementById("active-question").textContent);
@@ -308,7 +270,6 @@ Student class join and workspace view.
   const LIVEKIT_TOKEN = window.LIVEKIT_TOKEN;
   const ROOM_ID = window.ROOM_ID;
   const STATUS_URL = window.STATUS_URL;
-  const ACTIVE_QUESTION_API_URL = window.ACTIVE_QUESTION_API_URL;
   const CSRF = window.CSRF;
   const TURN_ICE_SERVERS = window.TURN_ICE_SERVERS;
 </script>
@@ -318,7 +279,7 @@ Student class join and workspace view.
 <script src="{% static 'js/leetcode_drawer.js' %}"></script>
 <script src="{% static 'js/test_evaluator.js' %}"></script>
 {% if not practice %}<script src="{% static 'js/student.js' %}"></script>{% endif %}
-<script src="{% static 'vendor/monaco/vs/loader.js' %}"></script>
+<script src="{% runtime_assets_url %}vendor/monaco/vs/loader.js"></script>
 <script src="{% static 'js/editor.js' %}"></script>
 {% endif %}
 {% endblock %}

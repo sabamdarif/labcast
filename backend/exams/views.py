@@ -29,6 +29,7 @@ from classes.admission import remember_room, request_limited, room_membership
 from classes.feedback import BrowserCheck, Verdict
 from classes.models import Batch
 from classes.views import format_away_duration
+from config.room_events import authorize_events, event_channel, notify, session_event
 from security.models import BannedRoll
 from security.payloads import csv_text, json_object
 
@@ -49,20 +50,38 @@ from .models import (
 EXAM_SESSION_KEY = "labcast_exam"
 
 
-def finalize(participant: ExamParticipant) -> None:
-    """Commit latest drafts into final submissions and mark participant submitted."""
-    if participant.status == ParticipantStatus.SUBMITTED:
+def finalize(participants: list[ExamParticipant], *, notify_students: bool = True) -> None:
+    """Commit drafts for locked, in-progress participants in batches."""
+    if not participants:
         return
-    for draft in participant.drafts.order_by("question_id").select_related("question"):
-        ExamSubmission.objects.update_or_create(
-            participant=participant,
-            question=draft.question,
-            defaults={
-                "language": draft.language, "code": draft.code,
-                "browser_check": draft.browser_check,
-            },
-        )
-    participant.mark_submitted()
+    ids = [participant.pk for participant in participants]
+    drafts = ExamDraft.objects.filter(participant_id__in=ids).order_by("pk")
+    batch = []
+    for draft in drafts.iterator(chunk_size=250):
+        batch.append(ExamSubmission(
+            participant_id=draft.participant_id, question_id=draft.question_id,
+            language=draft.language, code=draft.code, browser_check=draft.browser_check,
+        ))
+        if len(batch) == 250:
+            _upsert_submissions(batch)
+            batch.clear()
+    if batch:
+        _upsert_submissions(batch)
+    now = timezone.now()
+    for participant in participants:
+        participant.status = ParticipantStatus.SUBMITTED
+        participant.submitted_at = now
+    ExamParticipant.objects.bulk_update(participants, ["status", "submitted_at"], batch_size=250)
+    if notify_students:
+        for participant in participants:
+            participant.notify_state()
+
+
+def _upsert_submissions(submissions: list[ExamSubmission]) -> None:
+    ExamSubmission.objects.bulk_create(
+        submissions, update_conflicts=True, unique_fields=["participant", "question"],
+        update_fields=["language", "code", "browser_check", "submitted_at"],
+    )
 
 
 FUNCTION_TYPES = {"int", "float", "str", "bool", "list[int]", "list[str]", "list[list[int]]"}
@@ -99,15 +118,10 @@ def _current_participant(request: HttpRequest, exam: Exam) -> ExamParticipant | 
     participant_id = session.get("participant_id")
     if not participant_id:
         return None
-    participant = exam.participants.filter(
+    banned = BannedRoll.objects.filter(batch_id=exam.batch_id).values("roll_number")
+    return exam.participants.filter(
         pk=participant_id, student__in=student_memberships(request),
-    ).first()
-    if (
-        participant
-        and not BannedRoll.is_banned(exam.batch_id, participant.roll_number)
-    ):
-        return participant
-    return None
+    ).exclude(roll_number__in=banned).first()
 
 
 class ExamCreateView(TeacherRequiredMixin, View):
@@ -483,7 +497,7 @@ class ExamMonitorView(TeacherRequiredMixin, DetailView):
 
 
 class ExamSubmissionsAPI(TeacherRequiredMixin, View):
-    """GET: JSON payload of student attendance, answer counts, and infractions for live polling."""
+    """Report attendance, answer counts, and infractions for the live monitor."""
 
     def get(self, request: HttpRequest, pk: int) -> JsonResponse:
         exam = _teacher_exam(request, pk)
@@ -558,9 +572,10 @@ class ExamStudentInfractionsAPI(TeacherRequiredMixin, View):
 class ExamUnlockStudentAPI(TeacherRequiredMixin, View):
     """POST: teacher unlocks a locked student session allowing them to resume."""
 
+    @transaction.atomic
     def post(self, request: HttpRequest, pk: int, participant_id: int) -> JsonResponse:
         exam = _teacher_exam(request, pk)
-        participant = get_object_or_404(exam.participants, pk=participant_id)
+        participant = get_object_or_404(exam.participants.select_for_update(), pk=participant_id)
         participant.unlock_session()
         return JsonResponse(
             {
@@ -579,7 +594,7 @@ class ExamForceSubmitStudentAPI(TeacherRequiredMixin, View):
         exam = get_object_or_404(Exam.objects.select_for_update(), pk=pk, teacher=request.user)
         participant = get_object_or_404(exam.participants.select_for_update(), pk=participant_id)
         if participant.status != ParticipantStatus.SUBMITTED:
-            finalize(participant)
+            finalize([participant])
         return JsonResponse(
             {
                 "status": "ok",
@@ -640,6 +655,7 @@ class ExamReviewSubmissionAPI(TeacherRequiredMixin, View):
         ).exclude(code="").update(verdict=verdict)
         if not updated:
             return JsonResponse({"error": "Finalized submission not found."}, status=404)
+        notify(event_channel("exam", pk, "teacher"))
         return JsonResponse({"verdict": Verdict(verdict).label})
 
 
@@ -650,10 +666,10 @@ class ExamEndView(TeacherRequiredMixin, View):
     def post(self, request: HttpRequest, pk: int) -> HttpResponse:
         exam = get_object_or_404(Exam.objects.select_for_update(), pk=pk, teacher=request.user)
         exam.end()
-        for p in exam.participants.select_for_update().filter(
+        participants = list(exam.participants.select_for_update().filter(
             status=ParticipantStatus.IN_PROGRESS
-        ).order_by("pk"):
-            finalize(p)
+        ).order_by("pk"))
+        finalize(participants, notify_students=False)
         messages.success(request, f"Exam “{exam.title}” ended.")
         return redirect("exams:monitor", pk=exam.pk)
 
@@ -666,6 +682,7 @@ class ExamDeleteView(TeacherRequiredMixin, View):
         exam = get_object_or_404(Exam.objects.select_for_update(), pk=pk, teacher=request.user)
         batch = exam.batch
         if exam.status != ExamStatus.ACTIVE:
+            notify(event_channel("exam", exam.pk))
             exam.delete()
             messages.success(request, "Exam deleted.")
         return redirect("batch-detail", pk=batch.pk)
@@ -736,12 +753,20 @@ class ExamWorkspaceView(View):
         participant: ExamParticipant | None
         with transaction.atomic():
             exam = get_object_or_404(Exam.objects.select_for_update(), pk=exam.pk)
+            if exam.status == ExamStatus.DRAFT:
+                return render(
+                    request,
+                    "exams/waiting.html",
+                    {"exam": exam, "student_profile": student},
+                )
             participants = exam.participants.select_for_update()
             if exam.status == ExamStatus.ACTIVE:
-                participant, _ = participants.get_or_create(
+                participant, created = participants.get_or_create(
                     exam=exam, student=student,
                     defaults={"roll_number": student.roll_number, "name": student.name},
                 )
+                if created:
+                    notify(event_channel("exam", exam.pk, "teacher"))
             else:
                 participant = participants.filter(student=student).first()
             if participant is None or BannedRoll.is_banned(exam.batch_id, participant.roll_number):
@@ -751,14 +776,6 @@ class ExamWorkspaceView(View):
 
         remember_room(request, EXAM_SESSION_KEY, exam.code, participant.pk)
         join_token = request.session[EXAM_SESSION_KEY]["join_token"]
-
-        if exam.status == ExamStatus.DRAFT:
-            return render(
-                request,
-                "exams/waiting.html",
-                {"exam": exam, "participant": participant, "student_profile": student},
-            )
-
 
         if participant.status == ParticipantStatus.SUBMITTED:
             submissions = {s.question_id: s for s in participant.submissions.all()}
@@ -889,6 +906,7 @@ class ExamInfractionLogAPI(View):
                 event_type=event_type,
                 detail=detail,
             )
+            notify(event_channel("exam", exam.pk, "teacher"))
 
         return JsonResponse(
             {
@@ -972,12 +990,14 @@ class ExamSubmitQuestionAPI(View):
             draft.browser_check = browser_check if action == "submit" else BrowserCheck.UNCHECKED
             draft.save(update_fields=["code", "language", "browser_check"])
         if action == "submit":
-            ExamSubmission.objects.update_or_create(
+            _, first_answer = ExamSubmission.objects.update_or_create(
                 participant=participant, question=question,
                 defaults={
                     "language": language, "code": clean_code, "browser_check": draft.browser_check,
                 },
             )
+            if first_answer:
+                notify(event_channel("exam", exam.pk, "teacher"))
             return JsonResponse({"status": "submitted"})
         return JsonResponse({"status": "saved"})
 
@@ -999,7 +1019,7 @@ class ExamFinishView(View):
             ).exists():
                 messages.error(request, "Some answers changed. Run their checks before turning in.")
                 return redirect("exams:workspace", code=code)
-            finalize(participant)
+            finalize([participant])
             messages.success(request, "Exam turned in successfully.")
         return redirect("exams:workspace", code=code)
 
@@ -1046,12 +1066,42 @@ class ExamBeaconLeaveView(View):
         return HttpResponse(status=204)
 
 
+class ExamStudentEvents(View):
+    """Subscribe a roster student to exam and participant changes."""
+
+    def get(self, request, code):
+        exam = get_object_or_404(Exam, code=code)
+        student = room_membership(request, exam)
+        if not student:
+            return HttpResponse(status=403)
+        channels = [
+            event_channel("exam", exam.pk),
+            event_channel("batch", exam.batch_id, f"student-{student.pk}"),
+            event_channel("account", student.account_id),
+            session_event(request.session.session_key),
+        ]
+        participant = _current_participant(request, exam)
+        if participant:
+            channels.append(event_channel("exam", exam.pk, f"student-{participant.pk}"))
+        elif exam.status != ExamStatus.DRAFT:
+            return HttpResponse(status=403)
+        return authorize_events(*channels)
+
+
+class ExamMonitorEvents(TeacherRequiredMixin, View):
+    """Subscribe the exam owner to monitor changes."""
+
+    def get(self, request, pk):
+        exam = _teacher_exam(request, pk)
+        return authorize_events(event_channel("exam", exam.pk, "teacher"))
+
+
 class ExamStatusAPI(View):
-    """GET: JSON exam status for waiting room polling."""
+    """GET: Current exam state for waiting students."""
 
     def get(self, request: HttpRequest, code: str) -> JsonResponse:
         exam = get_object_or_404(Exam, code=code)
-        if not _current_participant(request, exam):
+        if not room_membership(request, exam):
             return JsonResponse({"error": "Unauthorized session."}, status=401)
         return JsonResponse({"status": exam.status}, headers={"Cache-Control": "no-store"})
 
@@ -1071,6 +1121,5 @@ class ExamStudentSessionStatusAPI(View):
                 "lock_reason": participant.lock_reason,
                 "status": participant.status,
                 "exam_status": exam.status,
-                "answered_count": participant.submissions.exclude(code="").count(),
             }
         )

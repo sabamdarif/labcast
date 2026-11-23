@@ -21,6 +21,7 @@ from accounts.views import TeacherRequiredMixin
 from classes.forms import BatchForm, RosterUploadForm
 from classes.models import Batch, BatchStudent, ClassStatus, LabClass, StudentSetupCode
 from classes.roster import parse_roster
+from config.room_events import event_channel, notify
 from exams.forms import ExamCreateForm
 from security.models import BannedRoll
 
@@ -77,7 +78,9 @@ def _ingest(batch: Batch, upload) -> tuple[int, list[str], str]:
             update_fields=["name", "email", "is_enrolled", "account"],
             unique_fields=["batch", "roll_number"],
         )
-        StudentSetupCode.objects.filter(student_id__in=changed_students).delete()
+        if changed_students:
+            StudentSetupCode.objects.filter(student_id__in=changed_students).delete()
+            notify(*(event_channel("batch", batch.pk, f"student-{pk}") for pk in changed_students))
     return len(parsed.rows), parsed.warnings, ""
 
 
@@ -274,7 +277,8 @@ class BatchStudentDeleteView(TeacherRequiredMixin, View):
 
     def post(self, request, pk, student_id):  # type: ignore[override]
         batch = _teacher_batch(request, pk)
-        BatchStudent.objects.filter(batch=batch, pk=student_id).update(is_enrolled=False)
+        if BatchStudent.objects.filter(batch=batch, pk=student_id).update(is_enrolled=False):
+            notify(event_channel("batch", batch.pk, f"student-{student_id}"))
         messages.success(request, "Student removed from the batch.")
         return redirect("batch-detail", pk=batch.pk)
 
@@ -340,6 +344,8 @@ class BatchStudentEditView(TeacherRequiredMixin, View):
             StudentSetupCode.objects.filter(student=student).delete()
         student.email = email
         student.save(update_fields=["roll_number", "name", "email", "account"])
+        if email_changed:
+            notify(event_channel("batch", batch.pk, f"student-{student.pk}"))
         message = f"Updated student {roll}."
         if email_changed and email:
             message += " Use the batch setup link to verify the new email."

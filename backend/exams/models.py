@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from classes.feedback import BrowserCheck, Verdict
 from classes.models import Batch, BatchStudent, LabClass
+from config.room_events import event_channel, notify
 
 
 class ExamStatus(models.TextChoices):
@@ -114,6 +115,7 @@ class Exam(models.Model):
             self.status = ExamStatus.ACTIVE
             self.started_at = timezone.now()
             self.save(update_fields=["code", "status", "started_at"])
+            notify(event_channel("exam", self.pk))
 
     def end(self) -> None:
         """Mark exam as ended."""
@@ -121,6 +123,7 @@ class Exam(models.Model):
             self.status = ExamStatus.ENDED
             self.ended_at = timezone.now()
             self.save(update_fields=["status", "ended_at"])
+            notify(event_channel("exam", self.pk), event_channel("exam", self.pk, "teacher"))
 
 
 class ExamQuestion(models.Model):
@@ -241,8 +244,12 @@ class ExamParticipant(models.Model):
     def mark_left(self) -> None:
         """Atomic leave: only set left_at if currently null."""
         now = timezone.now()
-        ExamParticipant.objects.filter(pk=self.pk, left_at__isnull=True).update(left_at=now)
+        changed = ExamParticipant.objects.filter(pk=self.pk, left_at__isnull=True).update(
+            left_at=now,
+        )
         self.refresh_from_db(fields=["left_at"])
+        if changed:
+            notify(event_channel("exam", self.exam_id, "teacher"))
 
     def mark_rejoined(self) -> None:
         """Atomic rejoin: calculate away duration, append to history, clear left_at."""
@@ -271,22 +278,33 @@ class ExamParticipant(models.Model):
                 ]
             )
 
+            notify(event_channel("exam", self.exam_id, "teacher"))
+
     def mark_submitted(self) -> None:
         self.status = ParticipantStatus.SUBMITTED
         self.submitted_at = timezone.now()
         self.save(update_fields=["status", "submitted_at"])
+        self.notify_state()
+
+    def notify_state(self) -> None:
+        notify(
+            event_channel("exam", self.exam_id, f"student-{self.pk}"),
+            event_channel("exam", self.exam_id, "teacher"),
+        )
 
     def lock_session(self, reason: str = "") -> None:
         self.is_locked = True
         self.lock_reason = reason[:255]
         self.locked_at = timezone.now()
         self.save(update_fields=["is_locked", "lock_reason", "locked_at"])
+        self.notify_state()
 
     def unlock_session(self) -> None:
         self.is_locked = False
         self.lock_reason = ""
         self.locked_at = None
         self.save(update_fields=["is_locked", "lock_reason", "locked_at"])
+        self.notify_state()
 
 
 

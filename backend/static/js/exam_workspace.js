@@ -82,25 +82,25 @@
     python: {
       name: "Pyodide Python 3 runtime",
       file: "pyodide.asm.wasm",
-      url: "/static/vendor/compilers/pyodide/pyodide.asm.wasm",
+      url: `${window.RUNTIME_ASSETS_URL}vendor/compilers/pyodide/pyodide.asm.wasm`,
       estimatedBytes: 10170000,
     },
     c: {
       name: "Clang C compiler",
       file: "clang",
-      url: "/static/vendor/compilers/clang/clang",
+      url: `${window.RUNTIME_ASSETS_URL}vendor/compilers/clang/clang`,
       estimatedBytes: 35750000,
     },
     cpp: {
       name: "Clang C++ compiler",
       file: "clang",
-      url: "/static/vendor/compilers/clang/clang",
+      url: `${window.RUNTIME_ASSETS_URL}vendor/compilers/clang/clang`,
       estimatedBytes: 35750000,
     },
     java: {
       name: "Java runtime",
       file: "java.min.js",
-      url: "/static/vendor/compilers/java.min.js",
+      url: `${window.RUNTIME_ASSETS_URL}vendor/compilers/java.min.js`,
       estimatedBytes: 3100,
     },
   };
@@ -190,7 +190,7 @@
         const match = await cache.match(spec.url);
         if (match) return true;
       }
-      if (localStorage.getItem("labcast_cached_" + spec.file) === "true") {
+      if (localStorage.getItem("labcast_cached_" + spec.url) === "true") {
         return true;
       }
     } catch (_) {}
@@ -294,7 +294,7 @@
       }
 
       try {
-        localStorage.setItem("labcast_cached_" + spec.file, "true");
+        localStorage.setItem("labcast_cached_" + spec.url, "true");
       } catch (_) {}
 
       const lang = langSelect ? langSelect.value : "";
@@ -587,6 +587,10 @@
   }
 
   function saveCode(question_id, language, code) {
+    const previous = dirty.get(question_id);
+    if (previous?.language === language && previous.code === code) return;
+    const question = questions.find((item) => item.id === question_id);
+    if (!previous && question.submitted_language === language && question.submitted_code === code) return;
     dirty.set(question_id, { question_id, language, code });
     clearTimeout(draftTimers.get(question_id));
     draftTimers.set(question_id, setTimeout(() => {
@@ -598,8 +602,10 @@
     writes = writes.catch(() => {}).then(async () => {
       for (const [id, draft] of dirty) {
         clearTimeout(draftTimers.get(id));
-        await sendSource({ ...draft, action: "draft" });
         const question = questions.find((q) => q.id === id);
+        if (question.submitted_language !== draft.language || question.submitted_code !== draft.code) {
+          await sendSource({ ...draft, action: "draft" });
+        }
         question.submitted_code = draft.code;
         question.submitted_language = draft.language;
         if (dirty.get(id) === draft) dirty.delete(id);
@@ -632,7 +638,7 @@
   }
 
   function setupMonaco() {
-    require.config({ paths: { vs: "/static/vendor/monaco/vs" } });
+    require.config({ paths: { vs: `${window.RUNTIME_ASSETS_URL}vendor/monaco/vs` } });
 
     require(["vs/editor/editor.main"], function () {
       const container = document.getElementById("monaco-host");
@@ -1614,21 +1620,21 @@
     monacoInstance?.updateOptions({ readOnly: locked });
   }
 
-  async function poll() {
-    try {
-      const response = await fetch(data.sessionStatusUrl, { cache: "no-store" });
-      if (response.status === 401 || response.status === 403) {
-        location.reload();
-        return;
-      }
-      const result = await response.json();
-      if (result.status === "SUBMITTED" || result.exam_status === "ENDED") {
-        location.reload();
-        return;
-      }
-      showLock(result.is_locked, result.lock_reason);
-    } catch (_) {}
-    setTimeout(poll, (document.hidden ? 10000 : 3000) + Math.random() * 1200);
+  async function refreshSession() {
+    const response = await fetch(data.sessionStatusUrl, { cache: "no-store" });
+    if ([401, 403, 404].includes(response.status)) {
+      stopSessionEvents();
+      location.reload();
+      return;
+    }
+    if (!response.ok) return;
+    const result = await response.json();
+    if (result.status === "SUBMITTED" || result.exam_status === "ENDED") {
+      stopSessionEvents();
+      location.reload();
+      return;
+    }
+    showLock(result.is_locked, result.lock_reason);
   }
 
   document.addEventListener("visibilitychange", () => {
@@ -1717,12 +1723,12 @@
     setupMonaco();
   } else {
     const loader = document.createElement("script");
-    loader.src = data.monacoLoader || "/static/vendor/monaco/vs/loader.js";
+    loader.src = data.monacoLoader || `${window.RUNTIME_ASSETS_URL}vendor/monaco/vs/loader.js`;
     loader.onload = () => setupMonaco();
     loader.onerror = () => {
       runStatus.textContent = "Editor failed to load. Reload to retry.";
     };
     document.head.append(loader);
   }
-  setTimeout(poll, 1000 + Math.random() * 1500);
+  const stopSessionEvents = window.watchRoom(data.roomEventsUrl, refreshSession);
 })();

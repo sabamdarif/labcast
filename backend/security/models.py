@@ -1,7 +1,11 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+"""Store batch bans and authorization audit records."""
+
 from django.conf import settings
 from django.db import models
 
+from config.room_events import event_channel, notify
 from security.events import log_event
 
 
@@ -35,6 +39,20 @@ class BannedRoll(models.Model):
     def __str__(self) -> str:
         return f"{self.roll_number} banned from {self.batch_id}"
 
+    @staticmethod
+    def _notify_batch(batch, roll_number):
+        student = batch.students.filter(roll_number=roll_number).values_list(
+            "pk", flat=True,
+        ).first()
+        channels = [
+            event_channel("class", pk, "teacher")
+            for pk in batch.classes.filter(status="ACTIVE").values_list("pk", flat=True)
+        ]
+        if student:
+            channels.append(event_channel("batch", batch.pk, f"student-{student}"))
+        if channels:
+            notify(*channels)
+
     @classmethod
     def ban(cls, batch, roll_number, reason="", created_by=None):
         """Ban a roll from a batch; idempotent per (batch, roll)."""
@@ -45,6 +63,7 @@ class BannedRoll(models.Model):
         )
         if created:
             log_event("roll_banned", detail=f"{roll_number} in {batch.name}: {reason}")
+            cls._notify_batch(batch, roll_number)
         return record
 
     @classmethod
@@ -57,6 +76,7 @@ class BannedRoll(models.Model):
         removed, _ = cls.objects.filter(batch=batch, roll_number=roll_number).delete()
         if removed:
             log_event("roll_unbanned", detail=f"{roll_number} in {batch.name}")
+            cls._notify_batch(batch, roll_number)
         return removed
 
 

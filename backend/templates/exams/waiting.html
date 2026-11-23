@@ -1,4 +1,10 @@
 {% extends "base.html" %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Wait for the teacher to start an exam.
+{% endcomment %}
+{% load static %}
 {% block title %}{{ exam.title }} | LabCast{% endblock %}
 {% block content %}
 <div class="class-header mb-2 flex items-center justify-between">
@@ -11,69 +17,20 @@
     <h3>Exam not started yet</h3>
     <p>Please wait for your teacher to publish and start the exam.</p>
     <p class="text-sm text-muted" id="status-msg">
-      <i class="fa-solid fa-spinner fa-spin"></i> Checking exam status every few seconds…
+      <i class="fa-solid fa-spinner fa-spin"></i> Waiting for your teacher…
     </p>
   </div>
 </div>
 
+<script src="{% static 'js/room_events.js' %}"></script>
 <script nonce="{{ csp_nonce }}">
-  (function () {
-    var statusUrl = "{% url 'exams:status-api' exam.code %}";
-    var pollCount = 0;
-    var timerId = null;
-    var isReloading = false;
-    var checking = false;
-
-    function checkStatus() {
-      if (isReloading || checking) return;
-      checking = true;
-      fetch(statusUrl)
-        .then(function (res) {
-          if (res.status === 401 || res.status === 403) return { status: "REVOKED" };
-          return res.json();
-        })
-        .then(function (data) {
-          if (["ACTIVE", "ENDED", "REVOKED"].includes(data.status)) {
-            isReloading = true;
-            setTimeout(function () {
-              window.location.reload();
-            }, Math.random() * 1500);
-            return;
-          }
-          pollCount++;
-        })
-        .catch(function (_) {
-          pollCount++;
-        })
-        .finally(function () {
-          checking = false;
-          scheduleNext();
-        });
+  const stopWaiting = window.watchRoom("{% url 'exam-events' exam.code %}", async () => {
+    const response = await fetch("{% url 'exams:status-api' exam.code %}", {cache: "no-store"});
+    if ([401, 403, 404].includes(response.status) ||
+        (response.ok && (await response.json()).status !== "DRAFT")) {
+      stopWaiting();
+      setTimeout(() => location.reload(), Math.random() * 1000);
     }
-
-    function scheduleNext() {
-      if (isReloading) return;
-      if (timerId) clearTimeout(timerId);
-
-      var delay;
-      if (document.hidden) {
-        delay = 15000;
-      } else if (pollCount < 3) {
-        delay = 3500;
-      } else {
-        delay = 5000 * (0.8 + Math.random() * 0.4);
-      }
-      timerId = setTimeout(checkStatus, delay * (0.85 + Math.random() * 0.3));
-    }
-
-    document.addEventListener("visibilitychange", function () {
-      if (!document.hidden && !isReloading) {
-        if (timerId) clearTimeout(timerId);
-        checkStatus();
-      }
-    });
-
-    scheduleNext();
-  })();
+  });
 </script>
 {% endblock %}

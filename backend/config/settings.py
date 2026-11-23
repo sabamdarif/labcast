@@ -4,6 +4,7 @@
 """Share account and transport security across both database modes."""
 
 import os
+import sys
 from email.utils import parseaddr
 from operator import attrgetter
 from pathlib import Path
@@ -82,7 +83,8 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
 ]
 
-if DEBUG:
+BROWSER_RELOAD = DEBUG and sys.argv[1:2] == ["runserver"]
+if BROWSER_RELOAD:
     INSTALLED_APPS.append("django_browser_reload")
     MIDDLEWARE.append("django_browser_reload.middleware.BrowserReloadMiddleware")
 
@@ -128,11 +130,11 @@ else:
         "USER": required("POSTGRES_USER"),
         "PASSWORD": required("POSTGRES_PASSWORD"),
         "PORT": required("POSTGRES_PORT"),
-        "CONN_MAX_AGE": 60,
-        "CONN_HEALTH_CHECKS": True,
+        "CONN_MAX_AGE": 0,
     }}
 
 REDIS_URL = required("REDIS_URL")
+ROOM_EVENTS_REDIS_URL = REDIS_URL
 RQ_REDIS_URL = required("RQ_REDIS_URL")
 _cache_url, _queue_url = urlparse(REDIS_URL), urlparse(RQ_REDIS_URL)
 try:
@@ -264,6 +266,7 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATIC_ROOT.mkdir(parents=True, exist_ok=True)
 WHITENOISE_USE_FINDERS = False
+WHITENOISE_IMMUTABLE_FILE_TEST = "config.staticfiles.immutable_static_file"
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "config.staticfiles.ProductionStaticStorage"},

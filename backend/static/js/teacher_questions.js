@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-// In-class live question authoring, LiveKit DataChannel broadcasting, and live submission monitoring.
+// Live Challenge authoring and submission monitoring.
 // Initialized on teacher class detail page when class is ACTIVE.
 
 /* global marked, LabCastTypes, CODE, ROOM_ID, CSRF */
@@ -29,7 +30,6 @@
   const allowedLanguages = ["python", "c", "cpp", "java"];
   let activeStarterLang = "python";
   let autoSaveTimer = null;
-  let resultsPollTimer = null;
   const latestSubmissionsMap = new Map();
   let resultsQuestionId = null;
 
@@ -944,11 +944,8 @@
           updateToolbarButtons();
           checkActiveQuestionBanner();
 
-          if (typeof window.broadcastLiveKitData === "function") {
-            window.broadcastLiveKitData({
-              type: "QUESTION_PUBLISHED",
-              question: resData.question,
-            });
+          if (resData.delivery_pending) {
+            alert("Challenge saved. LabCast is retrying delivery to connected students.");
           }
         } else {
           alert(resData.error || "Could not publish this question.");
@@ -983,11 +980,8 @@
         updateToolbarButtons();
         checkActiveQuestionBanner();
 
-        if (typeof window.broadcastLiveKitData === "function") {
-          window.broadcastLiveKitData({
-            type: "QUESTION_WITHDRAWN",
-            question_id: q.id,
-          });
+        if (resData.delivery_pending) {
+          alert("Withdrawal saved. LabCast is retrying delivery to connected students.");
         }
       }
     } catch (err) {
@@ -1014,31 +1008,8 @@
     });
   }
 
-  let resultsPollCount = 0;
-  let lastSubmissionCount = -1;
-  let pollingResults = false;
-
-  function scheduleNextResultsPoll(qId) {
-    if (resultsPollTimer) clearTimeout(resultsPollTimer);
-    const activeQ = getActiveQuestion();
-    if (!activeQ || activeQ.id !== qId) {
-      resultsPollTimer = null;
-      return;
-    }
-
-    let delay;
-    if (document.hidden) {
-      delay = 20000;
-    } else if (resultsPollCount < 4) {
-      delay = 3500;
-    } else {
-      delay = 5500 * (0.8 + Math.random() * 0.4);
-    }
-
-    resultsPollTimer = setTimeout(() => {
-      pollResults(qId);
-    }, delay);
-  }
+  let pendingResults;
+  let queuedResults = false;
 
   function checkActiveQuestionBanner() {
     const activeQ = getActiveQuestion();
@@ -1047,37 +1018,40 @@
     if (resultsQuestionId !== (activeQ?.id ?? null)) {
       resultsQuestionId = activeQ?.id ?? null;
       latestSubmissionsMap.clear();
-      lastSubmissionCount = -1;
       updateRosterChallengeBadges();
     }
 
     if (!activeQ) {
       activeBanner.style.display = "none";
-      if (resultsPollTimer) clearTimeout(resultsPollTimer);
-      resultsPollTimer = null;
       return;
     }
 
     activeBanner.style.display = "block";
     if (activeTitleEl) activeTitleEl.textContent = activeQ.title;
 
-    resultsPollCount = 0;
-    pollResults(activeQ.id);
+    window.refreshChallengeResults();
   }
 
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
-      const activeQ = getActiveQuestion();
-      if (activeQ) {
-        pollResults(activeQ.id);
+  window.refreshChallengeResults = async function () {
+    const qId = getActiveQuestion()?.id;
+    if (!qId) return;
+    if (pendingResults) {
+      queuedResults = true;
+      return pendingResults;
+    }
+    pendingResults = refreshResults(qId);
+    try {
+      await pendingResults;
+    } finally {
+      pendingResults = null;
+      if (queuedResults) {
+        queuedResults = false;
+        await window.refreshChallengeResults();
       }
     }
-  });
+  };
 
-  async function pollResults(qId) {
-    if (!qId || pollingResults) return;
-    pollingResults = true;
-    clearTimeout(resultsPollTimer);
+  async function refreshResults(qId) {
     try {
       const resp = await fetch(
         `/classes/${classCode}/questions/${qId}/results/?summary=1`,
@@ -1089,13 +1063,6 @@
           &middot; <span class="text-success"><strong>${data.correct_count}</strong> Marked correct</span>
         `;
 
-        if (data.submitted_count !== lastSubmissionCount) {
-          lastSubmissionCount = data.submitted_count;
-          resultsPollCount = 0;
-        } else {
-          resultsPollCount++;
-        }
-
         if (Array.isArray(data.submissions)) {
           latestSubmissionsMap.clear();
           data.submissions.forEach((submission) => {
@@ -1104,11 +1071,8 @@
         }
         updateRosterChallengeBadges();
       }
-    } catch (_) {
-      resultsPollCount++;
-    } finally {
-      pollingResults = false;
-      scheduleNextResultsPoll(getActiveQuestion()?.id);
+    } catch (error) {
+      console.warn("Challenge results unavailable:", error);
     }
   }
 
@@ -1216,7 +1180,6 @@
           if (!response.ok) throw new Error("Review could not be saved.");
           const result = await response.json();
           verdict.textContent = result.verdict_label;
-          pollResults(getActiveQuestion()?.id);
         } catch (error) {
           verdict.textContent = error.message;
         } finally {

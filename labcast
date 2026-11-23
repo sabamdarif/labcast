@@ -1201,8 +1201,8 @@ cmd_up_native() {
     _native_launch worker "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/backend/manage.py" \
         rqworker maintenance --with-scheduler --serializer rq.serializers.JSONSerializer
     _native_launch django "$NATIVE_VENV/bin/gunicorn" --chdir "$SCRIPT_DIR/backend" \
-        --bind "${django_bind}:${HOST_DJANGO_PORT}" --workers 4 --threads 4 --timeout 30 \
-        config.wsgi:application
+        --bind "${django_bind}:${HOST_DJANGO_PORT}" --workers 2 --worker-class asgi --worker-connections 4096 --timeout 30 \
+        config.asgi:application
     _native_wait_http django "http://${django_bind}:${HOST_DJANGO_PORT}/ready/" || {
         _native_stop
         return 1

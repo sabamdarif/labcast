@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """
@@ -148,3 +149,23 @@ def delete_room(room_id: str) -> bool:
     except Exception:
         logger.exception("LiveKit room operation failed for room %s", room_id)
         return False
+
+
+def update_room_metadata(room_id: str, metadata: str) -> None:
+    async def update() -> None:
+        async with asyncio.timeout(4), api.LiveKitAPI(
+            settings.LIVEKIT_URL, settings.LIVEKIT_API_KEY, settings.LIVEKIT_API_SECRET
+        ) as lkapi:
+            request = api.UpdateRoomMetadataRequest(room=room_id, metadata=metadata)
+            try:
+                await lkapi.room.update_room_metadata(request)
+            except api.ServerError as error:
+                if error.code != api.ServerErrorCode.NOT_FOUND:
+                    raise
+                room = await lkapi.room.create_room(
+                    api.CreateRoomRequest(name=room_id, metadata=metadata),
+                )
+                if room.metadata != metadata:
+                    await lkapi.room.update_room_metadata(request)
+
+    asyncio.run(update())

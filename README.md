@@ -19,6 +19,10 @@ Operators can also send invitations by email.
 LabCast supports password resets, attendance records, roster CSV imports,
 and exam result exports.
 
+The public LabCast site is the usual entry point. Schools can also self-host
+LabCast, including on a LAN without internet access. Student code and visible
+tests run in the browser.
+
 ## Choose a deployment
 
 | Mode                                                | Use it for                                        | What runs                                                                             |
@@ -178,7 +182,7 @@ instance on `127.0.0.1:6380` by default and stores its queue data in
 `.labcast/redis/`. Redis holds cached data and rate limits, and the maintenance
 worker uses a separate Redis database for disconnect retry jobs.
 
-Only SQLite, DEBUG, and browser reload differ from production application
+SQLite and DEBUG differ from production application
 behavior. Sign up and verify email through the same flow. SMTP is required;
 emails are never printed as a replacement for delivery. Local credentials stay
 in `.env.local`, separate from production credentials.
@@ -307,8 +311,10 @@ email on the LAN.
    go to their dashboard; existing students sign in with their new password.
 3. **Run a class.** Start the class and select **Share Screen**. Students sign
     in and open the room link or enter its code on their dashboard. The teacher
-    can publish Live Challenges and review student code in the live results.
-    Published questions stay in class history after withdrawal.
+    can publish Live Challenges with screen sharing on or off. Challenges
+    appear on open student pages automatically. The teacher can review code
+    in the live results. Published questions stay in class history after
+    withdrawal.
     Opening a class or exam link while signed out shows the unified portal with
     **Student Access** selected, a brief highlight, and a sign-in reminder.
     Signing in returns the student to that link. The highlight stays still when

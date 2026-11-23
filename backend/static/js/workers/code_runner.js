@@ -5,6 +5,8 @@
 
 /* global importScripts, __BRYTHON__, picocjs, LabCastCpp, LabCastJava */
 
+const vendorPath = new URL("../../vendor/", self.location.href).href;
+
 let brythonLoaded = false;
 let cLoaded = false;
 let cppLoaded = false;
@@ -13,9 +15,9 @@ let javaLoaded = false;
 function loadRuntime(lang, customUrl) {
   try {
     if (lang === "python" && !brythonLoaded) {
-      importScripts(customUrl || "/static/vendor/compilers/python.min.js");
+      importScripts(customUrl || `${vendorPath}compilers/python.min.js`);
       try {
-        importScripts("/static/vendor/runners/brython_stdlib.min.js");
+        importScripts(`${vendorPath}runners/brython_stdlib.min.js`);
       } catch (_) {
       }
       if (typeof self.brython === "function") {
@@ -23,13 +25,13 @@ function loadRuntime(lang, customUrl) {
       }
       brythonLoaded = true;
     } else if (lang === "c" && !cLoaded) {
-      importScripts(customUrl || "/static/vendor/compilers/c.wasm.js");
+      importScripts(customUrl || `${vendorPath}compilers/c.wasm.js`);
       cLoaded = true;
     } else if (lang === "cpp" && !cppLoaded) {
-      importScripts(customUrl || "/static/vendor/compilers/cpp.min.js");
+      importScripts(customUrl || `${vendorPath}compilers/cpp.min.js`);
       cppLoaded = true;
     } else if (lang === "java" && !javaLoaded) {
-      importScripts(customUrl || "/static/vendor/compilers/java.min.js");
+      importScripts(customUrl || `${vendorPath}compilers/java.min.js`);
       javaLoaded = true;
     }
   } catch (err) {
@@ -46,12 +48,12 @@ async function getPyodide() {
   if (!pyodideLoadingPromise) {
     pyodideLoadingPromise = (async () => {
       try {
-        importScripts("/static/vendor/compilers/pyodide/pyodide.js");
+        importScripts(`${vendorPath}compilers/pyodide/pyodide.js`);
         if (typeof self.loadPyodide !== "function") {
           throw new Error("loadPyodide is not defined");
         }
         const py = await self.loadPyodide({
-          indexURL: "/static/vendor/compilers/pyodide/",
+          indexURL: `${vendorPath}compilers/pyodide/`,
         });
         pyodideInstance = py;
         return py;
@@ -271,7 +273,7 @@ async function getClangApi(emitStdout, emitStderr) {
   if (!clangLoadingPromise) {
     clangLoadingPromise = (async () => {
       try {
-        importScripts("/static/vendor/compilers/clang/clang_runner.js");
+        importScripts(`${vendorPath}compilers/clang/clang_runner.js`);
         const ClangAPI = self.ClangAPI || self.API;
         if (!ClangAPI) {
           throw new Error("Clang WebAssembly API not loaded.");
@@ -332,10 +334,10 @@ async function getClangApi(emitStdout, emitStderr) {
               emitStderr(clean);
             }
           },
-          clang: "/static/vendor/compilers/clang/clang",
-          lld: "/static/vendor/compilers/clang/lld",
-          sysroot: "/static/vendor/compilers/clang/sysroot.tar",
-          memfs: "/static/vendor/compilers/clang/memfs",
+          clang: `${vendorPath}compilers/clang/clang`,
+          lld: `${vendorPath}compilers/clang/lld`,
+          sysroot: `${vendorPath}compilers/clang/sysroot.tar`,
+          memfs: `${vendorPath}compilers/clang/memfs`,
           showTiming: false,
         });
 

@@ -6,6 +6,7 @@ from uuid import UUID
 
 from django.http import JsonResponse
 
+from config.room_events import event_channel, notify
 from security.payloads import json_object
 
 from .feedback import BrowserCheck
@@ -47,4 +48,6 @@ def record_attempt(request, question, student, attendance=None):
     if not created and (submission.code != code or submission.language != language
                         or submission.origin != origin):
         return JsonResponse({"error": "This submission request was already used."}, status=409)
+    if created and attendance:
+        notify(event_channel("class", attendance.lab_class_id, "teacher"))
     return JsonResponse({"status": "ok", "id": submission.pk, "verdict": submission.verdict})

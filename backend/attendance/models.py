@@ -5,6 +5,8 @@ from datetime import timedelta
 from django.db import models
 from django.utils import timezone
 
+from config.room_events import event_channel, notify
+
 
 class Attendance(models.Model):
     """
@@ -76,10 +78,14 @@ class Attendance(models.Model):
         fields = ["left_at"]
         if is_kicked:
             fields.append("is_kicked")
-            Attendance.objects.filter(pk=self.pk).update(left_at=now, is_kicked=True)
+            changed = Attendance.objects.filter(pk=self.pk).update(left_at=now, is_kicked=True)
         else:
-            Attendance.objects.filter(pk=self.pk, left_at__isnull=True).update(left_at=now)
+            changed = Attendance.objects.filter(pk=self.pk, left_at__isnull=True).update(
+                left_at=now,
+            )
         self.refresh_from_db(fields=fields)
+        if changed:
+            notify(event_channel("class", self.lab_class_id, "teacher"))
 
     def mark_rejoined(self) -> None:
         """Atomic rejoin: calculate away duration, append to history, clear left_at."""
@@ -107,6 +113,8 @@ class Attendance(models.Model):
                     "leave_history",
                 ]
             )
+
+            notify(event_channel("class", self.lab_class_id, "teacher"))
 
     def leave(self) -> None:
         """Mark the session as left. Idempotent: keeps the first leave time."""

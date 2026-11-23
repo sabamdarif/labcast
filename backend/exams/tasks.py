@@ -8,6 +8,7 @@ from rq import Retry
 
 from attendance.models import Attendance
 from broadcast.token import delete_room, remote_participant, student_identity
+from classes.challenges import sync_challenge
 from classes.models import GuestAdmission
 
 
@@ -34,3 +35,8 @@ def disconnect_guest(attendance_id: int, reset_digest: str = "") -> None:
         return
     if not remote_participant(str(attendance.lab_class.room_id), student_identity(attendance)):
         raise RuntimeError("LiveKit guest disconnect failed")
+
+
+@job("maintenance", retry=Retry(max=5, interval=[2, 5, 10, 20, 40]), failure_ttl=604800)
+def retry_challenge(class_id: int) -> None:
+    sync_challenge(class_id)

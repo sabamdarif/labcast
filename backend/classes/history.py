@@ -18,14 +18,15 @@ from django.views.decorators.cache import never_cache
 from accounts.student_auth import current_account, student_login_redirect, student_memberships
 from accounts.views import TeacherRequiredMixin
 from attendance.models import Attendance
+from config.room_events import event_channel, notify
 from exams.models import Exam, ExamStatus
 from security.models import BannedRoll
 
 from .admission import room_membership
+from .challenges import serialize_class_question
 from .feedback import Verdict
 from .models import ClassQuestionSubmission, ClassStatus, LabClass
 from .submissions import LANGUAGES, record_attempt
-from .views import _serialize_class_question
 
 
 def _available_memberships(request):
@@ -122,7 +123,7 @@ class StudentClassHistoryView(View):
         if question_id is not None:
             question = get_object_or_404(questions.prefetch_related("test_cases"), pk=question_id)
             previous = attempts.filter(question=question).first()
-            data = _serialize_class_question(question)
+            data = serialize_class_question(question)
             data["submit_url"] = reverse("students:practice-submit", args=[code, question_id])
             if previous:
                 data["submitted_code"] = previous.code
@@ -217,11 +218,15 @@ class ChallengeReviewView(TeacherRequiredMixin, View):
         verdict = request.POST.get("verdict")
         if verdict not in (Verdict.CORRECT, Verdict.INCORRECT):
             return JsonResponse({"error": "Choose Correct or Incorrect."}, status=400)
-        updated = ClassQuestionSubmission.objects.filter(
+        submission = get_object_or_404(
+            ClassQuestionSubmission.objects.select_related("question"),
             pk=pk, question__lab_class__teacher=request.user,
-        ).update(verdict=verdict)
-        if not updated:
-            return HttpResponse(status=404)
+        )
+        if submission.verdict != verdict:
+            submission.verdict = verdict
+            submission.save(update_fields=["verdict"])
+            if submission.attendance_id:
+                notify(event_channel("class", submission.question.lab_class_id, "teacher"))
         if request.headers.get("Accept") == "application/json":
             return JsonResponse({"verdict": verdict, "verdict_label": Verdict(verdict).label})
         return redirect("challenge-review", pk=pk)

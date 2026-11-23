@@ -108,7 +108,9 @@ services:
       - "7881:7881/tcp"
       - "7882:7882/udp"
   caddy:
-    image: caddy:2.11.9-alpine
+    build:
+      context: ./backend
+      target: public-caddy
     restart: unless-stopped
     environment:
       LABCAST_PUBLIC_HOST: ${LABCAST_PUBLIC_HOST}

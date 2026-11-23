@@ -1,12 +1,19 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+## Project goal
 
-## PROJECT NAME
+LabCast is an open-source classroom site for live screen sharing, coding
+practice, and exams. Most classes use the public LabCast URL. Schools can run
+their own instance, including on a college LAN without internet access.
+Django handles accounts and classroom state. LiveKit forwards screen video.
+Caddy provides the browser entry point.
 
-LabCast: a browser-only classroom screen-broadcasting system for a college LAN.
-One teacher shares a screen, student browsers watch live. Django is
-the control plane, LiveKit is the media plane, Caddy is the single entry point.
+Keep hosting cost close to zero at light usage and let a small server handle
+as many simultaneous classes as it can measure and sustain. Prioritize server
+CPU and process usage first, database work second, and bandwidth third.
+Run student code and visible tests in browser workers with local runtimes,
+including WebAssembly. Use committed state changes to update open pages and
+measure join bursts, exams, and video viewers separately.
 
 ### Hard requirements
 
@@ -18,14 +25,14 @@ works:
 - **One public host.** Pages and the LiveKit signaling WebSocket share the same
   origin, with signaling at `/livekit`. Anything the browser connects to must be
   derivable from the request's `Host` header.
-- **Students are not Django users.** A student is a roster row plus a Django
-  session. The display name always comes from the roster, never from input.
-- **Assets are served locally.** The classroom LAN has no internet during class,
-  so JS/CSS/fonts are vendored under `backend/static/` (see `scripts/`) rather
-  than pulled from a CDN at runtime. `templates/base.html` still links Google
-  Fonts; it degrades to system fonts offline.
-- **High student concurrency.** Any per-student periodic HTTP work has to
-  survive large concurrent cohorts (roster polling, TURN credential fetch).
+- **Student identity comes from the roster.** A student signs in with a
+  separate `StudentAccount` linked to roster rows. The Django session binds
+  room access to a roster entry. A student's display name comes from the roster.
+- **Assets are served locally.** The classroom LAN can work without internet
+  access. Ship JS, CSS, fonts, and runtimes with the deployment.
+- **High student concurrency.** Keep idle classrooms and exams free of
+  periodic application requests. Fetch authorized state on entry, when it
+  changes, and after a connection is lost.
 - **No hardcoded environment fallbacks.** Never hardcode fallback values (such as
   `127.0.0.1` or default URLs) for configuration. Always read from the
   environment or fail fast with a clear error when a required variable is missing.
@@ -234,37 +241,33 @@ CI (`.github/workflows/ci.yml`) runs the same four checks on pushes and PRs to
 
 ## What Is Already Documented
 
-`README.md` is the user-facing reference and the source of truth for anything
-a user can see: setup, the two run modes, make-style workflows, routes,
-teacher/student flows, tunnel + TURN testing, security model. Read it there
-instead of re-deriving it, and update it in the same change when behaviour
-moves. Two stale spots in it today: it documents a `Makefile` that does not
-exist (the entry point is `./labcast`), and it calls the check script
-`./check-before-commit` (the file is `check-before-commit.py`).
+`README.md` is the user-facing reference for setup, the `./labcast` launcher,
+routes, teacher and student workflows, and deployment. Update it when
+user-visible behavior changes.
 
 What belongs here instead of the README is internal: things a contributor
 needs that a user does not.
 
-- `./labcast` native mode state lives in `.labcast/` (gitignored), with its own
-  venv and generated `Caddyfile` and `livekit.yaml` copies. The Docker build
-  populates `backend/.venv` as root, so sharing one venv breaks whichever mode
-  runs second.
-- Two separate SQLite files by design: Docker uses the `data` volume at
-  `/data/labcast.db`, native mode uses `backend/data/labcast.db`. Two writers on
-  one file corrupt it; copy the file with the other mode stopped.
-- `skills-lock.json` and `.agents/skills/` are tooling assets from an external
-  skills repo, unrelated to the Django app.
+- Native mode keeps its venv and generated Caddy and LiveKit configs under
+  `.labcast/`. Docker installs its own environment in the image.
+- Native and Docker LAN modes use separate SQLite files. Stop both modes
+  before copying between them. Production uses PostgreSQL.
 
 ## Architecture
 
 ```
-browser ──HTTPS/WS──> caddy ──/livekit──> livekit-server   (media + signaling)
-                        └────everything else────> django (gunicorn) ──> sqlite
+browser -> Caddy -> /livekit -> LiveKit signaling
+                -> /static/ -> Caddy files in production
+                -> Django ASGI -> PostgreSQL or LAN SQLite
+                               -> Redis cache, room events, and maintenance queue
+browser <-> LiveKit directly for WebRTC media
 ```
 
-Django issues LiveKit JWTs and closes attendance rows; LiveKit never calls back
-into Django (no webhooks). A class stops when a teacher presses Stop, and that
-view disconnects every student through the LiveKit API.
+Django issues LiveKit JWTs and updates challenge metadata after a database
+commit. LiveKit room deletion disconnects students when a class ends.
+Gunicorn's ASGI worker authorizes a room event stream through Django once per
+connection. Redis notifications carry invalidations. Existing authorized HTTP
+endpoints provide snapshots.
 
 ### Launcher configuration
 
@@ -277,9 +280,8 @@ files independent so a native run cannot load production credentials.
 
 - `caddy/Caddyfile`: three listeners (LAN http, LAN https, tunnel). Only the
   tunnel listener sets `trusted_proxies`, because on the LAN a student could
-  otherwise spoof `X-Forwarded-Proto`. `/livekit*` uses `handle_path` so the
-  prefix is stripped; LiveKit serves `/rtc`, and an unstripped path 404s the
-  WebSocket handshake.
+  otherwise spoof `X-Forwarded-Proto`. Caddy authorizes `/livekit` through Django, then the
+  prefix is stripped before LiveKit handles the WebSocket handshake.
 - `livekit/config/livekit.yaml`: `rtc.node_ip` is the address clients use for
   media and LiveKit does not expand env vars in this file, so `./labcast check`
   rewrites this literal and `LIVEKIT_NODE_IP` in `.env` from the detected
@@ -291,10 +293,9 @@ files independent so a native run cannot load production credentials.
 
 ### Control plane
 
-- `backend/accounts/`: `User` (`is_teacher` flag; students are never Users),
-  `TeacherRequiredMixin`, the unified student/teacher login view, and the
-  dashboard. Management command `add_teacher` is the only account-creation path
-  (no Django admin, it is not installed).
+- `backend/accounts/` owns teacher accounts, student accounts, sign-in,
+  invitations, and dashboards. Teachers verify email. Operators can bootstrap
+  a teacher with a management command.
 - `backend/classes/`: `Batch` (a cohort) owns `BatchStudent` rows (the roster)
   and its `LabClass` rows. `LabClass.code` is the public 6-digit id, generated in
   `save()`; `room_id` is the internal LiveKit room name. Lifecycle is
@@ -318,27 +319,22 @@ files independent so a native run cannot load production credentials.
 
 ### Student identity, end to end
 
-1. `JoinByCodeView` (landing form) or `ClassJoinView.post` takes class code plus
-   roll number, checks the roll on the batch roster, checks `BannedRoll`, and
-   creates or reuses an open `Attendance` row.
-2. The session key `labcast_student` stores `{class, attendance_id}`;
-   `_current_student` re-checks it against the DB on every request.
-3. `student_identity(attendance)` returns `student-<attendance.pk>`, and that
-   exact string is both the LiveKit identity in the issued token and the identity
-   the kick paths disconnect. If the two drift, kicking silently fails.
-4. `ClassJoinView` renders one of four states (`pending`, `ended`, `joined`,
-   `joinable`) and only the `joined` state gets a token and ICE servers.
+1. A signed-in student's account must own an enrolled roster row in the
+   class batch. Entry checks batch bans before creating or reusing attendance.
+2. The `labcast_student` session grant binds the browser to the class,
+   attendance row, and signaling credentials. Django rechecks that grant
+   when Caddy authorizes the LiveKit handshake.
+3. `student_identity(attendance)` produces `student-<attendance.pk>`. The
+   token and moderation paths use the same identity.
 
 ### Frontend
 
-Server-rendered Django templates (`backend/templates/`, plus
-`accounts/templates/accounts/login.html`) with small vanilla scripts in
-`backend/static/js/`: `teacher.js` publishes the screen and reports viewer count,
-`student.js` subscribes, polls `/classes/<code>/status/` every 3 s and reloads on
-`ENDED`, `landing.js` drives the login role tabs. `livekit-client.umd.min.js` is
-vendored by `scripts/helpers/download_livekit_client.py` and must exist or both media
-pages fail with `LivekitClient is not defined`. Icons are a 3.5 KB subsetted
-Nerd Font (`static/css/icons.css`, `scripts/helpers/download_icons.py`), not Font Awesome.
+Server-rendered Django templates use vanilla JS. `teacher.js` keeps the
+teacher in the room as screen sharing starts and stops. `student.js` receives
+challenge revisions on the existing LiveKit connection. Waiting rooms, exam
+workspaces, and teacher monitors consume server-sent events. Large compiler
+assets load on demand from versioned local URLs. The LiveKit browser bundle
+and editor assets are vendored by `scripts/helpers/`.
 
 ### Route map
 

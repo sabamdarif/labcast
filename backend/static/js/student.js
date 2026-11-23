@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 // Student subscribe-only viewer for LabCast.
@@ -12,48 +13,30 @@ let _activeRoom = null;
 let _isBlocked = false;
 let _blockedReason = null;
 let _isLeaving = false;
-let _blockedPollTimer = null;
-let _checkingBan = false;
+let stopBlockedEvents;
 
-async function checkBannedStatus() {
-  if (_checkingBan || !_isBlocked || _blockedReason !== "banned" || !STATUS_URL) return;
-  _checkingBan = true;
-  try {
-    const r = await fetch(STATUS_URL);
-    const d = await r.json();
-    if (_isBlocked && _blockedReason === "banned" && d.student_status === "active") {
-      stopBlockedPolling();
+function watchBlockedStatus() {
+  if (stopBlockedEvents) return;
+  stopBlockedEvents = window.watchRoom(window.CLASS_EVENTS_URL, async () => {
+    const response = await fetch(STATUS_URL, { cache: "no-store" });
+    if ([403, 404].includes(response.status)) {
+      stopBlockedEvents?.();
+      _isLeaving = true;
+      location.reload();
+      return;
+    }
+    if (!response.ok) return;
+    const state = await response.json();
+    if (state.status === "ENDED") {
+      _isLeaving = true;
+      location.reload();
+    } else if (state.student_status === "banned") {
+      handleStudentBlocked("banned");
+    } else if (state.student_status === "active") {
       handleStudentUnbanned();
     }
-  } catch (_) {
-  } finally {
-    _checkingBan = false;
-    startBlockedPolling();
-  }
+  });
 }
-
-function startBlockedPolling() {
-  if (_blockedPollTimer || _checkingBan || !_isBlocked || _blockedReason !== "banned") return;
-  const delay = document.hidden ? 10000 : 4500;
-  _blockedPollTimer = setTimeout(() => {
-    _blockedPollTimer = null;
-    checkBannedStatus();
-  }, delay * (0.85 + Math.random() * 0.3));
-}
-
-function stopBlockedPolling() {
-  if (_blockedPollTimer) {
-    clearTimeout(_blockedPollTimer);
-    _blockedPollTimer = null;
-  }
-}
-
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && _isBlocked && _blockedReason === "banned") {
-    stopBlockedPolling();
-    checkBannedStatus();
-  }
-});
 
 function handleStudentBlocked(reasonType) {
   const isBanned = reasonType === "banned";
@@ -62,11 +45,7 @@ function handleStudentBlocked(reasonType) {
   _blockedReason = reasonType;
   window._isBlocked = true;
 
-  if (isBanned) {
-    startBlockedPolling();
-  } else {
-    stopBlockedPolling();
-  }
+  watchBlockedStatus();
 
   const modal = document.getElementById("student-blocked-modal");
   const title = document.getElementById("blocked-modal-title");
@@ -110,7 +89,8 @@ window.handleStudentBlocked = handleStudentBlocked;
 
 function handleStudentUnbanned() {
   if (!_isBlocked) return;
-  stopBlockedPolling();
+  stopBlockedEvents?.();
+  stopBlockedEvents = null;
   _isBlocked = false;
   _blockedReason = null;
   window._isBlocked = false;
@@ -241,22 +221,85 @@ function attachVideoControls(container, videoEl) {
   container.appendChild(controls);
 }
 
+let challengeRevision = window.INITIAL_CHALLENGE_REVISION;
+let challengeRequest;
+
+function applyChallenge(revision, question) {
+  if (revision <= challengeRevision || _isBlocked) return;
+  challengeRevision = revision;
+  if (question) {
+    window.onLiveQuestionPublished(question);
+  } else {
+    window.onLiveQuestionWithdrawn();
+  }
+}
+
+function refreshChallenge(minimumRevision = challengeRevision) {
+  if (_isBlocked || challengeRequest?.revision === minimumRevision) return;
+  challengeRequest?.controller.abort();
+  const controller = new AbortController();
+  const request = { revision: minimumRevision, controller };
+  challengeRequest = request;
+  fetch(window.ACTIVE_QUESTION_API_URL, { signal: controller.signal, cache: "no-store" })
+    .then((response) => {
+      if (!response.ok) throw new Error("Challenge state unavailable");
+      return response.json();
+    })
+    .then((state) => {
+      if (request !== challengeRequest || state.revision < minimumRevision) return;
+      const question = state.question;
+      if (question && state.submission) {
+        question.has_submitted = true;
+        question.verdict = state.submission.verdict;
+        question.submitted_code = state.submission.code;
+        question.submitted_language = state.submission.language;
+      }
+      applyChallenge(state.revision, question);
+    })
+    .catch((error) => {
+      if (error.name !== "AbortError") console.warn(error);
+    })
+    .finally(() => {
+      if (challengeRequest === request) challengeRequest = null;
+    });
+}
+
+function receiveChallengeMetadata(metadata) {
+  if (!metadata || _isBlocked) return;
+  let state;
+  try {
+    state = JSON.parse(metadata);
+  } catch (_) {
+    return;
+  }
+  if (!Number.isSafeInteger(state?.revision) || state.revision <= challengeRevision) return;
+  if (state.question || state.question_id === null) {
+    challengeRequest?.controller.abort();
+    challengeRequest = null;
+    applyChallenge(state.revision, state.question);
+  } else {
+    refreshChallenge(state.revision);
+  }
+}
+
 async function connectViewer() {
   const statusEl = document.getElementById("status");
   const container = document.getElementById("video-container");
   const defaultPlaceholderHTML = container ? container.innerHTML : "";
+  let videoElement;
 
   if (statusEl) statusEl.textContent = "Connecting…";
 
   const turnServers = TURN_ICE_SERVERS || [];
   const room = new Room(
-    turnServers.length ? { rtcConfig: { iceServers: turnServers } } : {},
+    { adaptiveStream: true, ...(turnServers.length && { rtcConfig: { iceServers: turnServers } }) },
   );
   _activeRoom = room;
 
   room.on(RoomEvent.TrackSubscribed, (track, _pub, _participant) => {
     if (track.kind !== Track.Kind.Video) return;
     const el = track.attach();
+    videoElement = el;
     el.style.width = "100%";
     el.style.height = "100%";
     el.style.objectFit = "contain";
@@ -282,85 +325,18 @@ async function connectViewer() {
     if (statusEl) statusEl.textContent = "Watching";
   });
 
-  room.on(RoomEvent.DataReceived, (payload, sender) => {
-    if (sender?.identity !== window.CLASS_TEACHER_IDENTITY) return;
-    try {
-      const str = new TextDecoder().decode(payload);
-      const data = JSON.parse(str);
-      if (data.type === "CLASS_ENDED") {
-        _isLeaving = true;
-        location.reload();
-        return;
-      }
-      if (data.type === "STUDENT_BANNED" || data.type === "STUDENT_KICKED") {
-        const myRoll =
-          typeof window.STUDENT_ROLL !== "undefined"
-            ? String(window.STUDENT_ROLL)
-            : "";
-        const myId =
-          typeof window.STUDENT_ATTENDANCE_ID !== "undefined"
-            ? window.STUDENT_ATTENDANCE_ID
-            : null;
-
-        const targetRoll = data.roll_number ? String(data.roll_number) : "";
-        const targetId =
-          typeof data.attendance_id !== "undefined" ? data.attendance_id : null;
-
-        if (
-          (myRoll && targetRoll && myRoll === targetRoll) ||
-          (myId && targetId && String(myId) === String(targetId))
-        ) {
-          handleStudentBlocked(
-            data.type === "STUDENT_BANNED" ? "banned" : "kicked",
-          );
-          return;
-        }
-      } else if (data.type === "STUDENT_UNBANNED") {
-        const myRoll =
-          typeof window.STUDENT_ROLL !== "undefined"
-            ? String(window.STUDENT_ROLL)
-            : "";
-        const myId =
-          typeof window.STUDENT_ATTENDANCE_ID !== "undefined"
-            ? window.STUDENT_ATTENDANCE_ID
-            : null;
-
-        const targetRoll = data.roll_number ? String(data.roll_number) : "";
-        const targetId =
-          typeof data.attendance_id !== "undefined" ? data.attendance_id : null;
-
-        if (
-          (myRoll && targetRoll && myRoll === targetRoll) ||
-          (myId && targetId && String(myId) === String(targetId))
-        ) {
-          handleStudentUnbanned();
-          return;
-        }
-      } else if (
-        data.type === "QUESTION_PUBLISHED" &&
-        typeof window.onLiveQuestionPublished === "function"
-      ) {
-        window.onLiveQuestionPublished(data.question);
-      } else if (
-        data.type === "QUESTION_WITHDRAWN" &&
-        typeof window.onLiveQuestionWithdrawn === "function"
-      ) {
-        window.onLiveQuestionWithdrawn(data.question_id);
-      }
-    } catch (err) {
-      console.warn("LiveKit data received error:", err);
-    }
-  });
-
-  window.getLiveVideoElement = () =>
-    container ? container.querySelector("video") : null;
+  window.getLiveVideoElement = () => videoElement;
 
   room.on(RoomEvent.TrackUnsubscribed, (track) => {
     track.detach();
-    if (track.kind === Track.Kind.Video && container) {
-      container.innerHTML = defaultPlaceholderHTML;
+    if (track.kind === Track.Kind.Video) {
+      videoElement?.remove();
+      videoElement = null;
+      const pip = document.getElementById("floating-pip-container");
+      if (pip) pip.style.display = "none";
+      if (container) container.innerHTML = defaultPlaceholderHTML;
+      if (statusEl) statusEl.textContent = "Connected";
     }
-    if (statusEl) statusEl.textContent = "";
   });
 
   room.on(RoomEvent.Disconnected, (reason) => {
@@ -392,12 +368,16 @@ async function connectViewer() {
   room.on(RoomEvent.Reconnecting, () => {
     if (statusEl) statusEl.textContent = "Reconnecting…";
   });
+  room.on(RoomEvent.RoomMetadataChanged, receiveChallengeMetadata);
   room.on(RoomEvent.Reconnected, () => {
+    receiveChallengeMetadata(room.metadata);
+    if (!challengeRequest) refreshChallenge();
     if (statusEl) statusEl.textContent = "Watching";
   });
 
   try {
     await room.connect(LIVEKIT_URL, LIVEKIT_TOKEN);
+    receiveChallengeMetadata(room.metadata);
     if (statusEl) statusEl.textContent = "Connected";
   } catch (err) {
     if (statusEl) statusEl.textContent = "Connection failed: " + err.message;
