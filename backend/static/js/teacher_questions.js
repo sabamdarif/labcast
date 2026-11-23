@@ -916,9 +916,7 @@
         return;
       }
 
-      const confirmed = confirm(
-        `Publish "${q.title}" to all students now? It will appear immediately on their screens.`,
-      );
+      const confirmed = confirm(`Publish "${q.title}" to all students now?`);
       if (!confirmed) return;
 
       try {
