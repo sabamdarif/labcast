@@ -334,7 +334,8 @@ teacher in the room as screen sharing starts and stops. `student.js` receives
 challenge revisions on the existing LiveKit connection. Waiting rooms, exam
 workspaces, and teacher monitors consume server-sent events. Large compiler
 assets load on demand from versioned local URLs. The LiveKit browser bundle
-and editor assets are vendored by `scripts/helpers/`.
+and editor assets are vendored by `scripts/helpers/`. Icons come from a
+subsetted Symbols Nerd Font in `backend/static/fonts/icons.woff2`.
 
 ### Route map
 
@@ -358,3 +359,7 @@ migration for a data-loss default, then update the views that copy derived field
 
 Adding a management command: `backend/<app>/management/commands/<name>.py`, and
 wire it into `./labcast` only if it belongs in operator setup.
+
+Adding an icon: add the codepoint to `UNICODES` in `scripts/helpers/download_icons.py`,
+run `python scripts/helpers/download_icons.py` to regenerate `icons.woff2`, and
+declare the class in `backend/static/css/icons.css`.

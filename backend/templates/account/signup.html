@@ -121,7 +121,10 @@ Teacher account registration page with email/password and Google OAuth.
           {% if google_enabled %}
           <form method="post" action="{% url 'google_login' %}">
             {% csrf_token %}
-            <button class="btn btn-outline btn-full" type="submit">Continue with Google</button>
+            <button class="btn btn-outline btn-full" type="submit">
+              <i class="fa-brands fa-google"></i>
+              <span>Continue with Google</span>
+            </button>
           </form>
           {% endif %}
         </div>

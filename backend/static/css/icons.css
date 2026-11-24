@@ -11,7 +11,9 @@
 
 .fa,
 .fas,
-.fa-solid {
+.fa-solid,
+.fab,
+.fa-brands {
   font-family: "LabCast Icons" !important;
   font-style: normal;
   font-weight: normal;
@@ -42,16 +44,22 @@
 
 .fa-solid:not(:last-child),
 .fas:not(:last-child),
-.fa:not(:last-child) {
+.fa:not(:last-child),
+.fab:not(:last-child),
+.fa-brands:not(:last-child) {
   margin-right: 0.35em;
 }
 
 .btn > .fa-solid,
 .btn > .fas,
 .btn > .fa,
+.btn > .fab,
+.btn > .fa-brands,
 .tab-btn > .fa-solid,
 .tab-btn > .fas,
-.tab-btn > .fa {
+.tab-btn > .fa,
+.tab-btn > .fab,
+.tab-btn > .fa-brands {
   margin-right: 0;
   margin-left: 0;
 }
@@ -194,4 +202,7 @@
 .fa-edit::before,
 .fa-pen::before {
   content: "\f044";
+}
+.fa-google::before {
+  content: "\f1a0";
 }

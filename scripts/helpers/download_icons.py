@@ -52,7 +52,8 @@ UNICODES = (
     "U+F111,"
     "U+F013,"
     "U+F0F3,"
-    "U+F044"
+    "U+F044,"
+    "U+F1A0"
 )
 
 SOURCE_TTF = "SymbolsNerdFont-Regular.ttf"
