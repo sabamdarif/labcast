@@ -154,8 +154,7 @@ Batch management: student roster, classes, exams, and bans.
                 </form>
               </div>
               {% elif cls.status == "ACTIVE" %}
-              <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-primary btn-fixed-action"><i
-                  class="fa-solid fa-tv"></i> Broadcast</a>
+              <a href="{% url 'classes:detail' cls.code %}" class="btn btn-sm btn-primary btn-fixed-action">Open</a>
               {% else %}
               <div class="flex gap-1 items-center">
                 <a href="{% url 'classes:detail' cls.code %}"

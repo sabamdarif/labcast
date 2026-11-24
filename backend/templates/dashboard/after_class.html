@@ -10,7 +10,6 @@ Teacher review queue for after-class attempts.
 <a href="{% url 'classes:detail' live_class.code %}">{{ live_class.name }}</a>
 <h1>Live submissions</h1>
 {% else %}
-<a href="{% url 'dashboard' %}">Dashboard</a>
 <h1>After-class submissions</h1>
 {% endif %}
 <form method="get" class="flex items-center gap-1 mb-3">
