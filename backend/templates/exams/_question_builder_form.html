@@ -1,7 +1,12 @@
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Question builder form markup shared by the exam builder and live class questions.
+{% endcomment %}
 <div class="card-body" style="padding: 1.5rem">
   <div class="flex items-center justify-between mb-3 pb-2 border-bottom">
     <h2 id="editor-heading" class="mb-0 text-base">Question Editor</h2>
-    <span id="save-status" class="text-xs text-muted"></span>
+    <span id="save-status" class="text-xs text-muted inline-flex items-center"></span>
   </div>
 
   <div class="form-group mb-3">
@@ -293,8 +298,8 @@
     >
       <i class="fa-solid fa-trash"></i> Delete question
     </button>
-    <span class="text-xs text-muted"
-      ><i class="fa-solid fa-cloud-arrow-up"></i> Auto-saves automatically</span
+    <span class="text-xs text-muted inline-flex items-center gap-1"
+      ><i class="fa-solid fa-cloud-arrow-up"></i><span>Auto-saves automatically</span></span
     >
   </div>
 </div>

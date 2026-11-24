@@ -839,7 +839,7 @@
     if (questions[activeIndex]?.published_at) return;
     if (saveStatusEl) {
       saveStatusEl.innerHTML =
-        '<i class="fa-solid fa-pen text-muted"></i> Typing...';
+        '<i class="fa-solid fa-pen text-muted"></i><span>Typing...</span>';
     }
     clearTimeout(autoSaveTimer);
     autoSaveTimer = setTimeout(saveActiveQuestion, 1500);
@@ -853,7 +853,7 @@
 
     if (saveStatusEl) {
       saveStatusEl.innerHTML =
-        '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+        '<i class="fa-solid fa-spinner fa-spin"></i><span>Saving...</span>';
     }
 
     try {
@@ -871,7 +871,7 @@
         q.test_cases = data.question.test_cases;
         if (saveStatusEl) {
           saveStatusEl.innerHTML =
-            '<i class="fa-solid fa-circle-check text-success"></i> Saved';
+            '<i class="fa-solid fa-circle-check text-success"></i><span>Saved</span>';
           setTimeout(() => {
             if (saveStatusEl) saveStatusEl.textContent = "";
           }, 3000);

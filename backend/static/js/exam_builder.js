@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 // Exam question authoring: dual mode (Console stdin/stdout vs Function signature), starter presets, friendly types, and test cases.
 
@@ -910,7 +911,7 @@
 
     if (saveStatusEl) {
       saveStatusEl.innerHTML =
-        '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+        '<i class="fa-solid fa-spinner fa-spin"></i><span>Saving...</span>';
     }
 
     const snapshot = structuredClone(currentQ);
@@ -950,7 +951,7 @@
               minute: "2-digit",
               second: "2-digit",
             });
-            saveStatusEl.innerHTML = `<i class="fa-solid fa-check text-success"></i> Saved at ${timeStr}`;
+            saveStatusEl.innerHTML = `<i class="fa-solid fa-check text-success"></i><span>Saved at ${timeStr}</span>`;
           }
           updateSidebarQuestionTitles();
           return result.question;

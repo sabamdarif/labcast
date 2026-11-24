@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com> */
 /* Subset of Symbols Nerd Font (MIT) with only the glyphs used in templates.
    Regenerate with scripts/helpers/download_icons.py after adding a new icon. */
@@ -59,7 +60,12 @@
 .tab-btn > .fas,
 .tab-btn > .fa,
 .tab-btn > .fab,
-.tab-btn > .fa-brands {
+.tab-btn > .fa-brands,
+#save-status > .fa-solid,
+#save-status > .fas,
+#save-status > .fa,
+#save-status > .fab,
+#save-status > .fa-brands {
   margin-right: 0;
   margin-left: 0;
 }

@@ -2035,6 +2035,9 @@ form p input:focus {
 .flex {
   display: flex;
 }
+.inline-flex {
+  display: inline-flex;
+}
 .flex-wrap {
   flex-wrap: wrap;
 }
@@ -3175,6 +3178,19 @@ body.is-resizing .console-output {
   grid-template-columns: 120px 1fr;
   gap: 0.5rem;
   align-items: center;
+}
+
+#save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  line-height: 1.4;
+}
+
+#save-status > .fa-solid,
+#save-status > .fas,
+#save-status > .fa {
+  margin-right: 0;
 }
 
 dialog.modal { margin: auto; padding: 1.25rem; color: var(--on-surface); }
