@@ -123,7 +123,9 @@ def test_teacher_identity_is_displayed_as_email(client):
     assert f"Signed in as {user.email}".encode() in response.content
     assert user.username.encode() not in response.content
     account = client.get("/accounts/settings/")
-    assert f"Successfully signed in as {user.email}.".encode() in account.content
+    assert user.email.encode() in account.content
+    assert b"Successfully signed in as" not in account.content
+    assert b"Back to account settings" not in account.content
     assert user.username.encode() not in account.content
 
 

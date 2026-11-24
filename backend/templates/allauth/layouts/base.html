@@ -51,11 +51,15 @@ Shared layout for allauth verification, recovery, and account management.
       <div aria-live="polite">{% for message in messages %}<p class="account-notice" role="status">{{ message }}</p>{% endfor %}</div>
     {% endif %}
     <section class="account-panel">{% block content %}{% endblock %}</section>
-    {% if user.is_authenticated %}
-      <p><a href="{% url 'accounts:settings' %}">Back to account settings</a></p>
-    {% else %}
-      <p><a href="{% url 'accounts:login' %}?role=teacher">Back to teacher sign in</a></p>
-    {% endif %}
+    {% block back_link %}
+      {% if user.is_authenticated %}
+        {% if request.resolver_match.view_name != "accounts:settings" %}
+          <p><a href="{% url 'accounts:settings' %}">Back to account settings</a></p>
+        {% endif %}
+      {% else %}
+        <p><a href="{% url 'accounts:login' %}?role=teacher">Back to teacher sign in</a></p>
+      {% endif %}
+    {% endblock %}
   </main>
 {% endblock %}
 {% block scripts %}

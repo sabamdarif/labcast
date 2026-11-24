@@ -91,6 +91,26 @@ class AccountAdapter(DefaultAccountAdapter):
             raise forms.ValidationError("Use the email address this invitation was sent to.")
         return email
 
+    def add_message(
+        self,
+        request,
+        level,
+        message_template=None,
+        message_context=None,
+        extra_tags="",
+        message=None,
+    ):
+        if message_template == "account/messages/logged_in.txt":
+            return
+        super().add_message(
+            request,
+            level,
+            message_template=message_template,
+            message_context=message_context,
+            extra_tags=extra_tags,
+            message=message,
+        )
+
 
 @receiver(email_confirmed)
 def activate_teacher(sender, request, email_address, **kwargs):

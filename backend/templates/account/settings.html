@@ -9,7 +9,7 @@ Teacher account settings and security status.
     <h1>Account settings</h1>
     <section class="account-section">
       <h2>Email and password</h2>
-      <p>{{ email_address.email }} {% if email_address.verified %}<span class="account-status">Verified</span>{% endif %}</p>
+      <p>{{ email_address.email|default:user.email }} {% if email_address.verified %}<span class="account-status">Verified</span>{% endif %}</p>
       <div class="account-actions">
         <a href="{% url 'account_email' %}">Change email</a>
         {% if user.has_usable_password %}<a href="{% url 'account_change_password' %}">Change password</a>
@@ -20,7 +20,6 @@ Teacher account settings and security status.
     <section class="account-section">
       <h2>Two-factor authentication</h2>
       <p>Authenticator app: {% if has_totp %}enabled{% else %}not enabled{% endif %}.</p>
-      <p>Protect your account with an authenticator app. Save recovery codes when you enable protection.</p>
       <div class="account-actions">
         <a href="{% url 'mfa_index' %}">Manage two-factor authentication</a>
       </div>
@@ -33,7 +32,7 @@ Teacher account settings and security status.
     {% endif %}
     <section class="account-section">
       <h2>Sessions</h2>
-      <p>Review signed-in browsers and sign out other sessions.</p>
       <a href="{% url 'usersessions_list' %}">Manage active sessions</a>
     </section>
 {% endblock %}
+{% block back_link %}{% endblock %}
