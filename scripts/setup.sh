@@ -363,10 +363,11 @@ _setup_local_env() {
     hosts="$(printf '%s\n' "localhost,127.0.0.1${hosts:+,$hosts}" | tr ',' '\n' | awk '!seen[$0]++' | paste -sd, -)"
     _env_put CLOUDFLARE_TURN_KEY_ID "$turn_id" "$setup_env" &&
         _env_put ALLOWED_HOSTS "$hosts" "$setup_env" || return 1
-    local origin_host origins="" https_port=443
+    local origin_host origins="" https_port=443 port_suffix=""
     [ "$mode" != local ] || https_port="$HOST_HTTPS_PORT"
+    [ "$https_port" = 443 ] || port_suffix=":${https_port}"
     while IFS= read -r origin_host; do
-        origins+="${origins:+,}https://${origin_host}:${https_port}"
+        origins+="${origins:+,}https://${origin_host}${port_suffix}"
     done < <(printf '%s' "$hosts" | tr ',' '\n')
     _env_put CSRF_TRUSTED_ORIGINS "$origins" "$setup_env"
 }

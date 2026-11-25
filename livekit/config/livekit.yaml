@@ -1,25 +1,17 @@
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 DEV_Faizan <238895052+faizanfatmi@users.noreply.github.com>
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-# LiveKit server configuration: LAN classroom deployment, single site URL.
-# Keys are supplied via LIVEKIT_KEYS environment variable from .env.
+# LAN media ports. The launcher supplies the reachable IPv4 address with --node-ip.
+# Keys are supplied through LIVEKIT_KEYS.
 
 port: 7880
 
 rtc:
-  # Node IP advertised to clients for WebRTC media. This must be the server's
-  # reachable address (LAN now, public IP on a public host later).
-  # NOTE: LiveKit does NOT expand env vars in this file, so the literal here
-  # must stay in sync with LIVEKIT_NODE_IP in .env: ./labcast check (run by
-  # ./labcast up on every start) rewrites both automatically and recreates
-  # the livekit container. Pin an address with NODE_IP=<ip> ./labcast up.
-  node_ip: 10.229.148.88
   # WebRTC TCP fallback (mirrors docker-compose port 7881)
   tcp_port: 7881
   # Single UDP port for WebRTC media (mirrors docker-compose port 7882)
   udp_port: 7882
 
-# LAN deployment: no public STUN/TURN needed.
-# (If you later host publicly and clients can't reach the node directly, enable a TURN relay.)
 turn:
   enabled: false
 

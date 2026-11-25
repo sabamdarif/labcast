@@ -80,7 +80,11 @@ services:
   livekit:
     image: livekit/livekit-server:v1.13.11
     container_name: labcast-livekit
-    command: --config /etc/livekit.yaml
+    command:
+      - --config
+      - /etc/livekit.yaml
+      - --node-ip
+      - ${LIVEKIT_NODE_IP:?Set LIVEKIT_NODE_IP}
     volumes:
       - ./livekit/config/livekit.yaml:/etc/livekit.yaml:ro
     ports:
@@ -88,7 +92,6 @@ services:
       - "7882:7882/udp"
     environment:
       LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
-      LIVEKIT_NODE_IP: ${LIVEKIT_NODE_IP:?Set LIVEKIT_NODE_IP}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:7880/"]

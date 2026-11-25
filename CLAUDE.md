@@ -282,11 +282,10 @@ files independent so a native run cannot load production credentials.
   tunnel listener sets `trusted_proxies`, because on the LAN a student could
   otherwise spoof `X-Forwarded-Proto`. Caddy authorizes `/livekit` through Django, then the
   prefix is stripped before LiveKit handles the WebSocket handshake.
-- `livekit/config/livekit.yaml`: `rtc.node_ip` is the address clients use for
-  media and LiveKit does not expand env vars in this file, so `./labcast check`
-  rewrites this literal and `LIVEKIT_NODE_IP` in `.env` from the detected
-  interface in Docker LAN mode. `NODE_IP=<ip>` pins it. Native mode generates
-  its own copy under `.labcast/`. Production passes the IP through Compose.
+- `livekit/config/livekit.yaml`: ports only. The launcher passes the reachable
+  address with `--node-ip`, refreshed from the detected interface in Docker LAN
+  and native modes. `NODE_IP=<ip>` pins it. Production passes the IP through
+  Compose.
 - Both files are single-file bind mounts Docker pins to an inode, so an editor
   that writes-and-renames leaves the container on the old copy. `./labcast up`
   compares host and container inodes and recreates the affected service.

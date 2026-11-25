@@ -211,54 +211,56 @@ _is_ipv4() {
         END { exit !ok }'
 }
 
-_env_livekit_node_ip() {
-    _env_get LIVEKIT_NODE_IP
+_detect_lan_ip() {
+    local address
+    address="$(ip -4 route get 1 2>/dev/null | awk '
+        { for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit } }
+    ')" || true
+    if [ -n "$address" ]; then
+        printf '%s\n' "$address"
+        return
+    fi
+    ip -4 route show scope link 2>/dev/null | awk '
+        { for (i = 1; i < NF; i++) if ($i == "src") addresses[$(i + 1)] = 1 }
+        END { if (length(addresses) == 1) for (address in addresses) print address }
+    ' || true
 }
 
-_env_set_node_ip() {
-    local ip="$1"
-    [ -f "$ENV_FILE" ] || return 0
-    _env_put LIVEKIT_NODE_IP "$ip" || return 1
-    echo "    + LIVEKIT_NODE_IP in $ENV_FILE -> ${ip}"
-}
-
-_yaml_set_node_ip() {
-    local ip="$1"
-    awk -v val="$ip" '
-        !done && /^[[:space:]]*node_ip:/ { sub(/node_ip:.*/, "node_ip: " val); print; done=1; next }
-        { print }
-    ' livekit/config/livekit.yaml >livekit/config/livekit.yaml.tmp &&
-        mv livekit/config/livekit.yaml.tmp livekit/config/livekit.yaml
-    echo "    + rtc.node_ip in livekit/config/livekit.yaml -> ${ip}"
+# Echo the address LiveKit advertises: NODE_IP, then a pinned public
+# LIVEKIT_NODE_IP, then the detected interface.
+_site_ip() {
+    local saved detected
+    saved="${NODE_IP:-${LIVEKIT_NODE_IP:-$(_env_get LIVEKIT_NODE_IP)}}"
+    detected="$(_detect_lan_ip)"
+    if [ -n "${NODE_IP:-}" ] || [ -n "${LIVEKIT_NODE_IP:-}" ] ||
+        { [ -n "$saved" ] && ! _is_private_ip "$saved"; }; then
+        printf '%s\n' "$saved"
+    else
+        printf '%s\n' "${detected:-$saved}"
+    fi
 }
 
 _sync_node_ip() {
-    local yaml_ip env_ip detected want
-    if [ ! -f livekit/config/livekit.yaml ]; then
-        return 0
+    local env_ip detected want
+    if [ ! -f "$ENV_FILE" ]; then
+        _err "$ENV_FILE is required. Run setup before checking the LAN address."
+        return 1
     fi
 
-    yaml_ip="$(grep -E '^[[:space:]]*node_ip:' livekit/config/livekit.yaml | head -n1 | awk '{print $2}')" || true
-    env_ip="$(_env_livekit_node_ip)"
-    detected="$(ip route get 1 2>/dev/null | awk '{print $7; exit}')" || true
+    env_ip="$(_env_get LIVEKIT_NODE_IP)"
+    detected="$(_detect_lan_ip)"
+    want="$(_site_ip)"
 
-    if [ -n "${NODE_IP:-}" ]; then
-        want="$NODE_IP"
-    elif [ -n "$env_ip" ] && ! _is_private_ip "$env_ip"; then
-        if [ -n "$detected" ] && [ "$detected" != "$env_ip" ]; then
-            echo "  ~ Keeping public LIVEKIT_NODE_IP (${env_ip}); this interface is ${detected}."
-            echo "    Force a different address with NODE_IP=<ip>."
-        fi
-        want="$env_ip"
-    elif [ -n "$detected" ]; then
-        want="$detected"
-    elif [ -n "$env_ip" ]; then
-        want="$env_ip"
-    elif [ -n "$yaml_ip" ]; then
-        want="$yaml_ip"
-    else
-        echo "  ~ Cannot determine this host's IP; leaving LiveKit node_ip alone."
-        return 0
+    if [ -z "${NODE_IP:-}${LIVEKIT_NODE_IP:-}" ] && [ -n "$env_ip" ] &&
+        [ "$want" = "$env_ip" ] && ! _is_private_ip "$env_ip" &&
+        [ -n "$detected" ] && [ "$detected" != "$env_ip" ]; then
+        echo "  ~ Keeping public LIVEKIT_NODE_IP (${env_ip}); this interface is ${detected}."
+        echo "    Force a different address with NODE_IP=<ip>."
+    fi
+
+    if [ -z "$want" ]; then
+        _err "Cannot determine the LAN IPv4 address. Set NODE_IP or LIVEKIT_NODE_IP in $ENV_FILE."
+        return 1
     fi
 
     if ! _is_ipv4 "$want"; then
@@ -267,22 +269,15 @@ _sync_node_ip() {
         return 1
     fi
 
-    local changed=0
-    if [ "$want" != "$yaml_ip" ]; then
-        _yaml_set_node_ip "$want" && changed=1
-    fi
-    if [ "$want" != "$env_ip" ]; then
-        _env_set_node_ip "$want" && changed=1
-    fi
-
-    if [ "$changed" -eq 0 ]; then
+    if [ "$want" = "$env_ip" ]; then
         echo "  + LiveKit node_ip already correct (${want})"
         return 0
     fi
-    echo "  ~ LiveKit node_ip updated (was yaml=${yaml_ip:-unset}, .env=${env_ip:-unset})"
+    _env_put LIVEKIT_NODE_IP "$want" || return 1
+    echo "  + LIVEKIT_NODE_IP in $ENV_FILE -> ${want}"
 
     if [ "$LOCAL_TESTING" = 1 ]; then
-        echo "    LOCAL_TESTING: restart your LiveKit server to load the new node_ip."
+        echo "    Native services load this address on the next up or restart."
     elif [ -n "$("${COMPOSE_COMMAND[@]}" ps -q livekit 2>/dev/null)" ]; then
         echo "    Recreating the livekit container to pick it up..."
         "${COMPOSE_COMMAND[@]}" up -d --force-recreate livekit >/dev/null 2>&1 ||
@@ -327,80 +322,52 @@ _env_set_allowed_hosts() {
 }
 
 _sync_allowed_hosts() {
+    local ip current hosts origins updated host https_port=443
     [ -f "$ENV_FILE" ] || return 0
-
-    local ip current
-    ip="$(ip route get 1 2>/dev/null | awk '{print $7; exit}')" || true
-    [ -z "$ip" ] && return 0
     current="$(_env_get ALLOWED_HOSTS)"
-
-    local want=()
-    want+=("$ip")
-    want+=("localhost" "127.0.0.1")
-    [ -n "$DOMAIN" ] && want+=("$DOMAIN")
-    if [ "$LOCAL_TESTING" = 1 ]; then
-        want+=("${ip}:${HOST_HTTP_PORT}")
-        want+=("localhost:${HOST_HTTP_PORT}" "127.0.0.1:${HOST_HTTP_PORT}")
+    if [ -z "$current" ]; then
+        _err "ALLOWED_HOSTS is required in $ENV_FILE. Rerun setup."
+        return 1
     fi
-
-    local kept=() dropped=()
-    local IFS=','
-    read -ra current_hosts <<< "$current"
-    for h in "${current_hosts[@]}"; do
-        h="$(echo "$h" | tr -d '[:space:]')"
-        [ -z "$h" ] && continue
-        local h_host="${h%%:*}"
-        if _is_ipv4 "$h_host"; then
-            if [ "$h_host" = "127.0.0.1" ] || [ "$h_host" = "$ip" ]; then
-                local already=0
-                for k in "${kept[@]}"; do [ "$k" = "$h" ] && already=1 && break; done
-                [ "$already" -eq 0 ] && kept+=("$h")
-            else
-                dropped+=("$h")
-            fi
+    ip="$(_site_ip)"
+    if ! _is_ipv4 "$ip"; then
+        _err "Cannot determine the site IPv4 address. Set NODE_IP to its reachable LAN address."
+        return 1
+    fi
+    hosts="$(printf '%s\n' "$current" "$ip" "$DOMAIN" | tr ',' '\n' | awk -v ip="$ip" '
+        { gsub(/[[:space:]]/, ""); sub(/:[0-9]+$/, "") }
+        !NF { next }
+        /^[0-9.]+$/ && $0 != ip && $0 != "127.0.0.1" { next }
+        !seen[$0]++
+    ' | paste -sd, -)"
+    if [ "$hosts" != "$current" ]; then
+        _env_set_allowed_hosts "$hosts" || return 1
+        echo "  + ALLOWED_HOSTS updated in $ENV_FILE"
+    fi
+    [ "$LOCAL_TESTING" != 1 ] || https_port="$HOST_HTTPS_PORT"
+    origins="$(_env_get CSRF_TRUSTED_ORIGINS)"
+    updated="$origins"
+    for host in "$ip" "$DOMAIN"; do
+        [ -n "$host" ] || continue
+        if [ "$https_port" = 443 ]; then
+            updated="${updated:+$updated,}https://${host}"
         else
-            local already=0
-            for k in "${kept[@]}"; do [ "$k" = "$h" ] && already=1 && break; done
-            [ "$already" -eq 0 ] && kept+=("$h")
+            updated="${updated:+$updated,}https://${host}:${https_port}"
         fi
     done
-
-    local added=()
-    for w in "${want[@]}"; do
-        local found=0
-        for k in "${kept[@]}"; do
-            if [ "$k" = "$w" ]; then
-                found=1
-                break
-            fi
-        done
-        if [ "$found" -eq 0 ]; then
-            kept+=("$w")
-            added+=("$w")
-        fi
-    done
-
-    if [ "${#dropped[@]}" -eq 0 ] && [ "${#added[@]}" -eq 0 ]; then
-        return 0
-    fi
-
-    local new_hosts
-    new_hosts="$(IFS=,; echo "${kept[*]}")"
-    _env_set_allowed_hosts "$new_hosts"
-
-    if [ "${#dropped[@]}" -gt 0 ] && [ "${#added[@]}" -gt 0 ]; then
-        local add_str drop_str
-        add_str="$(IFS=,; echo "${added[*]}")"
-        drop_str="$(IFS=,; echo "${dropped[*]}")"
-        echo "  ~ ALLOWED_HOSTS updated in .env (+${add_str}, -${drop_str})"
-    elif [ "${#added[@]}" -gt 0 ]; then
-        local add_str
-        add_str="$(IFS=,; echo "${added[*]}")"
-        echo "  ~ ALLOWED_HOSTS updated in .env (+${add_str})"
-    else
-        local drop_str
-        drop_str="$(IFS=,; echo "${dropped[*]}")"
-        echo "  ~ ALLOWED_HOSTS cleaned in .env (-${drop_str})"
+    updated="$(printf '%s' "$updated" | tr ',' '\n' | awk -v ip="$ip" '
+        !NF { next }
+        {
+            host = $0
+            sub(/^[a-z]+:\/\//, "", host)
+            sub(/:[0-9]+$/, "", host)
+            if (host ~ /^[0-9.]+$/ && host != ip && host != "127.0.0.1") next
+            if (!seen[$0]++) print
+        }
+    ' | paste -sd, -)"
+    if [ "$updated" != "$origins" ]; then
+        _env_put CSRF_TRUSTED_ORIGINS "$updated" || return 1
+        echo "  + CSRF_TRUSTED_ORIGINS updated in $ENV_FILE"
     fi
 }
 
@@ -549,20 +516,14 @@ _caddy_env() {
 
 _write_native_livekit_config() {
     mkdir -p "$LABCAST_STATE_DIR"
-    local node_ip="${LIVEKIT_NODE_IP:-$(_env_get LIVEKIT_NODE_IP "$ENV_FILE" 2>/dev/null || true)}"
-    if [ -z "$node_ip" ]; then
-        _err "LIVEKIT_NODE_IP environment variable is required in $ENV_FILE."
-        return 1
-    fi
 
-    awk -v tcp="$HOST_RTC_TCP_PORT" -v udp="$HOST_RTC_UDP_PORT" -v ip="$node_ip" '
-        /^[[:space:]]*node_ip:/  { sub(/node_ip:.*/,  "node_ip: " ip);  print; next }
+    awk -v tcp="$HOST_RTC_TCP_PORT" -v udp="$HOST_RTC_UDP_PORT" '
         /^[[:space:]]*tcp_port:/ { sub(/tcp_port:.*/, "tcp_port: " tcp); print; next }
         /^[[:space:]]*udp_port:/ { sub(/udp_port:.*/, "udp_port: " udp); print; next }
         { print }
     ' "${SCRIPT_DIR}/livekit/config/livekit.yaml" |
         sed "s/^port: .*/port: $HOST_LIVEKIT_PORT/" >"${LABCAST_STATE_DIR}/livekit.yaml"
-    _ok "LiveKit config: ${LABCAST_STATE_DIR}/livekit.yaml (node_ip ${node_ip})"
+    _ok "LiveKit config: ${LABCAST_STATE_DIR}/livekit.yaml"
 }
 
 _native_django_env() {
@@ -658,7 +619,7 @@ cmd_check() {
     local errors=0
 
     if [ "$LOCAL_TESTING" = 1 ]; then
-        _native_check_deps
+        _native_check_deps && _sync_node_ip && _sync_allowed_hosts
         return
     elif _production_mode; then
         _compose_production config --quiet
@@ -802,7 +763,7 @@ cmd_urls() {
         printf 'LabCast: https://%s\n' "$(_env_get LABCAST_PUBLIC_HOST "$PRODUCTION_ENV_FILE")"
         return
     fi
-    IP=$(ip route get 1 2>/dev/null | awk '{print $7; exit}') || true
+    IP="$(_site_ip)"
     [ -z "$IP" ] && IP="<your-ip>"
 
     local hp="" sp=""
@@ -834,6 +795,7 @@ ${domain_http}
   Main app (HTTPS)
   https://127.0.0.1${sp}
   https://localhost${sp}
+  https://${IP}${sp}
 ${domain_https}
 EOF
 }
@@ -1108,14 +1070,10 @@ cmd_up_native() {
         return 1
     fi
 
-    local local_ip
-    local_ip="$(ip route get 1 2>/dev/null | awk '{print $7; exit}' || true)"
-
-    LIVEKIT_NODE_IP="${NODE_IP:-$(_env_livekit_node_ip)}"
-    if [ -n "$LIVEKIT_NODE_IP" ] && ! _is_ipv4 "$LIVEKIT_NODE_IP"; then
-        _err "LiveKit needs an IPv4 address in NODE_IP or LIVEKIT_NODE_IP."
-        return 1
-    fi
+    _sync_node_ip || return 1
+    _sync_allowed_hosts || return 1
+    local LIVEKIT_NODE_IP
+    LIVEKIT_NODE_IP="$(_env_get LIVEKIT_NODE_IP)"
 
     local LIVEKIT_API_KEY LIVEKIT_API_SECRET
     LIVEKIT_API_KEY="$(_env_get LIVEKIT_API_KEY)"
@@ -1138,7 +1096,8 @@ cmd_up_native() {
     export ALLOWED_HOSTS="$allowed_hosts"
 
     export LIVEKIT_KEYS="${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
-    _native_launch livekit livekit-server --config "${LABCAST_STATE_DIR}/livekit.yaml"
+    _native_launch livekit livekit-server --config "${LABCAST_STATE_DIR}/livekit.yaml" \
+        --node-ip "$LIVEKIT_NODE_IP"
     local livekit_bind="${LIVEKIT_BIND:-$(_env_get LIVEKIT_BIND "$ENV_FILE" 2>/dev/null || true)}"
     if [ -z "$livekit_bind" ]; then
         _err "LIVEKIT_BIND environment variable is required in $ENV_FILE."

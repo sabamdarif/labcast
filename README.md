@@ -58,9 +58,10 @@ SMTP credentials, and optional Cloudflare TURN settings. It writes the app
 secrets and settings to `.env` with owner-only permissions.
 Rerun setup to configure an existing checkout. Setup keeps its existing secrets.
 
-The launcher checks prerequisites, syncs LiveKit's advertised LAN address,
-applies migrations, prints the site URLs, and follows the logs. Press
-`Ctrl+C` to leave the log view. Docker keeps the services running. Use
+The launcher checks prerequisites, syncs LiveKit's advertised LAN address, adds
+the current address to `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`, applies
+migrations, prints the site URLs, and follows the logs. Press `Ctrl+C` to leave
+the log view. Docker keeps the services running. Use
 `NODE_IP=192.168.1.100 ./labcast up` to pin the media address when needed.
 
 The LiveKit browser bundle and Monaco editor are included in the checkout.
@@ -154,6 +155,8 @@ minutes, it exits with the dependency error. Run setup again after changing
 Python dependencies.
 
 Open [the native HTTPS portal](https://localhost:8443/accounts/login/).
+The launcher also prints `https://<lan-ip>:8443` and follows the address on
+every start, including a static address on a Wi-Fi network.
 Trust Caddy's local CA on each test device. Its public certificate is under
 `.labcast/caddy-data/caddy/pki/authorities/local/root.crt` after startup; install
 it in your operating system or browser trust store.
