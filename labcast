@@ -553,7 +553,7 @@ _native_django_env() {
     export LABCAST_ENV_FILE
 }
 
-# Gunicorn may need 30 seconds to finish requests and release its listener.
+# Wait for the service's session, including children such as rq's scheduler.
 _native_stop() {
     local svc pid_file pid n
     for svc in caddy django worker redis postgres livekit; do
@@ -569,9 +569,9 @@ _native_stop() {
                 kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
             fi
             for ((n = 0; n < 350; n++)); do
-                case "$(ps -p "$pid" -o stat= 2>/dev/null)" in
-                    ""|Z*) break ;;
-                esac
+                if ! ps --sid "$pid" -o stat= 2>/dev/null | grep -qv '^[[:space:]]*Z'; then
+                    break
+                fi
                 sleep 0.1
             done
             if [ "$n" -eq 350 ]; then
