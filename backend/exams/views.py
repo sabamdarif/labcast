@@ -11,7 +11,6 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
-from django.contrib import messages
 from django.db import transaction
 from django.db.models import Count, IntegerField, OuterRef, Prefetch, Subquery
 from django.db.models.functions import Coalesce
@@ -131,12 +130,6 @@ class ExamCreateView(TeacherRequiredMixin, View):
         batch = get_object_or_404(Batch, pk=batch_pk, teacher=request.user)
         form = ExamCreateForm(request.POST)
         if not form.is_valid():
-            err = (
-                str(next(iter(form.errors.values()))[0])
-                if form.errors
-                else "Select at least one allowed programming language."
-            )
-            messages.error(request, err)
             return redirect("batch-detail", pk=batch.pk)
 
         exam = form.save(commit=False)
@@ -381,21 +374,15 @@ class ExamPublishView(TeacherRequiredMixin, View):
             return redirect("batch-detail", pk=exam.batch_id)
         questions = exam.questions.prefetch_related("test_cases")
         if not questions.exists():
-            messages.error(request, "Add at least one question before publishing.")
             return redirect("exams:builder", pk=exam.pk)
 
         for q in questions:
             if not q.description_markdown or not any(
                 not case.is_hidden for case in q.test_cases.all()
             ):
-                messages.error(
-                    request,
-                    f"Question “{q.title}” needs a prompt and a visible sample case.",
-                )
                 return redirect("exams:builder", pk=exam.pk)
 
         exam.publish_and_start()
-        messages.success(request, f"Exam “{exam.title}” is now live! PIN: {exam.code}")
         return redirect("exams:monitor", pk=exam.pk)
 
 
@@ -670,7 +657,6 @@ class ExamEndView(TeacherRequiredMixin, View):
             status=ParticipantStatus.IN_PROGRESS
         ).order_by("pk"))
         finalize(participants, notify_students=False)
-        messages.success(request, f"Exam “{exam.title}” ended.")
         return redirect("exams:monitor", pk=exam.pk)
 
 
@@ -684,7 +670,6 @@ class ExamDeleteView(TeacherRequiredMixin, View):
         if exam.status != ExamStatus.ACTIVE:
             notify(event_channel("exam", exam.pk))
             exam.delete()
-            messages.success(request, "Exam deleted.")
         return redirect("batch-detail", pk=batch.pk)
 
 
@@ -1017,10 +1002,8 @@ class ExamFinishView(View):
             if participant.drafts.filter(browser_check=BrowserCheck.UNCHECKED).exclude(
                 code="",
             ).exists():
-                messages.error(request, "Some answers changed. Run their checks before turning in.")
                 return redirect("exams:workspace", code=code)
             finalize([participant])
-            messages.success(request, "Exam turned in successfully.")
         return redirect("exams:workspace", code=code)
 
 

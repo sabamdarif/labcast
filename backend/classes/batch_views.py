@@ -5,7 +5,6 @@
 Changing a roster email requires setup again without changing shared credentials.
 """
 
-from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
@@ -138,13 +137,7 @@ class BatchListView(TeacherRequiredMixin, View):
 
         upload = form.cleaned_data.get("roster")
         if upload:
-            saved, warnings, error = _ingest(batch, upload)
-            if error:
-                messages.error(request, f"Student list not imported: {error}")
-            else:
-                messages.success(request, f"Imported {saved} students into “{name}”.")
-            for warning in warnings:
-                messages.warning(request, warning)
+            _ingest(batch, upload)
 
         return redirect("batch-detail", pk=batch.pk)
 
@@ -207,10 +200,6 @@ class BatchDetailView(TeacherRequiredMixin, View):
         batch = _teacher_batch(request, pk)
         active = LabClass.objects.filter(teacher=request.user, status=ClassStatus.ACTIVE).first()
         if active:
-            messages.error(
-                request,
-                f"Cannot create class: “{active.name}” is already running. Stop it first.",
-            )
             return redirect("batch-detail", pk=batch.pk)
 
         pending = LabClass.objects.filter(teacher=request.user, status=ClassStatus.PENDING).first()
@@ -218,11 +207,6 @@ class BatchDetailView(TeacherRequiredMixin, View):
             if pending.batch_id == batch.pk:
                 pending.start()
                 return redirect("classes:detail", code=pending.code)
-            messages.error(
-                request,
-                f"Cannot create class: “{pending.name}” is not started yet. "
-                "Start or delete it first.",
-            )
             return redirect("batch-detail", pk=batch.pk)
 
         structure = batch.get_academic_structure()
@@ -259,16 +243,9 @@ class BatchRosterUploadView(TeacherRequiredMixin, View):
         batch = _teacher_batch(request, pk)
         form = RosterUploadForm(request.POST, request.FILES)
         if not form.is_valid():
-            messages.error(request, "Choose a CSV file to upload.")
             return redirect("batch-detail", pk=batch.pk)
 
-        saved, warnings, error = _ingest(batch, form.cleaned_data["roster"])
-        if error:
-            messages.error(request, f"Student list not imported: {error}")
-        else:
-            messages.success(request, f"Imported {saved} students.")
-        for warning in warnings:
-            messages.warning(request, warning)
+        _ingest(batch, form.cleaned_data["roster"])
         return redirect("batch-detail", pk=batch.pk)
 
 
@@ -279,7 +256,6 @@ class BatchStudentDeleteView(TeacherRequiredMixin, View):
         batch = _teacher_batch(request, pk)
         if BatchStudent.objects.filter(batch=batch, pk=student_id).update(is_enrolled=False):
             notify(event_channel("batch", batch.pk, f"student-{student_id}"))
-        messages.success(request, "Student removed from the batch.")
         return redirect("batch-detail", pk=batch.pk)
 
 
@@ -289,7 +265,6 @@ class BatchStudentEditView(TeacherRequiredMixin, View):
     def _error(self, request, batch, message):
         if _is_json_request(request):
             return JsonResponse({"status": "error", "message": message}, status=400)
-        messages.error(request, message)
         return redirect(reverse("batch-detail", args=[batch.pk]) + "#roster")
 
     @transaction.atomic
@@ -356,7 +331,6 @@ class BatchStudentEditView(TeacherRequiredMixin, View):
                 "banned_rolls": set(batch.bans.values_list("roll_number", flat=True)),
             }, request=request)
             return JsonResponse({"status": "ok", "message": message, "row_html": row_html})
-        messages.success(request, message)
         return redirect(reverse("batch-detail", args=[batch.pk]) + "#roster")
 
 
@@ -379,7 +353,6 @@ class BanRollView(TeacherRequiredMixin, View):
                     {"status": "error", "message": "Enter a roll number to ban."},
                     status=400,
                 )
-            messages.error(request, "Enter a roll number to ban.")
             return redirect(f"{reverse('batch-detail', kwargs={'pk': batch.pk})}#bans")
         BannedRoll.ban(batch, roll, reason=reason, created_by=request.user)
         if _is_json_request(request):
@@ -392,7 +365,6 @@ class BanRollView(TeacherRequiredMixin, View):
                     "bans_count": bans_count,
                 }
             )
-        messages.success(request, f"{roll} is banned from “{batch.name}”.")
         return redirect(f"{reverse('batch-detail', kwargs={'pk': batch.pk})}#bans")
 
 
@@ -412,5 +384,4 @@ class UnbanRollView(TeacherRequiredMixin, View):
                     "bans_count": bans_count,
                 }
             )
-        messages.success(request, f"{roll_number} may join again.")
         return redirect(f"{reverse('batch-detail', kwargs={'pk': batch.pk})}#bans")

@@ -186,13 +186,7 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
         if upload:
             from classes.batch_views import _ingest
 
-            saved, warnings, error = _ingest(batch, upload)
-            if error:
-                messages.error(request, f"Student list not imported: {error}")
-            else:
-                messages.success(request, f"Imported {saved} students into “{name}”.")
-            for warning in warnings:
-                messages.warning(request, warning)
+            _ingest(batch, upload)
 
         return redirect("batch-detail", pk=batch.pk)
 
@@ -203,6 +197,8 @@ class AccountSettingsView(TeacherRequiredMixin, TemplateView):
     template_name = "account/settings.html"
 
     def get_context_data(self, **kwargs):
+        # Drain any queued messages so stale notices do not carry over to account subpages.
+        list(messages.get_messages(self.request))
         ctx = super().get_context_data(**kwargs)
         ctx["email_address"] = EmailAddress.objects.filter(
             user=self.request.user, primary=True,

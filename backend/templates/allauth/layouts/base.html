@@ -47,9 +47,11 @@ Shared layout for allauth verification, recovery, and account management.
     </nav>
   </header>
   <main class="account-shell">
-    {% if messages %}
-      <div aria-live="polite">{% for message in messages %}<p class="account-notice" role="status">{{ message }}</p>{% endfor %}</div>
-    {% endif %}
+    {% block account_messages %}
+      {% if messages %}
+        <div aria-live="polite">{% for message in messages %}<p class="account-notice" role="status">{{ message }}</p>{% endfor %}</div>
+      {% endif %}
+    {% endblock %}
     <section class="account-panel">{% block content %}{% endblock %}</section>
     {% block back_link %}
       {% if user.is_authenticated %}

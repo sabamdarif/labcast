@@ -11,7 +11,6 @@ import json
 from datetime import datetime
 from typing import Any
 
-from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import transaction
@@ -233,10 +232,6 @@ class ClassStartView(TeacherRequiredMixin, View):
             .first()
         )
         if active is not None:
-            messages.error(
-                request,
-                f"Cannot start class: “{active.name}” is already running. Stop it first.",
-            )
             return redirect("classes:detail", code=code)
         cls.start()
         notify(event_channel("class", cls.pk))
@@ -261,7 +256,6 @@ class ClassStopView(TeacherRequiredMixin, View):
             from exams.tasks import disconnect_class
 
             disconnect_class.delay(class_id=cls.pk, room_id=str(cls.room_id))
-            messages.warning(request, "Room disconnect failed. LabCast will retry.")
         else:
             cache.delete(f"room-disconnect:{cls.pk}")
         return redirect("classes:detail", code=code)
@@ -287,7 +281,6 @@ class ClassDeleteView(TeacherRequiredMixin, View):
             cls.delete()
             if _is_json_request(request):
                 return JsonResponse({"status": "ok", "action": "delete", "code": code})
-            messages.success(request, "Class deleted.")
         elif _is_json_request(request):
             return JsonResponse(
                 {"status": "error", "message": "Only unstarted classes can be deleted."},
@@ -357,7 +350,6 @@ def _disconnect_guest(request, cls, attendance):
     from exams.tasks import disconnect_guest
 
     disconnect_guest.delay(attendance_id=attendance.pk)
-    messages.warning(request, "Student disconnect failed. LabCast will retry.")
     return True
 
 

@@ -364,3 +364,53 @@ def test_account_settings_layout_renders_profile_dropdown(client):
     assert 'class="profile-dropdown__name">navteacher@example.test</span>' in content
     assert 'class="user-avatar">N</div>' in content
 
+
+def test_exam_actions_do_not_leak_messages_to_account_pages(client):
+    from classes.models import Batch
+    from exams.models import Exam, ExamQuestion, QuestionTestCase
+
+    teacher = User.objects.create_user(
+        "exam-teacher", email="examteacher@example.test", password=PASSWORD, is_teacher=True,
+    )
+    batch = Batch.objects.create(teacher=teacher, name="CS-A")
+    exam = Exam.objects.create(teacher=teacher, batch=batch, title="uyts")
+    question = ExamQuestion.objects.create(
+        exam=exam, title="Sum", description_markdown="Print sum.",
+    )
+    QuestionTestCase.objects.create(question=question, expected_output="42")
+
+    client.force_login(teacher)
+    assert client.post(reverse("exams:publish", args=[exam.pk])).status_code == 302
+    assert client.post(reverse("exams:end", args=[exam.pk])).status_code == 302
+
+    settings_page = client.get("/accounts/settings/")
+    assert settings_page.status_code == 200
+    assert b"account-notice" not in settings_page.content
+    assert b"is now live" not in settings_page.content
+    assert b"ended." not in settings_page.content
+
+    password_page = client.get(reverse("account_change_password"))
+    assert password_page.status_code == 200
+    assert b"account-notice" not in password_page.content
+    assert b"is now live" not in password_page.content
+
+
+def test_account_settings_hides_and_drains_queued_messages(client):
+    teacher = User.objects.create_user(
+        "settings-teacher", email="settingsteacher@example.test",
+        password=PASSWORD, is_teacher=True,
+    )
+    client.force_login(teacher)
+    assert client.post(reverse("account_reauthenticate"), {"password": PASSWORD}).status_code == 302
+    assert client.post(reverse("account_email"), {
+        "email": "next@example.test", "action_add": "",
+    }).status_code == 302
+
+    settings_page = client.get("/accounts/settings/")
+    assert settings_page.status_code == 200
+    assert b"account-notice" not in settings_page.content
+
+    password_page = client.get(reverse("account_change_password"))
+    assert password_page.status_code == 200
+    assert b"account-notice" not in password_page.content
+
