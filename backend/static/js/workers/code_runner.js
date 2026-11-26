@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 // Client-side code runner Web Worker for student Python, C, C++, and Java programs.
-// Executes in an isolated thread off the UI loop with stdout/stderr streaming.
+// Streams output and blocks Python stdin on shared memory without blocking the UI.
 
 /* global importScripts, __BRYTHON__, picocjs, LabCastCpp, LabCastJava */
 
@@ -74,7 +74,9 @@ async function runPython(
   stdinText,
   harnessMeta,
   emitProgress,
+  readInput,
 ) {
+  let inputError = null;
   try {
     if (typeof emitProgress === "function") {
       emitProgress(
@@ -93,8 +95,40 @@ async function runPython(
         "Pyodide WebAssembly",
       );
     }
-    py.setStdout({ batched: (msg) => emitStdout(msg + "\n") });
-    py.setStderr({ batched: (msg) => emitStderr(msg + "\n") });
+    if (readInput) {
+      const stdoutDecoder = new TextDecoder();
+      const stderrDecoder = new TextDecoder();
+      py.setStdout({
+        isatty: true,
+        write(bytes) {
+          emitStdout(stdoutDecoder.decode(bytes, { stream: true }));
+          return bytes.length;
+        },
+      });
+      py.setStderr({
+        isatty: true,
+        write(bytes) {
+          emitStderr(stderrDecoder.decode(bytes, { stream: true }));
+          return bytes.length;
+        },
+      });
+    } else {
+      py.setStdout({ batched: (msg) => emitStdout(msg + "\n") });
+      py.setStderr({ batched: (msg) => emitStderr(msg + "\n") });
+    }
+    py.setStdin({
+      isatty: Boolean(readInput),
+      stdin() {
+        if (!readInput) return null;
+        try {
+          return readInput();
+        } catch (error) {
+          inputError = error;
+          throw error;
+        }
+      },
+    });
+    py.runPython("import sys\nsys.stdin = sys.__stdin__");
 
     let scriptToRun = code;
     if (stdinText) {
@@ -143,9 +177,14 @@ except Exception as __ex:
       );
     }
     await py.runPythonAsync(scriptToRun);
+    py.runPython("import sys\nsys.stdout.flush()\nsys.stderr.flush()");
     return;
   } catch (err) {
+    if (inputError) throw inputError;
     if (!pyodideInstance) {
+      if (readInput) {
+        throw new Error(`Python runtime could not load: ${err.message || String(err)}`);
+      }
       if (typeof emitProgress === "function") {
         emitProgress("Loading Brython fallback runtime…", 50, "Brython");
       }
@@ -1020,7 +1059,7 @@ function fallbackRunJava(code, emitStdout, emitStderr, harnessMeta, emitProgress
 }
 
 self.onmessage = async function (e) {
-  const { id, language, code, runtimeUrl, stdin, harnessMeta } = e.data;
+  const { id, language, code, runtimeUrl, stdin, harnessMeta, interactive, inputBuffer } = e.data;
   const start = Date.now();
 
   function emitStdout(text) {
@@ -1035,6 +1074,28 @@ self.onmessage = async function (e) {
     self.postMessage({ id, type: "progress", stage, progress, badge });
   }
 
+  // Python stdin blocks, so the UI resumes it through shared memory, not messages.
+  function readInput() {
+    if (!self.crossOriginIsolated || typeof SharedArrayBuffer === "undefined"
+        || !(inputBuffer instanceof SharedArrayBuffer) || inputBuffer.byteLength !== 8 + 8192) {
+      throw new Error(
+        "Interactive input requires a trusted HTTPS page with browser isolation enabled. "
+        + "Open LabCast over HTTPS and reload the page.",
+      );
+    }
+    const control = new Int32Array(inputBuffer, 0, 2);
+    if (Atomics.load(control, 0) === -1) return null;
+    Atomics.store(control, 0, 0);
+    self.postMessage({ id, type: "stdin" });
+    while (Atomics.load(control, 0) === 0) Atomics.wait(control, 0, 0);
+    if (Atomics.load(control, 0) === -1) return null;
+    const length = Atomics.load(control, 1);
+    if (length < 1 || length > inputBuffer.byteLength - 8) {
+      throw new Error("Invalid terminal input length.");
+    }
+    return new Uint8Array(inputBuffer, 8, length).slice();
+  }
+
   try {
     if (language === "python") {
       await runPython(
@@ -1045,6 +1106,7 @@ self.onmessage = async function (e) {
         stdin,
         harnessMeta,
         emitProgress,
+        interactive ? readInput : null,
       );
     } else if (language === "c") {
       await runC(

@@ -129,11 +129,14 @@ class StudentClassHistoryView(View):
                 data["submitted_code"] = previous.code
                 data["submitted_language"] = previous.language
                 data["has_submitted"] = True
-            return render(request, "classes/join.html", {
+            response = render(request, "classes/join.html", {
                 "state": "joined", "practice": True, "lab_class": room,
                 "student_profile": student, "active_question_data": data,
                 "allowed_languages": LANGUAGES,
             })
+            response["Cross-Origin-Opener-Policy"] = "same-origin"
+            response["Cross-Origin-Embedder-Policy"] = "require-corp"
+            return response
         grouped = defaultdict(list)
         for attempt in attempts.defer("test_results"):
             grouped[attempt.question_id].append(attempt)

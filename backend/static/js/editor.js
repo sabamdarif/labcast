@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-// Monaco editor integration, split-view resizing, LeetCode challenge runner, and code runner.
+// Student editor, challenge tests, and browser execution with Python terminal input.
 
 /* global require, monaco */
 
@@ -76,6 +76,10 @@
   let codeWorker = null;
   let activeExecutionId = 0;
   let executionTimeoutTimer = null;
+  let executionTimeRemaining = 25000;
+  let executionTimerStarted = 0;
+  let terminalInputBuffer = null;
+  let terminalInputForm = null;
 
   const T = window.LabCastTypes || {};
   const LD = window.LeetCodeDrawer || {};
@@ -582,6 +586,11 @@
   function clearTerminal() {
     if (!consoleOutput) return;
     consoleOutput.innerHTML = "";
+    if (terminalInputForm) {
+      consoleOutput.appendChild(terminalInputForm);
+      terminalInputForm.querySelector("input").focus();
+      return;
+    }
     const prompt = document.createElement("div");
     prompt.className = "term-prompt-line";
     prompt.innerHTML =
@@ -668,6 +677,8 @@
   function stopExecution(reason) {
     if (!isExecuting) return;
     isExecuting = false;
+    activeExecutionId++;
+    removeTerminalInput();
 
     if (codeWorker) {
       try {
@@ -717,6 +728,91 @@
     initWorker();
   }
 
+  function removeTerminalInput() {
+    terminalInputForm?.remove();
+    terminalInputForm = null;
+    terminalInputBuffer = null;
+  }
+
+  function startExecutionTimeout() {
+    clearTimeout(executionTimeoutTimer);
+    executionTimerStarted = performance.now();
+    const currentId = activeExecutionId;
+    executionTimeoutTimer = setTimeout(() => {
+      if (activeExecutionId !== currentId || !isExecuting) return;
+      hideExecutionProgress();
+      isExecuting = false;
+      removeTerminalInput();
+      appendOutput("\n[Execution timed out: 25 second limit exceeded.]\n", true);
+      initWorker();
+      if (runBtn) {
+        runBtn.classList.remove("btn-danger");
+        runBtn.classList.add("btn-primary");
+        runBtn.innerHTML = '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
+      }
+      if (btnStopExecution) btnStopExecution.style.display = "none";
+      if (runStatus) runStatus.textContent = "Timed out";
+      appendTerminalDone(25000, 1);
+    }, executionTimeRemaining);
+  }
+
+  function requestTerminalInput() {
+    if (!terminalInputBuffer || !isExecuting || terminalInputForm) return;
+    clearTimeout(executionTimeoutTimer);
+    executionTimeRemaining -= performance.now() - executionTimerStarted;
+    hideExecutionProgress();
+    removeTerminalCursor();
+    if (runStatus) runStatus.textContent = "Waiting for input…";
+
+    const currentId = activeExecutionId;
+    const form = document.createElement("form");
+    form.className = "term-input-form";
+    const input = document.createElement("input");
+    input.className = "term-input";
+    input.setAttribute("aria-label", "Program input");
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.placeholder = "Type input, then press Enter";
+    form.appendChild(input);
+    terminalInputForm = form;
+    consoleOutput.appendChild(form);
+    input.focus();
+    consoleOutput.scrollTop = consoleOutput.scrollHeight;
+
+    function submitInput(eof = false) {
+      if (!isExecuting || activeExecutionId !== currentId || terminalInputForm !== form) return;
+      const bytes = new TextEncoder().encode(input.value + "\n");
+      const data = new Uint8Array(terminalInputBuffer, 8);
+      if (!eof && bytes.length > data.length) {
+        input.setCustomValidity(`Input must fit in ${data.length - 1} UTF-8 bytes.`);
+        input.reportValidity();
+        return;
+      }
+      const control = new Int32Array(terminalInputBuffer, 0, 2);
+      if (!eof) data.set(bytes);
+      Atomics.store(control, 1, eof ? 0 : bytes.length);
+      form.remove();
+      terminalInputForm = null;
+      appendOutput(eof ? "^D\n" : input.value + "\n", false);
+      if (runStatus) runStatus.textContent = "Running…";
+      startExecutionTimeout();
+      Atomics.store(control, 0, eof ? -1 : 1);
+      Atomics.notify(control, 0);
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submitInput();
+    });
+    input.addEventListener("input", () => input.setCustomValidity(""));
+    input.addEventListener("keydown", (event) => {
+      if (event.ctrlKey && event.key.toLowerCase() === "d" && !input.value) {
+        event.preventDefault();
+        submitInput(true);
+      }
+    });
+  }
+
   function initWorker() {
     if (codeWorker) {
       codeWorker.terminate();
@@ -745,10 +841,13 @@
       } else if (msg.type === "stderr") {
         hideExecutionProgress();
         appendOutput(msg.text, true);
+      } else if (msg.type === "stdin") {
+        requestTerminalInput();
       } else if (msg.type === "done") {
         hideExecutionProgress();
         clearTimeout(executionTimeoutTimer);
         isExecuting = false;
+        removeTerminalInput();
         if (runBtn) {
           runBtn.disabled = false;
           runBtn.classList.remove("btn-danger");
@@ -770,6 +869,7 @@
       hideExecutionProgress();
       clearTimeout(executionTimeoutTimer);
       isExecuting = false;
+      removeTerminalInput();
       appendOutput(`Worker error: ${err.message || String(err)}\n`, true);
       if (runBtn) {
         runBtn.disabled = false;
@@ -845,41 +945,19 @@
       runStatus.textContent = "Running…";
     }
 
-    clearTimeout(executionTimeoutTimer);
-    executionTimeoutTimer = setTimeout(() => {
-      if (activeExecutionId === currentId && isExecuting) {
-        hideExecutionProgress();
-        isExecuting = false;
-        appendOutput(
-          "\n[Execution timed out: 25 second limit exceeded.]\n",
-          true,
-        );
-        initWorker();
-        if (runBtn) {
-          runBtn.disabled = false;
-          runBtn.classList.remove("btn-danger");
-          runBtn.classList.add("btn-primary");
-          runBtn.innerHTML =
-            '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
-        }
-        if (btnStopExecution) {
-          btnStopExecution.style.display = "none";
-        }
-        if (runStatus) runStatus.textContent = "Timed out";
-
-        const nextPrompt = document.createElement("div");
-        nextPrompt.className = "term-prompt-line";
-        nextPrompt.innerHTML =
-          '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cursor"></span>';
-        consoleOutput.appendChild(nextPrompt);
-      }
-    }, 25000);
+    if (activeExecutionId !== currentId || !isExecuting) return;
+    terminalInputBuffer = lang === "python" && window.crossOriginIsolated
+      && typeof SharedArrayBuffer !== "undefined" ? new SharedArrayBuffer(8 + 8192) : null;
+    executionTimeRemaining = 25000;
+    startExecutionTimeout();
 
     codeWorker.postMessage({
       id: currentId,
       language: lang,
       code: code,
       runtimeUrl: spec ? spec.url : null,
+      interactive: lang === "python",
+      inputBuffer: terminalInputBuffer,
     });
   }
 
@@ -1072,6 +1150,7 @@
   }
 
   function setChallengeMode(mode) {
+    if (mode !== currentMode && isExecuting) stopExecution("mode-change");
     currentMode = mode;
     const lang = langSelect ? langSelect.value : "python";
 
@@ -1355,8 +1434,11 @@
       const hasMonacoSel = isMonaco && !monacoInstance.getSelection().isEmpty();
       const winSel = window.getSelection();
       const hasWinSel = winSel && winSel.toString().length > 0;
+      const input = document.activeElement;
+      const hasInputSel = input instanceof HTMLInputElement
+        && input.selectionStart !== input.selectionEnd;
 
-      if (hasMonacoSel || hasWinSel) {
+      if (hasMonacoSel || hasWinSel || hasInputSel) {
         return;
       }
 

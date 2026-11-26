@@ -17,6 +17,8 @@ from django.core.validators import validate_email
 from django.utils.csp import CSP
 from dotenv import load_dotenv
 
+from .staticfiles import runtime_headers
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 LOCAL_TESTING = os.environ.get("LOCAL_TESTING") == "1"
@@ -267,6 +269,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 STATIC_ROOT.mkdir(parents=True, exist_ok=True)
 WHITENOISE_USE_FINDERS = False
 WHITENOISE_IMMUTABLE_FILE_TEST = "config.staticfiles.immutable_static_file"
+WHITENOISE_ADD_HEADERS_FUNCTION = runtime_headers
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "config.staticfiles.ProductionStaticStorage"},

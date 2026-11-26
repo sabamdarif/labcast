@@ -528,7 +528,11 @@ class ClassJoinView(View):
                 context["active_question_data"] = None
             context["allowed_languages"] = ["python", "c", "cpp", "java"]
             context["allowed_languages_json"] = json.dumps(context["allowed_languages"])
-        return render(request, self.template_name, context)
+        response = render(request, self.template_name, context)
+        if state == "joined":
+            response["Cross-Origin-Opener-Policy"] = "same-origin"
+            response["Cross-Origin-Embedder-Policy"] = "require-corp"
+        return response
 
 
 class ClassLeaveView(View):

@@ -23,6 +23,21 @@ The public LabCast site is the usual entry point. Schools can also self-host
 LabCast, including on a LAN without internet access. Student code and visible
 tests run in the browser.
 
+### Python terminal input
+
+In the classroom scratchpad, click **Run**. When Python calls `input()` or reads
+from `sys.stdin`, type in the terminal input field and press **Enter**. Programs
+can ask for multiple lines, including inside functions and loops. An empty line
+is valid input. **Ctrl+D** in an empty input field sends end-of-file; **Stop** or
+**Ctrl+C** cancels execution. **Clear** keeps a pending input field available.
+Waiting for input does not count toward the 25-second execution limit.
+
+Interactive input requires a trusted HTTPS connection and a browser with shared
+memory support. Use the LAN HTTPS URL with the local certificate trusted, or
+the public HTTPS URL. Caddy and Django supply the required isolation headers.
+Input and code stay in the browser. Interactive typing currently applies to
+Python scratchpad runs; challenge and exam tests still use their supplied input.
+
 ## Choose a deployment
 
 | Mode                                                | Use it for                                        | What runs                                                                             |

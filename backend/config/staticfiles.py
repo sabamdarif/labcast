@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-"""Version compiled assets together so toolchains can resolve sibling files."""
+"""Version runtime assets together and enable shared memory in code workers."""
 
 import os
 import re
@@ -17,6 +17,10 @@ RUNTIME_DIRS = ("vendor/compilers", "vendor/runners", "vendor/monaco")
 
 def immutable_static_file(_path, url):
     return bool(re.search(r"/runtime/[a-f0-9]{12}/|\.[a-f0-9]{12}\.", url))
+
+
+def runtime_headers(headers, _path, _url):
+    headers["Cross-Origin-Embedder-Policy"] = "require-corp"
 
 
 class ProductionStaticStorage(CompressedManifestStaticFilesStorage):

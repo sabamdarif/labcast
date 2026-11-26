@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-"""Exercise account setup, styling, sign-in, and recovery in Chromium."""
+"""Exercise account flows, classroom input, and student submissions in Chromium."""
 
 import json
 import os
@@ -25,13 +25,21 @@ pytestmark = [
 ]
 
 
+# Browser tests use WhiteNoise so worker headers match deployments.
 @pytest.fixture
 def browser_server(transactional_db, settings):
+    from django.core.handlers.wsgi import WSGIHandler
     from pytest_django.live_server_helper import LiveServer
+
+    class MiddlewareHandler(WSGIHandler):
+        def __init__(self, _media_handler):
+            super().__init__()
 
     settings.SECURE_SSL_REDIRECT = False
     settings.WHITENOISE_USE_FINDERS = True
-    server = LiveServer("localhost")
+    server = LiveServer("localhost", start=False)
+    server.thread.static_handler = MiddlewareHandler
+    server.start()
     yield server
     server.stop()
 
@@ -397,6 +405,142 @@ def test_practice_reuses_unchanged_checks_and_can_keep_editing(
         ClassQuestionSubmission.objects.filter(browser_check="passed", verdict="correct").count()
         == 1
     )
+
+
+def test_python_terminal_input_and_cancellation(browser_teacher, browser_page, monkeypatch):
+    from django.contrib.auth.hashers import make_password
+
+    from accounts.models import StudentAccount
+    from classes.models import Batch, LabClass
+
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    page, _, origin = browser_page
+    page.set_default_timeout(35_000)
+    batch = Batch.objects.create(teacher=browser_teacher, name="Terminal input")
+    account = StudentAccount.objects.create(
+        email="terminal@example.test", password=make_password(PASSWORD),
+    )
+    batch.students.create(roll_number="R01", name="Ada", email=account.email, account=account)
+    room = LabClass.objects.create(teacher=browser_teacher, batch=batch)
+    room.start()
+    page.goto(origin + reverse("classes:join", args=[room.code]))
+    page.locator("#student-email").fill(account.email)
+    page.locator("#student-password").fill(PASSWORD)
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    page.locator(".monaco-editor").wait_for()
+    assert page.evaluate("crossOriginIsolated")
+    worker_response = page.request.get(origin + "/static/js/workers/code_runner.js")
+    assert worker_response.headers.get("cross-origin-embedder-policy") == "require-corp", (
+        worker_response.headers
+    )
+    terminal = page.locator("#console-output")
+    program_input = page.get_by_role("textbox", name="Program input", exact=True)
+
+    def run(source):
+        page.locator("#btn-clear-console").click()
+        page.evaluate("source => window.monacoInstance.setValue(source)", source)
+        page.locator("#btn-run-code").click()
+
+    run('''s = input("Enter the string: ")
+while "()" in s or "{}" in s or "[]" in s:
+    s = s.replace("()", "").replace("{}", "").replace("[]", "")
+print("Valid" if not s else "Invalid")''')
+    page.locator("#run-status").filter(
+        has_text=re.compile(r"Waiting for input|Completed|Error|Timed out"),
+    ).wait_for()
+    assert program_input.count(), terminal.inner_text()
+    program_input.wait_for()
+    assert "Enter the string: " in terminal.inner_text()
+    assert program_input.evaluate("input => input === document.activeElement")
+    program_input.fill("([]){}")
+    program_input.press("Enter")
+    page.get_by_text(re.compile(r"^Completed in \d+ms$")).wait_for()
+    assert "Valid\n" in terminal.inner_text()
+    assert "exit code 0" in terminal.inner_text()
+
+    run('''def read_values():
+    return [input(label) for label in ("First: ", "Second: ")]
+print(repr(read_values()))''')
+    program_input.wait_for()
+    page.clock.install()
+    page.clock.fast_forward(26_000)
+    assert page.locator("#run-status").inner_text() == "Waiting for input…"
+    program_input.fill("héllo 🐍 <b>")
+    program_input.press("Enter")
+    terminal.filter(has_text="Second: ").wait_for()
+    program_input.wait_for()
+    page.locator("#btn-clear-console").click()
+    assert program_input.is_visible()
+    program_input.press("Enter")
+    page.get_by_text(re.compile(r"^Completed in \d+ms$")).wait_for()
+    assert "['héllo 🐍 <b>', '']" in terminal.inner_text()
+    assert terminal.locator("b").count() == 0
+
+    run('''import sys
+print("Read: ", end="", flush=True)
+print(repr(sys.stdin.readline()))
+print(repr(sys.stdin.read()))''')
+    program_input.wait_for()
+    program_input.fill("line")
+    program_input.press("Enter")
+    terminal.filter(has_text="'line\\n'").wait_for()
+    program_input.wait_for()
+    program_input.press("Control+d")
+    page.get_by_text(re.compile(r"^Completed in \d+ms$")).wait_for()
+    assert "''" in terminal.inner_text()
+    assert "exit code 0" in terminal.inner_text()
+
+    for stop in ("button", "keyboard"):
+        run('input("Wait: ")')
+        program_input.wait_for()
+        if stop == "button":
+            page.locator("#btn-run-code").click()
+        else:
+            program_input.press("Control+c")
+        assert program_input.count() == 0
+        assert page.locator("#run-status").inner_text() == "Stopped (SIGINT)"
+    run('print("Restarted")')
+    page.get_by_text(re.compile(r"^Completed in \d+ms$")).wait_for()
+    assert "Restarted\n" in terminal.inner_text()
+
+    results = page.evaluate("""async () => {
+      const worker = new Worker(window.RUNTIME_ASSETS_URL + 'js/workers/code_runner.js');
+      const runs = [
+        {code: 'print(input(), input())', stdin: 'first\\nsecond\\n'},
+        {code: 'input()', stdin: ''},
+        {code: 'input()', interactive: true},
+      ];
+      const results = [];
+      try {
+        for (const [id, run] of runs.entries()) {
+          results.push(await new Promise((resolve, reject) => {
+            const messages = [];
+            worker.onmessage = ({data}) => {
+              messages.push(data);
+              if (data.type === 'done') resolve(messages);
+            };
+            worker.onerror = reject;
+            worker.postMessage({id, language: 'python', ...run});
+          }));
+        }
+      } finally {
+        worker.terminate();
+      }
+      return results;
+    }""")
+    assert "first second" in "".join(item.get("text", "") for item in results[0])
+    assert results[0][-1].get("exitCode", 0) == 0
+    assert "EOFError" in "".join(item.get("text", "") for item in results[1])
+    assert results[1][-1]["exitCode"] == 1
+    assert "trusted HTTPS" in "".join(item.get("text", "") for item in results[2])
+    assert results[2][-1]["exitCode"] == 1
+
+    run('input("Wait: ")\nwhile True:\n    pass')
+    program_input.wait_for()
+    program_input.press("Enter")
+    page.clock.fast_forward(26_000)
+    assert page.locator("#run-status").inner_text() == "Timed out"
+    assert program_input.count() == 0
 
 
 def test_exam_turn_in_checks_unsent_autosaved_answers(browser_teacher, browser_page, monkeypatch):
