@@ -1069,6 +1069,12 @@ cmd_up_native() {
         _err "Python environment missing. Run LOCAL_TESTING=1 ./labcast setup."
         return 1
     fi
+    (
+        cd "$SCRIPT_DIR/backend" || exit 1
+        UV_PROJECT_ENVIRONMENT="$NATIVE_VENV" UV_CACHE_DIR="$LABCAST_STATE_DIR/uv-cache" \
+            UV_PYTHON_INSTALL_DIR="$LABCAST_STATE_DIR/python" \
+            uv sync --locked --offline --check >/dev/null 2>&1
+    ) || _native_python_env || return 1
 
     _sync_node_ip || return 1
     _sync_allowed_hosts || return 1
@@ -1160,7 +1166,7 @@ cmd_up_native() {
     _native_launch worker "$NATIVE_VENV/bin/python" "$SCRIPT_DIR/backend/manage.py" \
         rqworker maintenance --with-scheduler --serializer rq.serializers.JSONSerializer
     _native_launch django "$NATIVE_VENV/bin/gunicorn" --chdir "$SCRIPT_DIR/backend" \
-        --bind "${django_bind}:${HOST_DJANGO_PORT}" --workers 2 --worker-class asgi --worker-connections 4096 --timeout 30 \
+        --bind "${django_bind}:${HOST_DJANGO_PORT}" --workers 2 --worker-class uvicorn_worker.UvicornWorker --keep-alive 125 --timeout 30 \
         config.asgi:application
     _native_wait_http django "http://${django_bind}:${HOST_DJANGO_PORT}/ready/" || {
         _native_stop

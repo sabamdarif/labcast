@@ -13,7 +13,7 @@ RUN DJANGO_SETTINGS_MODULE=config.settings_build /opt/labcast/bin/python manage.
     && mkdir -p /data && chown -R 10001:10001 /app /data
 USER 10001:10001
 EXPOSE 8000
-CMD ["/opt/labcast/bin/gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "--worker-class", "asgi", "--worker-connections", "4096", "--timeout", "30", "config.asgi:application"]
+CMD ["/opt/labcast/bin/gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "--worker-class", "uvicorn_worker.UvicornWorker", "--keep-alive", "125", "--timeout", "30", "config.asgi:application"]
 
 FROM caddy:2.11.9-alpine AS public-caddy
 COPY --from=app /app/staticfiles /srv/static
