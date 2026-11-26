@@ -19,7 +19,7 @@ services:
     container_name: labcast-django
     command: >
       sh -c "/opt/labcast/bin/python manage.py migrate --noinput &&
-      exec /opt/labcast/bin/gunicorn --bind 0.0.0.0:8000 --workers 2 --worker-class asgi --worker-connections 4096 --timeout 30 config.asgi:application"
+      exec /opt/labcast/bin/gunicorn --bind 0.0.0.0:8000 --workers 2 --worker-class uvicorn_worker.UvicornWorker --keep-alive 125 --timeout 30 config.asgi:application"
     depends_on:
       cache:
         condition: service_healthy

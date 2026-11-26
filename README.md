@@ -176,6 +176,10 @@ The Django upstream on port 8000 is not the browser callback. Changing the
 downloaded client JSON does not update the redirect URIs registered with Google.
 
 Local mode runs Redis, the maintenance worker, Caddy, LiveKit, and Gunicorn.
+Gunicorn uses `uvicorn_worker.UvicornWorker` in every mode. Its 125-second
+keep-alive timeout exceeds Caddy's 120-second upstream idle timeout.
+Native startup syncs its Python environment to `backend/uv.lock` before
+replacing services. An unchanged environment passes the check offline.
 Starting again waits for the previous processes to stop before replacing them.
 If a process has not stopped after 35 seconds, the command fails and keeps its
 process files so a later stop can retry.
