@@ -378,11 +378,15 @@ zoom.
   scores, and live counts. When variable font axes (`wght`/`wdth`) animate on
   active states, avoid changing line wraps or box sizes. Never use placeholders
   as sole input labels.
-- **Shape and containment**: mix pill (`9999px`) and rounded-rect (`4px`, `8px`,
-  `12px`, `16px`, `28px`) corners to separate interactive controls from content
-  containers instead of making everything a pill or card. Reserve M3 decorative
-  shapes (scalloped flowers, soft polygons, custom avatar crops) for hero
-  badges, empty/loading states, or media frames where control identity stays
+- **Shape and containment**: mix pill (`9999px` for static pills, or exact
+  `height / 2` such as `18px`/`22px`/`25px`/`28px` when `border-radius`
+  animates) and rounded-rect (`4px`, `8px`, `12px`, `16px`, `28px`) corners to
+  separate interactive controls from content containers instead of making
+  everything a pill or card. Never transition `border-radius` to or from
+  `9999px`, because CSS interpolates numerically and clamps above `height / 2`
+  until the edge of the curve, causing a snap. Reserve M3 decorative shapes
+  (scalloped flowers, soft polygons, custom avatar crops) for hero badges,
+  empty/loading states, or media frames where control identity stays
   unmistakable. Prefer spacing and tonal steps (`--surface-container-low` on
   `--surface`) over bordered cards. Cap explicit nesting at 1 nested container
   per 3 content items and 2 levels deep; never nest cards or combine fill,
@@ -417,40 +421,52 @@ drop spatial morphs, overshoot, shimmer, and wave motion, keeping instant or
 #### UI element specifications
 
 - **Buttons (Filled, Tonal, Outlined, Text, Icon) and click feedback**:
-  rest as pill (`9999px`) or rounded (`12px` to `16px`), min `44px x 44px` hit
-  target (`48px` on touch), one filled primary CTA per action group.
+  rest at exact half-height pill (`1.375rem` at `44px`, `1.125rem` at `36px`,
+  `0.9375rem` at `30px`, `1.5625rem` at `50px`) or rounded (`12px` to `16px`),
+  min `44px x 44px` hit target (`48px` on touch), one filled primary CTA per
+  action group.
   - Hover and focus: add an `8%` `currentColor` state-layer tint (`150ms`
     effects) and a `2px` `:focus-visible` ring with `2px` offset; no hover lift.
-  - Press (`:active`): morph corner radius inward toward a squircle (`8px` for
-    XS/S, `12px` for M, `16px` for L/XL) plus subtle `scale(0.97)` on
-    `--md-spring-fast-spatial`, with a `10%` state-layer and optional
-    pointer-origin ripple (`::after` radial expand faded over `250ms` to `380ms`).
-  - Icon toggles: morph between circle (`9999px`) when unselected and rounded
-    square (`12px` to `16px`) with filled container and filled icon when selected.
+  - Press (`:active, .m3-press-active`): morph corner radius inward toward a
+    squircle (`8px` for XS/S, `12px` for M, `16px` for L/XL) plus `scale(0.96)`
+    on `--md-spring-fast-spatial`. `m3_expressive.js` holds `.m3-press-active`
+    for at least `150ms` (`PRESS_MIN_MS`) so quick taps finish the inward morph
+    instead of cancelling on `pointerup`, paired with a feathered radial-gradient
+    ripple (`::after` expanding from `scale(0.05)` over
+    `580ms cubic-bezier(0.22, 0.61, 0.36, 1)` after a `25ms` delay, cleared at
+    `640ms`).
+  - Label-swapping action buttons (such as Copy Link): lock `min-width`
+    (`6.75rem`) with `justify-content: center` so text changes do not jump
+    width, and morph `.copied` state radius to `--shape-md` (`12px`) on
+    `--md-spring-default-spatial` / `--md-spring-default-effects`.
+  - Icon toggles: morph between circle (`height / 2`) when unselected and
+    rounded square (`12px` to `16px`) with filled container and filled icon when
+    selected.
   - Pending and disabled: lock button `min-width`, keep label visible with a
     compact inline indicator while busy (`aria-busy="true"`), and prevent
     duplicate form submits; disabled uses `38%` content / `12%` container opacity.
-- **Connected button groups and split buttons**: outer ends use pill (`9999px`)
-  or `16px` radius, inner shared edges use `4px` to `8px` with `2px` to `4px` gap.
-  Selecting an item morphs its radius to `9999px`, fills with `--primary` /
-  `--secondary-container`, and slightly widens it while neighbors yield on
-  `--md-spring-default-spatial`. Split buttons pair a primary action segment
-  with a separated chevron trigger whose inner corner rounds to `9999px` and
-  icon flips `180deg` while open.
+- **Connected button groups and split buttons**: outer ends use half-height
+  pill (`18px` / `14px` for XS) or `16px` radius, inner shared edges use `4px`
+  to `8px` with `2px` to `4px` gap. Selecting an item morphs its radius to
+  half-height pill, fills with `--primary` / `--secondary-container`, and
+  slightly widens it while neighbors yield on `--md-spring-default-spatial`.
+  Split buttons pair a primary action segment with a separated chevron trigger
+  whose inner corner rounds to half-height pill (`1.375rem`) and icon flips
+  `180deg` while open.
 - **FABs and FAB menus**: at most one FAB per screen (`16px` to `28px` rounded
   square, elevation shadow only while floating). Opening a FAB menu morphs the
-  trigger into a circle (`9999px`, `+` rotates `45deg` to close) and reveals
-  stacked pill action items (`9999px`) staggered `30ms` apart via
+  trigger into a circle (`1.75rem` at `56px`, `+` rotates `45deg` to close) and
+  reveals stacked pill action items (`9999px`) staggered `30ms` apart via
   `--md-spring-fast-spatial`.
 - **Switches, checkboxes, radios, chips, and sliders**: use switches only for
   immediate settings (never paired with Save). Toggling a switch stretches the
   thumb briefly (`150ms`), grows it from `16px` (off) to `24px` (on with check
   icon), and settles with `--md-spring-fast-spatial`. Checkboxes and radios pop
   in (`scale(0.85)` to `1`) with `>= 3:1` outline when unselected. Filter chips
-  morph from `8px` rounded-rect to `9999px` pill and `--secondary-container`
-  fill with checkmark when active. Sliders use a thick rounded track
-  (`12px` to `16px`) with an end stop dot and a tall pill thumb (`4px` wide,
-  `4px` to `6px` track gap) that compresses smoothly while dragging.
+  morph from `8px` rounded-rect to half-height pill (`1.125rem`) and
+  `--secondary-container` fill with checkmark when active. Sliders use a thick
+  rounded track (`12px` to `16px`) with an end stop dot and a tall pill thumb
+  (`4px` wide, `4px` to `6px` track gap) that compresses smoothly while dragging.
 - **Navigation, toolbars, and scroll behavior**:
   - Navigation bar/rail/tabs: active destination slides a `--secondary-container`
     pill indicator on `--md-spring-default-spatial` and swaps icon from
