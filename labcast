@@ -553,10 +553,10 @@ _native_django_env() {
     export LABCAST_ENV_FILE
 }
 
-# Wait for the service's session, including children such as rq's scheduler.
+# Wait for each service's session; LiveKit forces room close on a second SIGTERM.
 _native_stop() {
     local svc pid_file pid n
-    for svc in caddy django worker redis postgres livekit; do
+    for svc in caddy django worker livekit redis postgres; do
         pid_file="${NATIVE_RUN_DIR}/${svc}.pid"
         [ -f "$pid_file" ] || continue
         pid="$(cat "$pid_file" 2>/dev/null || true)"
@@ -571,6 +571,9 @@ _native_stop() {
             for ((n = 0; n < 350; n++)); do
                 if ! ps --sid "$pid" -o stat= 2>/dev/null | grep -qv '^[[:space:]]*Z'; then
                     break
+                fi
+                if [ "$svc" = livekit ] && [ "$n" -eq 10 ]; then
+                    kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
                 fi
                 sleep 0.1
             done
