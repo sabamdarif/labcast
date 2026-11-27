@@ -11,8 +11,8 @@ Teacher live monitoring and submission inspection for one exam.
 <style>
   .submission-modal-code {
     background: var(--surface-dim);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--shape-md);
     padding: 1rem;
     font-family: var(--font-mono);
     font-size: 0.875rem;
@@ -22,25 +22,32 @@ Teacher live monitoring and submission inspection for one exam.
   }
 
   .question-pill-tab {
-    padding: 0.35rem 0.75rem;
+    min-height: 36px;
+    padding: 0 0.875rem;
     font-size: 0.8rem;
     font-weight: 600;
-    border-radius: var(--radius-full);
-    border: 1px solid var(--border);
-    background: var(--card);
+    border-radius: var(--shape-sm);
+    border: 1px solid var(--outline-variant);
+    background: var(--surface-container-low);
+    color: var(--on-surface);
     cursor: pointer;
+    transition:
+      border-radius var(--md-spring-fast-spatial),
+      background-color var(--md-spring-fast-effects),
+      color var(--md-spring-fast-effects);
   }
 
   .question-pill-tab.active {
     background: var(--primary);
-    color: #ffffff;
+    color: var(--on-primary);
     border-color: var(--primary);
+    border-radius: var(--shape-full);
   }
 
   .btn-flag-danger {
-    border-color: var(--danger, #ef4444);
-    color: var(--danger, #ef4444);
-    background: rgba(239, 68, 68, 0.08);
+    border-color: var(--error);
+    color: var(--on-error-container);
+    background: var(--error-container);
     font-weight: 600;
     cursor: pointer;
     display: inline-flex;
@@ -49,8 +56,8 @@ Teacher live monitoring and submission inspection for one exam.
   }
 
   .btn-flag-danger:hover {
-    background: var(--danger, #ef4444);
-    color: #ffffff;
+    background: var(--error);
+    color: var(--on-error);
   }
 
   .btn-flag-danger i {
@@ -64,7 +71,7 @@ Teacher live monitoring and submission inspection for one exam.
 
   .btn-flag-danger:hover i,
   .btn-flag-danger:hover span {
-    color: #ffffff !important;
+    color: var(--on-error) !important;
   }
 
   #modal-infraction-student-title {
@@ -85,7 +92,7 @@ Teacher live monitoring and submission inspection for one exam.
 
   .infraction-log-item {
     padding: 0.75rem 1rem;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--outline-variant);
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -100,10 +107,10 @@ Teacher live monitoring and submission inspection for one exam.
     font-size: 0.7rem;
     font-weight: 700;
     text-transform: uppercase;
-    padding: 0.15rem 0.45rem;
-    border-radius: var(--radius-sm);
-    background: rgba(239, 68, 68, 0.15);
-    color: var(--danger, #ef4444);
+    padding: 0.15rem 0.55rem;
+    border-radius: var(--shape-full);
+    background: var(--error-container);
+    color: var(--on-error-container);
   }
 </style>
 {% endblock %}

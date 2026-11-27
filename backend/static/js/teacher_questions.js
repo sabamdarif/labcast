@@ -853,7 +853,7 @@
 
     if (saveStatusEl) {
       saveStatusEl.innerHTML =
-        '<i class="fa-solid fa-spinner fa-spin"></i><span>Saving...</span>';
+        '<span class="m3-loading-indicator" style="--m3-loader-size:14px;" aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M50,6 C57,6 60,14 67,16 C74,18 81,13 86,18 C91,23 86,30 88,37 C90,44 96,47 96,54 C96,61 88,64 86,71 C84,78 89,85 84,90 C79,95 72,90 65,92 C58,94 55,98 48,98 C41,98 38,91 31,89 C24,87 17,92 12,87 C7,82 12,75 10,68 C8,61 4,58 4,50 C4,42 10,39 12,32 C14,25 9,18 14,13 C19,8 26,13 33,11 C40,9 43,6 50,6 Z"/></svg></span><span>Saving...</span>';
     }
 
     try {

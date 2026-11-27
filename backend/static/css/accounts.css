@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
  * SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
- * Layout and controls for account settings and allauth forms.
+ * Material 3 Expressive layout and controls for account settings and allauth forms.
  */
 .account-shell {
   width: min(100%, 48rem);
@@ -13,39 +13,43 @@
   font-size: .875rem;
   font-weight: 600;
   text-decoration: none;
-  transition: color .15s;
+  transition: color var(--md-spring-fast-effects);
 }
-.account-shell a:not(.btn):hover { color: var(--primary-hover); }
+.account-shell a:not(.btn):hover { color: var(--primary-hover); text-decoration: underline; }
 .account-panel {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--shape-xl);
+  padding: clamp(1.25rem, 4vw, 2rem);
   margin-bottom: 1.25rem;
-  background: var(--card);
-  box-shadow: var(--shadow-sm);
+  background: var(--surface-container-low);
+  color: var(--on-surface);
 }
 .account-panel h1, .account-panel h2 { margin: 0 0 1rem; }
 .account-panel h1 { font-size: clamp(1.5rem, 4vw, 1.875rem); }
 .account-panel p, .account-panel form, .account-panel ul { margin-bottom: 1rem; }
-.account-panel p { color: var(--muted-foreground); }
+.account-panel p { color: var(--on-surface-variant); }
 .account-panel ul { padding-left: 1.25rem; }
 .account-panel label {
   display: block;
   margin: .75rem 0 .35rem;
   font-size: .875rem;
   font-weight: 600;
-  color: var(--foreground);
+  color: var(--on-surface);
 }
 .account-panel input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
 .account-panel select, .account-panel textarea {
   width: 100%;
+  min-height: 2.75rem;
   padding: .5rem .875rem;
-  border: 1px solid var(--input-border);
-  border-radius: var(--radius);
+  border: 1px solid var(--outline);
+  border-radius: var(--shape-md);
   background: var(--input);
-  color: var(--foreground);
+  color: var(--on-surface);
   font-family: var(--font-body);
   font-size: .9375rem;
+  transition:
+    border-color var(--md-spring-fast-effects),
+    box-shadow var(--md-spring-fast-effects);
 }
 .account-panel input[type="checkbox"], .account-panel input[type="radio"] {
   accent-color: var(--primary);
@@ -54,34 +58,41 @@
 .account-panel input[type="checkbox"] + label,
 .account-panel input[type="radio"] + label { display: inline; }
 .account-panel input:focus, .account-panel select:focus, .account-panel textarea:focus {
-  border-color: var(--border-focus);
-  box-shadow: 0 0 0 3px var(--ring);
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary), 0 0 0 3px var(--ring);
 }
-.account-shell :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.account-shell :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .account-panel .btn {
   margin: .25rem .25rem .25rem 0;
   height: auto;
-  min-height: 2.5rem;
-  padding: .65rem 1rem;
+  min-height: 44px;
+  padding: .65rem 1.25rem;
   white-space: normal;
-  line-height: 1.4;
+  line-height: 1.35;
   text-align: center;
 }
 .account-panel textarea { resize: vertical; }
 .account-panel #recovery_codes { font-family: var(--font-mono); }
 .account-panel svg { max-width: 100%; height: auto; }
 .account-panel table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
-.account-panel td, .account-panel th { padding: .75rem; text-align: start; border-bottom: 1px solid var(--border); }
-.account-panel th { color: var(--muted-foreground); font-size: .875rem; }
-.account-section + .account-section { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+.account-panel td, .account-panel th { padding: .75rem; text-align: start; border-bottom: 1px solid var(--outline-variant); }
+.account-panel th { color: var(--on-surface-variant); font-size: .8125rem; }
+.account-section + .account-section { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--outline-variant); }
 .account-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1rem; }
 .account-status { color: var(--success-foreground); font-weight: 600; }
-.account-notice { padding: .75rem 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-container-low); }
-.account-panel .errorlist { color: var(--error); font-size: .875rem; }
+.account-notice {
+  padding: .875rem 1rem;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--shape-md);
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+}
+.account-panel .errorlist { color: var(--error); font-size: .875rem; font-weight: 500; }
 
 @media (max-width: 480px) {
   .account-shell { margin: 1.25rem auto; }
   .account-shell .account-actions { align-items: stretch; flex-direction: column; }
-  body:has(.account-shell) .site-header { padding: .875rem 1rem; gap: 1rem; }
-  body:has(.account-shell) .site-header nav { gap: .75rem; flex-wrap: wrap; justify-content: flex-end; }
+  body:has(.account-shell) .site-header { padding: .625rem 1rem; gap: .75rem; }
+  body:has(.account-shell) .site-header nav { gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
 }

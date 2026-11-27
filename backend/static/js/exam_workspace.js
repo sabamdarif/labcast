@@ -845,7 +845,7 @@
       }
     } else {
       contentHtml += `
-        <div class="p-2 text-xs text-muted" style="background: rgba(255, 255, 255, 0.05); border-radius: 8px;">
+        <div class="p-2 text-xs text-muted" style="background: var(--surface-container); border-radius: var(--shape-sm);">
           <i class="fa-solid fa-info-circle"></i> This question takes no input parameters.
         </div>
       `;

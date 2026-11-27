@@ -336,6 +336,174 @@ assets load on demand from versioned local URLs. The LiveKit browser bundle
 and editor assets are vendored by `scripts/helpers/`. Icons come from a
 subsetted Symbols Nerd Font in `backend/static/fonts/icons.woff2`.
 
+### UI and UX (Material 3 Expressive)
+
+Follow Material 3 Expressive across templates, CSS, and vanilla JS interactions.
+Build on existing semantic CSS tokens (`--surface*`, `--primary*`,
+`--secondary*`, `--tertiary*`, `--error*`, `--outline*`, `--inverse-*`,
+`--radius-*`, `[data-theme="dark"]`) in `backend/static/css/labcast.css`,
+keeping all fonts, icons, and scripts local (`backend/static/fonts/`).
+
+#### Restraint, intensity budget, and layout
+
+Assign every region an emphasis level so primary actions stand out quickly:
+
+- `quiet`: page background, body copy, dense rosters, tables, routine forms.
+- `clear`: navigation, selected tabs/rows, section headers, secondary actions.
+- `expressive`: one primary CTA, key state transition, active toolbar/group, or
+  loading/progress moment per view.
+
+Never wrap routine content in frosted glass (`backdrop-filter: blur`),
+alpha-washed cards, decorative gradients, or hover-lift shadows. Use opaque
+semantic surface roles (`--surface` through `--surface-container-highest`).
+Design for the available viewport, not a fixed mobile frame: constrain prose
+and form widths on wide screens, let grids and split panes reflow instead of
+stretching single columns, keep destination order stable across widths, and
+avoid fixed heights on text-bearing controls so text stays readable up to 200%
+zoom.
+
+#### Color, typography, shape, and containment
+
+- **Color**: pair `--*` backgrounds with their matching `--on-*` foreground
+  tokens in light and `[data-theme="dark"]` themes; never hardcode hex values
+  in templates or inline styles. Meet WCAG 2.2 AA (`>= 4.5:1` body text,
+  `>= 3:1` large text, control borders, and focus rings). Reserve `--primary`
+  for key actions/active indicators and `--error*` for destructive or failed
+  states; never convey selection, error, or status by color alone.
+- **Typography**: use local `--font-display`, `--font-body`, and `--font-mono`
+  across M3 roles (`display`, `headline`, `title`, `body`, `label`). Reserve
+  emphasized scale and heavy weights for screen titles, primary metrics, and
+  primary CTAs; keep forms, tables, and exam prompts calm and skip generic
+  all-caps tracking. Use `font-variant-numeric: tabular-nums` on timers, PINs,
+  scores, and live counts. When variable font axes (`wght`/`wdth`) animate on
+  active states, avoid changing line wraps or box sizes. Never use placeholders
+  as sole input labels.
+- **Shape and containment**: mix pill (`9999px`) and rounded-rect (`4px`, `8px`,
+  `12px`, `16px`, `28px`) corners to separate interactive controls from content
+  containers instead of making everything a pill or card. Reserve M3 decorative
+  shapes (scalloped flowers, soft polygons, custom avatar crops) for hero
+  badges, empty/loading states, or media frames where control identity stays
+  unmistakable. Prefer spacing and tonal steps (`--surface-container-low` on
+  `--surface`) over bordered cards. Cap explicit nesting at 1 nested container
+  per 3 content items and 2 levels deep; never nest cards or combine fill,
+  outline, and shadow on one surface. Reserve `--outline` for control
+  boundaries and `--outline-variant` for subtle dividers, using `border-box`.
+
+#### Motion physics tokens
+
+Separate **Spatial** motion (position, scale, width, `border-radius` morphs,
+with subtle spring overshoot) from **Effects** motion (color, opacity,
+state-layer tints, with zero overshoot):
+
+- `--md-spring-fast-spatial`: `350ms cubic-bezier(0.42, 1.67, 0.21, 0.90)`
+  (button/toggle press morphs, switches, sliders, chips, FAB items)
+- `--md-spring-default-spatial`: `500ms cubic-bezier(0.38, 1.21, 0.22, 1.00)`
+  (connected button groups, nav pill slide, floating toolbars, menus, accordions)
+- `--md-spring-slow-spatial`: `650ms cubic-bezier(0.39, 1.29, 0.35, 0.98)`
+  (sheets, dialogs, layout pane transitions)
+- `--md-spring-fast-effects`: `150ms cubic-bezier(0.31, 0.94, 0.34, 1.00)`
+  (hover/press state layers, label color, opacity)
+- `--md-spring-default-effects`: `200ms cubic-bezier(0.34, 0.80, 0.34, 1.00)`
+  (active fills, crossfades)
+- `--md-spring-slow-effects`: `300ms cubic-bezier(0.34, 0.88, 0.34, 1.00)`
+  (modal scrims, theme changes)
+
+Animate explicit properties (`transform`, `opacity`, `border-radius`, colors),
+never `transition: all`, and keep state transitions CSS-driven and interruptible
+so rapid clicks reverse mid-flight. Under `@media (prefers-reduced-motion: reduce)`,
+drop spatial morphs, overshoot, shimmer, and wave motion, keeping instant or
+`100ms` opacity/color cues.
+
+#### UI element specifications
+
+- **Buttons (Filled, Tonal, Outlined, Text, Icon) and click feedback**:
+  rest as pill (`9999px`) or rounded (`12px` to `16px`), min `44px x 44px` hit
+  target (`48px` on touch), one filled primary CTA per action group.
+  - Hover and focus: add an `8%` `currentColor` state-layer tint (`150ms`
+    effects) and a `2px` `:focus-visible` ring with `2px` offset; no hover lift.
+  - Press (`:active`): morph corner radius inward toward a squircle (`8px` for
+    XS/S, `12px` for M, `16px` for L/XL) plus subtle `scale(0.97)` on
+    `--md-spring-fast-spatial`, with a `10%` state-layer and optional
+    pointer-origin ripple (`::after` radial expand faded over `250ms` to `380ms`).
+  - Icon toggles: morph between circle (`9999px`) when unselected and rounded
+    square (`12px` to `16px`) with filled container and filled icon when selected.
+  - Pending and disabled: lock button `min-width`, keep label visible with a
+    compact inline indicator while busy (`aria-busy="true"`), and prevent
+    duplicate form submits; disabled uses `38%` content / `12%` container opacity.
+- **Connected button groups and split buttons**: outer ends use pill (`9999px`)
+  or `16px` radius, inner shared edges use `4px` to `8px` with `2px` to `4px` gap.
+  Selecting an item morphs its radius to `9999px`, fills with `--primary` /
+  `--secondary-container`, and slightly widens it while neighbors yield on
+  `--md-spring-default-spatial`. Split buttons pair a primary action segment
+  with a separated chevron trigger whose inner corner rounds to `9999px` and
+  icon flips `180deg` while open.
+- **FABs and FAB menus**: at most one FAB per screen (`16px` to `28px` rounded
+  square, elevation shadow only while floating). Opening a FAB menu morphs the
+  trigger into a circle (`9999px`, `+` rotates `45deg` to close) and reveals
+  stacked pill action items (`9999px`) staggered `30ms` apart via
+  `--md-spring-fast-spatial`.
+- **Switches, checkboxes, radios, chips, and sliders**: use switches only for
+  immediate settings (never paired with Save). Toggling a switch stretches the
+  thumb briefly (`150ms`), grows it from `16px` (off) to `24px` (on with check
+  icon), and settles with `--md-spring-fast-spatial`. Checkboxes and radios pop
+  in (`scale(0.85)` to `1`) with `>= 3:1` outline when unselected. Filter chips
+  morph from `8px` rounded-rect to `9999px` pill and `--secondary-container`
+  fill with checkmark when active. Sliders use a thick rounded track
+  (`12px` to `16px`) with an end stop dot and a tall pill thumb (`4px` wide,
+  `4px` to `6px` track gap) that compresses smoothly while dragging.
+- **Navigation, toolbars, and scroll behavior**:
+  - Navigation bar/rail/tabs: active destination slides a `--secondary-container`
+    pill indicator on `--md-spring-default-spatial` and swaps icon from
+    outlined to filled. Use tabs only for peer views in one screen, with
+    roving `aria-selected` keyboard navigation.
+  - Floating and docked toolbars: group contextual controls inside a
+    `--surface-container-high` pill (`9999px`) with an optional separated
+    squircle primary CTA beside it; collapse to a FAB when space requires.
+  - Scroll behavior: compact or hide secondary chrome on scroll down and reveal
+    on scroll up, shifting top bars from `--surface` to `--surface-container`
+    after scroll instead of adding drop shadows. Reserve
+    `scrollbar-gutter: stable` so dynamic panels do not jump horizontally.
+- **Lists, tables, cards, and accordions**: render uniform collections as flat
+  list rows (`>= 48px` height) separated by spacing or `1px` `--outline-variant`
+  dividers, never a card per row. Rows get a `4%`/`8%` hover/press state-layer
+  and `--secondary-container` `12px` to `16px` highlight + check when selected.
+  Data tables stay calm and scannable with `tabular-nums`, sticky headers on
+  `--surface-container-low`, and horizontal scroll wrappers on narrow screens.
+  Cards (`12px` to `24px` radius, `--surface-container-low`/`--surface-container`)
+  stay flat unless draggable or overlapping. Expandable panels animate
+  `grid-template-rows: 0fr` to `1fr` plus chevron rotation on
+  `--md-spring-default-spatial`.
+- **Forms, text fields, and validation**: filled or outlined fields (`4px` top /
+  `12px` radius), persistent `<label>` above or floating inside (never
+  placeholder-only), `1px` `--outline` resting border and `2px` `--primary`
+  focus via inset `box-shadow` or `outline` so height never jumps. Set
+  `inputmode`, `autocomplete`, and `enterkeyhint` explicitly. Validate on blur
+  or submit, not per keystroke; keep entered values on error and place
+  actionable recovery text (`aria-describedby`) next to the field.
+- **Dialogs, menus, sheets, tooltips, and snackbars**: dialogs (`28px` radius,
+  `--surface-container-high`) and anchored menus enter with `scale(0.94)` to `1`
+  and fade on `--md-spring-default-spatial` (side/bottom sheets slide from edge
+  on `--md-spring-slow-spatial`) and exit faster (`150ms`,
+  `--md-spring-fast-effects`). Dismiss overlays with `Escape`, trap focus
+  inside modals, and restore focus to the trigger on close. Tooltips and
+  snackbars use `--inverse-surface` / `--inverse-on-surface`; keep tooltips
+  short on hover/focus-visible for icon controls, and keep snackbars
+  non-blocking with at most one action (never for errors that drop work). Empty
+  states explain what is missing and give the next action cleanly.
+- **Progress, loading, and skeletons**:
+  - Indeterminate short waits (`< 5s` or live activity): use a rotating
+    morphing-polygon `LoadingIndicator` (7-to-9-lobe rounded SVG/CSS path morph)
+    inside optional `--surface-container-high` circular backing, or a wavy
+    linear track. Live status badges may show a calm pulse dot disabled under
+    `prefers-reduced-motion`.
+  - Determinate progress: render the active track as a smooth sinusoidal SVG
+    wave (or segmented pill track) with a straight `--surface-container-highest`
+    remaining track and end stop dot, animating value smoothly (`200ms`).
+  - Skeletons and refresh: match final block geometry with static tonal fills
+    (or subtle shimmer disabled under `prefers-reduced-motion`). Never blank
+    loaded content during refresh; keep stale data visible with a local
+    `aria-busy` indicator.
+
 ### Route map
 
 `config/urls.py` mounts `accounts/`, `dashboard/` (from

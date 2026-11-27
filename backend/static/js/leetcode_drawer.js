@@ -78,7 +78,7 @@
       }
     } else {
       contentHtml += `
-        <div class="p-2 text-xs text-muted" style="background: rgba(255, 255, 255, 0.05); border-radius: 8px;">
+        <div class="p-2 text-xs text-muted" style="background: var(--surface-container); border-radius: var(--shape-sm);">
           <i class="fa-solid fa-info-circle"></i> This question takes no input parameters.
         </div>
       `;
@@ -192,14 +192,14 @@
     if (result.error) {
       errorBlock = `
         <div class="leetcode-label text-danger">Error:</div>
-        <div class="leetcode-box text-danger" style="color: var(--destructive); background: rgba(239, 68, 68, 0.08);">${escapeHtml(result.error)}</div>
+        <div class="leetcode-box text-danger" style="color: var(--on-error-container); background: var(--error-container); border-color: var(--error-border);">${escapeHtml(result.error)}</div>
       `;
     }
 
     detailContainer.innerHTML = `
       ${inputHtml}
       <div class="leetcode-label">Output =</div>
-      <div class="leetcode-box" style="border-color: ${result.passed ? "rgba(34, 197, 94, 0.3)" : "rgba(239, 68, 68, 0.3)"}">${escapeHtml(result.actual_output || "(no output)")}</div>
+      <div class="leetcode-box" style="border-color: ${result.passed ? "var(--success-border)" : "var(--error-border)"}">${escapeHtml(result.actual_output || "(no output)")}</div>
       <div class="leetcode-label">Expected =</div>
       <div class="leetcode-box">${escapeHtml(result.expected_output || "")}</div>
       ${errorBlock}

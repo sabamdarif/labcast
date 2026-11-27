@@ -79,6 +79,32 @@ def reauthenticate(page):
         page.locator('main form button[type="submit"]').click()
 
 
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("status", ["PENDING", "ACTIVE", "ENDED"])
+def test_class_disconnect_warning_stays_hidden_until_needed(
+    browser_teacher, browser_page, monkeypatch, theme, status,
+):
+    from classes.models import Batch, LabClass
+
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    page, _, origin = browser_page
+    batch = Batch.objects.create(teacher=browser_teacher, name="Disconnect warning")
+    room = LabClass.objects.create(teacher=browser_teacher, batch=batch, status=status)
+    sign_in(page, origin, browser_teacher)
+    page.goto(origin + reverse("classes:detail", args=[room.code]))
+    page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+    notice = page.locator("#media-action-notice")
+    assert not notice.is_visible()
+    assert notice.evaluate("element => element.getBoundingClientRect().height") == 0
+    notice.evaluate("""element => {
+      element.textContent = 'The room server did not confirm the disconnect.';
+      element.hidden = false;
+    }""")
+    assert notice.is_visible()
+    notice.evaluate("element => element.hidden = true")
+    assert not notice.is_visible()
+
+
 def test_signup_mobile_layout_and_csp(browser_page):
     page, _, origin = browser_page
     violations = []
@@ -166,9 +192,11 @@ def test_student_edits_stay_on_roster_without_reloading(browser_teacher, browser
     sign_in(page, origin, browser_teacher)
     url = origin + reverse("batch-detail", args=[batch.pk]) + "#roster"
     page.goto(url)
+    assert not page.locator("#student-edit-status").is_visible()
     page.evaluate("window.studentEditMarker = 'no-reload'")
     row = page.locator(f'tr[data-student-id="{student.pk}"]')
     row.get_by_role("button", name="Edit", exact=True).click()
+    assert not page.locator("#edit-student-error").is_visible()
     page.locator("#edit-student-name").fill("Ada Updated")
     page.locator("#edit-student-email").fill("other@example.test")
     with page.expect_response(lambda response: response.request.method == "POST") as rejected:
@@ -195,6 +223,7 @@ def test_student_edits_stay_on_roster_without_reloading(browser_teacher, browser
     assert "corrected@example.test" in row.inner_text()
     assert "Awaiting setup" in row.inner_text()
     row.get_by_role("button", name="Edit", exact=True).click()
+    assert not page.locator("#edit-student-error").is_visible()
     assert page.locator("#edit-student-roll").input_value() == "101-A"
     assert page.locator("#edit-student-name").input_value() == "Ada Updated"
     assert page.locator("#edit-student-email").input_value() == "corrected@example.test"
