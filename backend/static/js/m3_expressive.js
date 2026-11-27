@@ -28,6 +28,42 @@
   const prefersReducedMotion = () =>
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  const PRESS_MIN_MS = 150;
+  let activePressTarget = null;
+
+  function clearPress(target) {
+    if (!target) return;
+    window.clearTimeout(target._m3PressTimer);
+    target.classList.remove("m3-press-active");
+    if (activePressTarget === target) activePressTarget = null;
+  }
+
+  function releasePress(target) {
+    if (!target) return;
+    const elapsed = performance.now() - (target._m3PressStartedAt || 0);
+    const remaining = Math.max(0, PRESS_MIN_MS - elapsed);
+    window.clearTimeout(target._m3PressTimer);
+    if (remaining === 0) {
+      clearPress(target);
+      return;
+    }
+    target._m3PressTimer = window.setTimeout(() => clearPress(target), remaining);
+  }
+
+  function triggerPress(target, autoRelease) {
+    if (!target || prefersReducedMotion()) return;
+    if (activePressTarget && activePressTarget !== target) {
+      clearPress(activePressTarget);
+    }
+    window.clearTimeout(target._m3PressTimer);
+    target._m3PressStartedAt = performance.now();
+    target.classList.add("m3-press-active");
+    activePressTarget = target;
+    if (autoRelease) {
+      releasePress(target);
+    }
+  }
+
   function triggerRipple(target, clientX, clientY) {
     if (!target || prefersReducedMotion()) return;
     const rect = target.getBoundingClientRect();
@@ -48,20 +84,30 @@
     window.clearTimeout(target._m3RippleTimer);
     target._m3RippleTimer = window.setTimeout(() => {
       target.classList.remove("m3-ripple-active");
-    }, 380);
+    }, 640);
   }
 
   document.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
     const target = event.target.closest(RIPPLE_TARGETS);
     if (!target || target.disabled || target.getAttribute("aria-disabled") === "true") return;
+    triggerPress(target, false);
     triggerRipple(target, event.clientX, event.clientY);
+  }, { passive: true });
+
+  document.addEventListener("pointerup", () => {
+    if (activePressTarget) releasePress(activePressTarget);
+  }, { passive: true });
+
+  document.addEventListener("pointercancel", () => {
+    if (activePressTarget) releasePress(activePressTarget);
   }, { passive: true });
 
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== " ") return;
     const target = event.target.closest(RIPPLE_TARGETS);
     if (!target || target.disabled) return;
+    triggerPress(target, true);
     triggerRipple(target);
   });
 

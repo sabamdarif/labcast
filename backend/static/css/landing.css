@@ -229,7 +229,8 @@ body.is-scrolled .portal-nav {
   outline-offset: 2px;
 }
 
-.role-slider__option:active {
+.role-slider__option:active,
+.role-slider__option.m3-press-active {
   transform: scale(0.97);
 }
 

@@ -37,12 +37,13 @@
   background: var(--surface-container-high);
 }
 
-.q-pill:active {
+.q-pill:active,
+.q-pill.m3-press-active {
   transform: scale(0.96);
 }
 
 .q-pill.active {
-  border-radius: var(--shape-full);
+  border-radius: 1.125rem;
   border-color: transparent;
   background: var(--primary-container);
   color: var(--on-primary-container);
@@ -56,7 +57,7 @@
 }
 
 .q-pill.passed.active {
-  border-radius: var(--shape-full);
+  border-radius: 1.125rem;
   border-color: var(--success);
 }
 
@@ -126,12 +127,13 @@
   color: var(--on-surface);
 }
 
-.leetcode-case-btn:active {
+.leetcode-case-btn:active,
+.leetcode-case-btn.m3-press-active {
   transform: scale(0.96);
 }
 
 .leetcode-case-btn.active {
-  border-radius: var(--shape-full);
+  border-radius: 1.0625rem;
   background: var(--secondary-container);
   border-color: transparent;
   color: var(--on-secondary-container);
@@ -262,7 +264,7 @@
 }
 
 .drawer-tab-btn.active {
-  border-radius: var(--shape-full);
+  border-radius: 1rem;
   color: var(--on-secondary-container);
   background: var(--secondary-container);
   border-color: transparent;
@@ -330,7 +332,7 @@
 }
 
 .left-pane-tab.active {
-  border-radius: var(--shape-full);
+  border-radius: 1.0625rem;
   color: var(--on-secondary-container);
   background: var(--secondary-container);
 }
