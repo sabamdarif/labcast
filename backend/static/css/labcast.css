@@ -41,10 +41,10 @@
   --link-hover: var(--primary-hover);
 
   /* Secondary */
-  --secondary: #006c49;
+  --secondary: #1b5fd1;
   --on-secondary: #ffffff;
-  --secondary-container: #c5f7dd;
-  --on-secondary-container: #002114;
+  --secondary-container: #8bb2ff;
+  --on-secondary-container: #001845;
   --secondary-foreground: var(--on-secondary-container);
 
   /* Tertiary */

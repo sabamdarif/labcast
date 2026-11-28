@@ -239,6 +239,10 @@ body.is-scrolled .portal-nav {
   color: var(--on-secondary-container);
 }
 
+.role-slider__track .m3-slide-indicator {
+  background: var(--secondary-container);
+}
+
 .role-slider__track.has-slide-indicator .role-slider__option.active {
   background: transparent;
 }

@@ -340,7 +340,7 @@ subsetted Symbols Nerd Font in `backend/static/fonts/icons.woff2`.
 
 Follow Material 3 Expressive across templates, CSS, and vanilla JS interactions.
 Build on existing semantic CSS tokens (`--surface*`, `--primary*`,
-`--secondary*`, `--tertiary*`, `--error*`, `--outline*`, `--inverse-*`,
+`--secondary*`, `--tertiary*`, `--error*`, `--link*`, `--outline*`, `--inverse-*`,
 `--radius-*`, `[data-theme="dark"]`) in `backend/static/css/labcast.css`,
 keeping all fonts, icons, and scripts local (`backend/static/fonts/`).
 
@@ -367,9 +367,13 @@ zoom.
 - **Color**: pair `--*` backgrounds with their matching `--on-*` foreground
   tokens in light and `[data-theme="dark"]` themes; never hardcode hex values
   in templates or inline styles. Meet WCAG 2.2 AA (`>= 4.5:1` body text,
-  `>= 3:1` large text, control borders, and focus rings). Reserve `--primary`
-  for key actions/active indicators and `--error*` for destructive or failed
-  states; never convey selection, error, or status by color alone.
+  `>= 3:1` large text, control borders, and focus rings). Light mode keeps a
+  blue `--primary*` / `--secondary*` palette; `[data-theme="dark"]` uses a
+  neutral monochrome charcoal palette (`#131313` `--surface`, `#1f1f1f` tonal
+  borderless cards) with `--link` / `--link-hover` for clickable text links
+  without hover underlines. Reserve `--primary` for key actions/active
+  indicators and `--error*` for destructive or failed states; never convey
+  selection, error, or status by color alone.
 - **Typography**: use local `--font-display`, `--font-body`, and `--font-mono`
   across M3 roles (`display`, `headline`, `title`, `body`, `label`). Reserve
   emphasized scale and heavy weights for screen titles, primary metrics, and
