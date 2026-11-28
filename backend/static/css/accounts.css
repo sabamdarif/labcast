@@ -9,13 +9,13 @@
   overflow-wrap: anywhere;
 }
 .account-shell a:not(.btn) {
-  color: var(--primary);
+  color: var(--link);
   font-size: .875rem;
   font-weight: 600;
   text-decoration: none;
   transition: color var(--md-spring-fast-effects);
 }
-.account-shell a:not(.btn):hover { color: var(--primary-hover); text-decoration: underline; }
+.account-shell a:not(.btn):hover { color: var(--link-hover); text-decoration: none; }
 .account-panel {
   border: 1px solid var(--outline-variant);
   border-radius: var(--shape-xl);

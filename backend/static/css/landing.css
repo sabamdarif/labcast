@@ -396,16 +396,17 @@ body.is-scrolled .portal-nav {
 
 .auth-card-link:hover {
   color: var(--on-surface);
-  text-decoration: underline;
+  text-decoration: none;
 }
 
 .auth-card-link-primary {
-  color: var(--primary);
+  color: var(--link);
   font-weight: 600;
 }
 
 .auth-card-link-primary:hover {
-  color: var(--primary-hover);
+  color: var(--link-hover);
+  text-decoration: none;
 }
 
 .portal-footer {
@@ -441,7 +442,8 @@ body.is-scrolled .portal-nav {
 }
 
 .portal-footer__links a:hover {
-  color: var(--primary);
+  color: var(--link);
+  text-decoration: none;
 }
 
 .toast-container {

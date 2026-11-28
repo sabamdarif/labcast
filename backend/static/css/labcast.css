@@ -37,6 +37,8 @@
   --primary-dark: #003ea8;
   --inverse-primary: #adc6ff;
   --surface-tint: #0b57d0;
+  --link: var(--primary);
+  --link-hover: var(--primary-hover);
 
   /* Secondary */
   --secondary: #006c49;
@@ -171,6 +173,8 @@
   --primary-dark: #bdbdbd;
   --inverse-primary: #1f1f1f;
   --surface-tint: var(--primary);
+  --link: #9ec0eb;
+  --link-hover: #c4dcf7;
 
   --secondary: #c8c8c8;
   --on-secondary: #1a1a1a;
@@ -252,6 +256,17 @@ body {
   transition:
     background-color var(--md-spring-slow-effects),
     color var(--md-spring-slow-effects);
+}
+
+:where(a) {
+  color: var(--link);
+  text-decoration: none;
+  transition: color var(--md-spring-fast-effects);
+}
+
+:where(a:hover) {
+  color: var(--link-hover);
+  text-decoration: none;
 }
 
 @keyframes fade-up {
@@ -687,16 +702,16 @@ code,
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  color: var(--on-surface-variant);
+  color: var(--link);
   font-size: 0.875rem;
   font-weight: 500;
   text-decoration: none;
   margin-bottom: 0.75rem;
-  transition: color 0.15s ease;
+  transition: color var(--md-spring-fast-effects);
 }
 
 .back-link:hover {
-  color: var(--primary);
+  color: var(--link-hover);
   text-decoration: none;
 }
 
@@ -722,15 +737,15 @@ code,
   font-weight: 500;
 }
 
-.class-meta-item a {
-  color: var(--primary);
+.class-meta-item a:not(.btn) {
+  color: var(--link);
   text-decoration: none;
   font-weight: 600;
 }
 
-.class-meta-item a:hover {
-  color: var(--primary-hover);
-  text-decoration: underline;
+.class-meta-item a:not(.btn):hover {
+  color: var(--link-hover);
+  text-decoration: none;
 }
 
 .class-meta-divider {
@@ -1033,17 +1048,17 @@ code,
 .btn-link {
   background: transparent;
   border-color: transparent;
-  color: var(--primary);
+  color: var(--link);
   padding: 0 0.25rem;
   min-height: 44px;
   height: auto;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration: none;
 }
 
 .btn-link:hover {
-  color: var(--primary-hover);
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  color: var(--link-hover);
+  text-decoration: none;
+  background: color-mix(in srgb, var(--link) 8%, transparent);
 }
 
 .btn-sm {
@@ -1763,14 +1778,15 @@ tbody tr:hover {
   background: var(--surface-container);
 }
 
-table a {
-  color: var(--primary);
+table a:not(.btn) {
+  color: var(--link);
   text-decoration: none;
   font-weight: 600;
 }
 
-table a:hover {
-  text-decoration: underline;
+table a:not(.btn):hover {
+  color: var(--link-hover);
+  text-decoration: none;
 }
 
 /* Forms, Controls, Switches, Radios, Checkboxes & Chips */
@@ -3710,9 +3726,14 @@ body.is-resizing .console-output {
   margin: 1rem 0;
 }
 
-.markdown-body a {
-  color: var(--primary);
-  text-decoration: underline;
+.markdown-body a:not(.btn) {
+  color: var(--link);
+  text-decoration: none;
+}
+
+.markdown-body a:not(.btn):hover {
+  color: var(--link-hover);
+  text-decoration: none;
 }
 
 
