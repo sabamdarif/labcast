@@ -138,75 +138,76 @@
 }
 
 [data-theme="dark"] {
-  --surface: #181818;
-  --surface-dim: #111111;
-  --surface-bright: #303030;
-  --surface-container-lowest: #121212;
-  --surface-container-low: #202020;
-  --surface-container: #262626;
-  --surface-container-high: #2e2e2e;
-  --surface-container-highest: #383838;
-  --surface-variant: #343434;
+  color-scheme: dark;
+  --surface: #131313;
+  --surface-dim: #0e0e0e;
+  --surface-bright: #393939;
+  --surface-container-lowest: #0e0e0e;
+  --surface-container-low: #1b1b1b;
+  --surface-container: #1f1f1f;
+  --surface-container-high: #2a2a2a;
+  --surface-container-highest: #353535;
+  --surface-variant: #303030;
 
   --background: var(--surface);
-  --foreground: #e6e6e6;
-  --on-surface: #e6e6e6;
-  --on-surface-variant: #bdbdbd;
+  --foreground: var(--on-surface);
+  --on-surface: #e5e5e5;
+  --on-surface-variant: #ababab;
 
-  --inverse-surface: #e6e6e6;
-  --inverse-on-surface: #262626;
+  --inverse-surface: #e5e5e5;
+  --inverse-on-surface: #1f1f1f;
 
-  --card: var(--surface-container-low);
+  --card: var(--surface-container);
   --card-foreground: var(--on-surface);
 
-  --primary: #adc6ff;
-  --primary-container: #00419e;
-  --on-primary: #002e6e;
-  --on-primary-container: #d8e2ff;
-  --primary-hover: #c5d7ff;
-  --primary-active: #8eb1ff;
+  --primary: #e6e6e6;
+  --primary-container: #383838;
+  --on-primary: #141414;
+  --on-primary-container: #f5f5f5;
+  --primary-hover: #ffffff;
+  --primary-active: #cfcfcf;
   --primary-foreground: var(--on-primary);
-  --primary-light: #adc6ff;
-  --primary-dark: #4f86f7;
-  --inverse-primary: #0b57d0;
-  --surface-tint: #adc6ff;
+  --primary-light: #ffffff;
+  --primary-dark: #bdbdbd;
+  --inverse-primary: #1f1f1f;
+  --surface-tint: var(--primary);
 
-  --secondary: #75dab0;
-  --on-secondary: #003824;
-  --secondary-container: #005136;
-  --on-secondary-container: #a7f4d1;
+  --secondary: #c8c8c8;
+  --on-secondary: #1a1a1a;
+  --secondary-container: #3b3b3b;
+  --on-secondary-container: #f5f5f5;
   --secondary-foreground: var(--on-secondary-container);
 
-  --tertiary: #cbbfe6;
-  --on-tertiary: #322a47;
-  --tertiary-container: #49405f;
-  --on-tertiary-container: #e8defe;
+  --tertiary: #b8b8b8;
+  --on-tertiary: #1f1f1f;
+  --tertiary-container: #3a3a3a;
+  --on-tertiary-container: #e8e8e8;
 
-  --success: #75dab0;
-  --success-bg: #0c2e21;
-  --success-border: #1e7c58;
-  --success-foreground: #a7f4d1;
+  --success: #8fd4b0;
+  --success-bg: #162920;
+  --success-border: #4a7a61;
+  --success-foreground: #cdebd9;
 
   --error: #ffb4ab;
   --on-error: #690005;
-  --error-container: #5c1317;
+  --error-container: #4d1417;
   --on-error-container: #ffdad6;
-  --error-border: #b54543;
+  --error-border: #9e4240;
   --destructive: var(--error);
   --destructive-foreground: var(--on-error);
 
-  --warning: #f5c36c;
-  --warning-bg: #312308;
-  --warning-border: #8e6318;
-  --warning-foreground: #ffdfa8;
+  --warning: #f0c475;
+  --warning-bg: #2b210d;
+  --warning-border: #7d5d22;
+  --warning-foreground: #ffe3b0;
 
-  --outline: #949494;
-  --outline-variant: #484848;
+  --outline: #8e8e8e;
+  --outline-variant: #303030;
   --border: var(--outline-variant);
   --border-hover: var(--outline);
   --border-focus: var(--primary);
-  --ring: color-mix(in srgb, var(--primary) 30%, transparent);
-  --input: var(--surface-container-high);
+  --ring: color-mix(in srgb, var(--primary) 26%, transparent);
+  --input: var(--surface-container-low);
   --input-border: var(--outline);
 
   --muted: var(--surface-container);
@@ -217,10 +218,10 @@
   --header-bg: var(--surface);
   --header-fg: var(--on-surface);
 
-  --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 6px 12px -2px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 12px 24px -4px rgba(0, 0, 0, 0.6);
-  --shadow-xl: 0 22px 36px -8px rgba(0, 0, 0, 0.72);
+  --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 6px 12px -2px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 12px 24px -4px rgba(0, 0, 0, 0.65);
+  --shadow-xl: 0 22px 36px -8px rgba(0, 0, 0, 0.78);
 
   --bg-surface: var(--surface);
   --bg-card: var(--card);
@@ -695,7 +696,7 @@ code,
 }
 
 .back-link:hover {
-  color: var(--primary-container);
+  color: var(--primary);
   text-decoration: none;
 }
 
@@ -722,7 +723,7 @@ code,
 }
 
 .class-meta-item a {
-  color: var(--primary-container);
+  color: var(--primary);
   text-decoration: none;
   font-weight: 600;
 }
@@ -752,6 +753,10 @@ code,
   color: var(--muted-foreground);
 }
 
+
+[data-theme="dark"] .section-heading h2 {
+  color: var(--on-surface);
+}
 
 /* Shared Pointer-Origin Ripple & State Layers */
 .btn,
@@ -1453,6 +1458,11 @@ code,
   border: 1.5px solid var(--secondary);
 }
 
+[data-theme="dark"] .live-banner {
+  background: var(--surface-container);
+  border-color: var(--success-border);
+}
+
 .class-access-card {
   background: var(--surface-container-low);
   border: 1px solid var(--outline-variant);
@@ -1746,7 +1756,7 @@ tbody tr {
 }
 
 [data-theme="dark"] tbody tr {
-  background: var(--surface-container-low);
+  background: var(--surface-container);
 }
 
 tbody tr:hover {
@@ -3402,7 +3412,7 @@ body.is-resizing .console-output {
 }
 
 [data-theme="dark"] .compiler-download-bar.is-animated {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='10' viewBox='0 0 24 10'%3E%3Cpath d='M0 5 Q6 1 12 5 T24 5' fill='none' stroke='%23adc6ff' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='10' viewBox='0 0 24 10'%3E%3Cpath d='M0 5 Q6 1 12 5 T24 5' fill='none' stroke='%23e6e6e6' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
 @keyframes m3-wave-scroll {
@@ -3905,6 +3915,86 @@ dialog.modal {
 }
 dialog.modal::backdrop {
   background: color-mix(in srgb, var(--on-surface) 44%, transparent);
+}
+
+[data-theme="dark"] .card:not(.live-banner),
+[data-theme="dark"] .stat-card,
+[data-theme="dark"] .class-access-card,
+[data-theme="dark"] .progression-card,
+[data-theme="dark"] .mode-toggle-card,
+[data-theme="dark"] .builder-section {
+  background: var(--surface-container);
+  border-color: transparent;
+  border-radius: 1.375rem;
+}
+
+[data-theme="dark"] .card:not(.live-banner):hover {
+  border-color: transparent;
+}
+
+[data-theme="dark"] .stat-card:hover {
+  background: var(--surface-container-high);
+  border-color: transparent;
+}
+
+[data-theme="dark"] thead th {
+  background: var(--surface-container-low);
+}
+
+[data-theme="dark"] tbody tr:hover {
+  background: var(--surface-container-high);
+}
+
+[data-theme="dark"] .btn:not(.btn-primary):not(.btn-outline):not(.btn-secondary):not(.btn-success):not(.btn-danger):not(.btn-danger-outlined):not(.btn-outline-danger):not(.btn-outline-success):not(.btn-ghost):not(.btn-link) {
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+}
+
+[data-theme="dark"] .btn:not(.btn-primary):not(.btn-outline):not(.btn-secondary):not(.btn-success):not(.btn-danger):not(.btn-danger-outlined):not(.btn-outline-danger):not(.btn-outline-success):not(.btn-ghost):not(.btn-link):hover {
+  background: var(--surface-container-highest);
+}
+
+[data-theme="dark"] .pin-banner {
+  border-color: var(--outline);
+}
+
+[data-theme="dark"] .modal-overlay,
+[data-theme="dark"] dialog.modal::backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+
+[data-theme="dark"] .video-controls {
+  background: color-mix(in srgb, var(--surface-dim) 92%, transparent);
+  color: var(--on-surface);
+  border-color: var(--outline-variant);
+}
+
+[data-theme="dark"] .video-control-btn {
+  color: var(--on-surface);
+}
+
+[data-theme="dark"] .video-control-btn:hover {
+  background: color-mix(in srgb, var(--on-surface) 14%, transparent);
+}
+
+[data-theme="dark"] .form-group select,
+[data-theme="dark"] select,
+[data-theme="dark"] .form-select,
+[data-theme="dark"] select.form-select-sm,
+[data-theme="dark"] .form-select-sm {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%23ababab' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+}
+
+[data-theme="dark"] .console-output {
+  background: var(--surface-container-lowest);
+  color: var(--on-surface);
+}
+
+[data-theme="dark"] .m3-chip.active,
+[data-theme="dark"] .m3-chip[aria-pressed="true"],
+[data-theme="dark"] .btn-ghost.active {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
 }
 
 @media (prefers-reduced-motion: reduce) {

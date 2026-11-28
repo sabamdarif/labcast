@@ -96,3 +96,8 @@
   body:has(.account-shell) .site-header { padding: .625rem 1rem; gap: .75rem; }
   body:has(.account-shell) .site-header nav { gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
 }
+
+[data-theme="dark"] .account-panel {
+  background: var(--surface-container);
+  border-color: transparent;
+}

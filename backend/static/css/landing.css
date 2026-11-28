@@ -534,3 +534,13 @@ body.is-scrolled .portal-nav {
     animation: none;
   }
 }
+
+[data-theme="dark"] .auth-card {
+  background: var(--surface-container);
+  border-color: transparent;
+}
+
+[data-theme="dark"] .role-slider__track {
+  background: var(--surface-container-low);
+  border-color: transparent;
+}
