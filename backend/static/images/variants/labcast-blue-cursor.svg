@@ -1,0 +1,18 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com> -->
+<!-- LabCast cursor mark on a 48-unit grid. -->
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="48" height="48" viewBox="0 0 48 48" role="img" aria-labelledby="title">
+    <title id="title">LabCast</title>
+    <g id="screen" inkscape:groupmode="layer" inkscape:label="Screen" fill="#1b6ef3">
+        <path d="M12 8h24q10 0 10 10v12q0 10-10 10H23A21 21 0 0 0 2 19v-1Q2 8 12 8Z"/>
+    </g>
+    <g id="signal" inkscape:groupmode="layer" inkscape:label="Cast signal" fill="#1b6ef3">
+        <path id="wave" d="M2 24a16 16 0 0 1 16 16h-6A10 10 0 0 0 2 30Z"/>
+        <path id="source" d="M2 34a6 6 0 0 1 6 6H4a2 2 0 0 1-2-2Z"/>
+    </g>
+    <g id="cursor" inkscape:groupmode="layer" inkscape:label="Screen pointer" fill="#fff">
+        <path d="M21 14.5q0-1.4 1.2-.7l15.2 9q1.3.8-.2 1.3l-6.4 2.1 3.4 5.8-3.7 2.2-3.4-5.9-4.7 4.5q-1.1 1-1.1-.5Z"/>
+    </g>
+</svg>

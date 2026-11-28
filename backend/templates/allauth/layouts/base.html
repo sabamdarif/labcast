@@ -13,7 +13,7 @@ Shared layout for allauth verification, recovery, and account management.
 {% block layout %}
   <header class="site-header">
     <a class="logo" href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'accounts:login' %}?role=teacher{% endif %}">
-      <span class="logo-icon-box"><img src="{% static 'images/apple-touch-icon.png' %}" width="30" height="30" alt=""></span>
+      <span class="logo-icon-box"><img src="{% static 'images/labcast.svg' %}" width="30" height="30" alt=""></span>
       <span class="logo-text">LabCast</span>
     </a>
     <nav aria-label="Account navigation">

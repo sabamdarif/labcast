@@ -1,0 +1,18 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com> -->
+<!-- LabCast jade play mark on a 48-unit grid. -->
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="48" height="48" viewBox="0 0 48 48" role="img" aria-labelledby="title">
+    <title id="title">LabCast</title>
+    <g id="screen" inkscape:groupmode="layer" inkscape:label="Screen" fill="#00815d">
+        <path d="M12 8h24q10 0 10 10v12q0 10-10 10H23A21 21 0 0 0 2 19v-1Q2 8 12 8Z"/>
+    </g>
+    <g id="signal" inkscape:groupmode="layer" inkscape:label="Cast signal" fill="#00815d">
+        <path id="wave" d="M2 24a16 16 0 0 1 16 16h-6A10 10 0 0 0 2 30Z"/>
+        <path id="source" d="M2 34a6 6 0 0 1 6 6H4a2 2 0 0 1-2-2Z"/>
+    </g>
+    <g id="play" inkscape:groupmode="layer" inkscape:label="Play" fill="#fff">
+        <path d="M22 18a1.5 1.5 0 0 1 2.25-1.3l10.5 6a1.5 1.5 0 0 1 0 2.6l-10.5 6A1.5 1.5 0 0 1 22 30Z"/>
+    </g>
+</svg>
