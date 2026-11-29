@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
  * SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
- * Layout and field feedback for the exam author. */
+ * Layout and field feedback for exam and practice authoring. */
 
 .exam-author-heading,
 .exam-author-actions {
@@ -17,6 +17,12 @@
   align-items: start;
   gap: clamp(1rem, 3vw, 2rem);
 }
+
+.exam-author > .exam-author-actions { grid-column: 1 / -1; }
+
+.exam-author > .exam-author-actions #publish-definition { margin-inline-start: auto; }
+
+.exam-author[data-classroom="true"] aside:has(nav:empty) { display: none; }
 
 .exam-author nav {
   display: grid;

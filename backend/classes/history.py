@@ -23,10 +23,10 @@ from exams.models import Exam, ExamStatus
 from security.models import BannedRoll
 
 from .admission import room_membership
-from .challenges import serialize_class_question
+from .challenges import LANGUAGES, student_challenge
 from .feedback import Verdict
 from .models import ClassQuestionSubmission, ClassStatus, LabClass
-from .submissions import LANGUAGES, record_attempt
+from .submissions import record_attempt
 
 
 def _available_memberships(request):
@@ -121,13 +121,14 @@ class StudentClassHistoryView(View):
             question__lab_class=room, student=student,
         )
         if question_id is not None:
-            question = get_object_or_404(questions.prefetch_related("test_cases"), pk=question_id)
+            question = get_object_or_404(questions, pk=question_id)
             previous = attempts.filter(question=question).first()
-            data = serialize_class_question(question)
+            data = {**student_challenge(question)}
             data["submit_url"] = reverse("students:practice-submit", args=[code, question_id])
             if previous:
                 data["submitted_code"] = previous.code
                 data["submitted_language"] = previous.language
+                data["browser_check"] = previous.browser_check
                 data["has_submitted"] = True
             response = render(request, "classes/join.html", {
                 "state": "joined", "practice": True, "lab_class": room,

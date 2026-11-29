@@ -84,6 +84,7 @@
   const T = window.LabCastTypes || {};
   const LD = window.LeetCodeDrawer || {};
   const TE = window.TestEvaluator || {};
+  const results = window.ExamResults;
 
   let activeQuestion = window.INITIAL_ACTIVE_QUESTION || null;
   let currentMode = "scratchpad";
@@ -91,6 +92,10 @@
   let activeResultCaseIndex = 0;
   let lastChallengeResults = [];
   const challengeDrafts = new Map();
+  const standardInput = new Map();
+  const versionedChecks = new Map();
+  let versionedRun;
+  let scratchpadLanguage = langSelect.value;
   let submittingChallenge = false;
   let pendingAttempt = null;
 
@@ -162,7 +167,12 @@
     if (challengeDrafts.has(key)) return challengeDrafts.get(key);
     if (q.submitted_code && q.submitted_language === lang)
       return q.submitted_code;
-    return T.getQuestionStarterCode ? T.getQuestionStarterCode(q, lang) : "";
+    return challengeStarter(q, lang);
+  }
+
+  function challengeStarter(question, language) {
+    return question.definition ? results.starter(question, language)
+      : T.getQuestionStarterCode(question, language);
   }
 
   function saveChallengeCode(qId, lang, code) {
@@ -182,8 +192,7 @@
       const container = document.getElementById("monaco-host");
       if (!container) return;
 
-      const initialLang = activeQuestion?.submitted_language || langSelect.value || "python";
-      if (window.AFTER_CLASS_PRACTICE) langSelect.value = initialLang;
+      const initialLang = langSelect.value;
       const initialCode =
         currentMode === "challenge" && activeQuestion
           ? getChallengeCode(activeQuestion, initialLang)
@@ -222,11 +231,7 @@
       monacoInstance.addCommand(
         monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter,
         () => {
-          if (currentMode === "challenge" && activeQuestion) {
-            runChallengeTests();
-          } else {
-            executeCode();
-          }
+          runBtn.click();
         },
       );
 
@@ -259,29 +264,28 @@
         attributeFilter: ["data-theme"],
       });
 
-      if (activeQuestion) {
-        handleQuestionPublished(activeQuestion, true);
-      }
     });
   }
 
   if (langSelect) {
     langSelect.addEventListener("change", () => {
-      const lang = langSelect.value;
-      if (!monacoInstance) return;
-      const model = monacoInstance.getModel();
-      if (model) {
-        monaco.editor.setModelLanguage(
-          model,
-          lang === "c" || lang === "cpp" ? "cpp" : lang,
-        );
+      if (currentMode === "challenge") {
+        if (isExecuting) stopExecution("language-change");
+        clearChallengeResults();
+        renderDrawerTestcases();
       }
-      if (currentMode === "challenge" && activeQuestion) {
-        monacoInstance.setValue(getChallengeCode(activeQuestion, lang));
-      } else {
-        monacoInstance.setValue(getSavedCode(lang));
-      }
+      loadEditorCode();
     });
+  }
+
+  function loadEditorCode() {
+    if (!monacoInstance) return;
+    const language = langSelect.value;
+    const model = monacoInstance.getModel();
+    results.markers(model);
+    monaco.editor.setModelLanguage(model, language === "c" || language === "cpp" ? "cpp" : language);
+    monacoInstance.setValue(currentMode === "challenge" && activeQuestion
+      ? getChallengeCode(activeQuestion, language) : getSavedCode(language));
   }
 
   function formatBytes(bytes) {
@@ -677,6 +681,15 @@
   function stopExecution(reason) {
     if (!isExecuting) return;
     isExecuting = false;
+    results.hideProgress();
+    if (versionedRun) {
+      versionedRun.cancel();
+      versionedRun = null;
+      setChallengeRunButton();
+      btnSubmitSolution.disabled = submittingChallenge;
+      resultStatusBanner.textContent = runStatus.textContent = "Run stopped.";
+      return;
+    }
     activeExecutionId++;
     removeTerminalInput();
 
@@ -1098,7 +1111,8 @@
         activeQuestion.description_markdown || "",
       );
     }
-    if (challengeSampleCasesContainer) {
+    challengeSampleCasesContainer.parentElement.hidden = Boolean(activeQuestion.definition);
+    if (!activeQuestion.definition && challengeSampleCasesContainer) {
       challengeSampleCasesContainer.innerHTML = "";
       const testCases = (activeQuestion.test_cases || []).filter(
         (tc) => !tc.is_hidden,
@@ -1135,6 +1149,14 @@
   }
 
   function renderDrawerTestcases() {
+    const question = activeQuestion;
+    if (question?.definition) {
+      const input = results.showCases(testcaseTabsContainer, testcaseParamsDisplay,
+        question, langSelect.value, standardInput.get(question.id) || "");
+      if (input) input.addEventListener("input", () => standardInput.set(question.id, input.value));
+      return;
+    }
+    testcaseTabsContainer.style.display = "";
     if (LD && LD.renderTestcaseDrawer) {
       LD.renderTestcaseDrawer(
         testcaseTabsContainer,
@@ -1149,26 +1171,50 @@
     }
   }
 
+  function clearChallengeResults() {
+    LD.clearResults(resultStatusBanner, resultCaseTabsContainer, resultCaseDetail);
+    if (activeQuestion?.definition) {
+      const tested = results.tested(activeQuestion);
+      resultStatusBanner.textContent = tested ? "Run tests to see results." : "Run code to see output.";
+    }
+    runStatus.textContent = "";
+  }
+
+  function setChallengeRunButton() {
+    const tested = !activeQuestion?.definition || results.tested(activeQuestion);
+    runBtn.classList.remove("btn-danger");
+    runBtn.classList.add("btn-primary");
+    runBtn.innerHTML = tested
+      ? '<i class="fa-solid fa-flask"></i> Run tests <kbd>Ctrl+Enter</kbd>'
+      : '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
+  }
+
   function setChallengeMode(mode) {
-    if (mode !== currentMode && isExecuting) stopExecution("mode-change");
+    const switchingMode = mode !== currentMode;
+    if (switchingMode && isExecuting) stopExecution("mode-change");
+    if (switchingMode && mode === "challenge") scratchpadLanguage = langSelect.value;
     currentMode = mode;
-    const lang = langSelect ? langSelect.value : "python";
+    const definition = mode === "challenge" && activeQuestion?.definition;
+    const allowed = definition ? activeQuestion.allowed_languages : null;
+    for (const option of langSelect.options) {
+      option.disabled = option.hidden = Boolean(allowed && !allowed.includes(option.value));
+    }
+    if (switchingMode && mode === "scratchpad") langSelect.value = scratchpadLanguage;
+    else if (allowed && !allowed.includes(langSelect.value)) langSelect.value = allowed[0];
 
     if (mode === "challenge") {
       if (btnModeChallenge) btnModeChallenge.classList.add("active");
       if (btnModeScratchpad) btnModeScratchpad.classList.remove("active");
       if (btnSubmitSolution) btnSubmitSolution.style.display = "";
       if (btnResetCode) btnResetCode.style.display = "";
-      if (runBtn && !isExecuting) {
-        runBtn.innerHTML =
-          '<i class="fa-solid fa-flask"></i> Run Tests <kbd>Ctrl+Enter</kbd>';
-      }
+      if (!isExecuting) setChallengeRunButton();
       if (scratchpadConsoleView) scratchpadConsoleView.style.display = "none";
-      if (leetcodeDrawerHost) leetcodeDrawerHost.style.display = "block";
-
-      if (monacoInstance && activeQuestion) {
-        monacoInstance.setValue(getChallengeCode(activeQuestion, lang));
-      }
+      const tested = definition && results.tested(activeQuestion);
+      leetcodeDrawerHost.classList.toggle("exam-typed-drawer", Boolean(tested));
+      leetcodeDrawerHost.style.display = tested ? "flex" : "block";
+      leetcodeDrawerHost.style.flexDirection = tested ? "column" : "";
+      tabTestcaseBtn.lastChild.textContent = !definition || tested ? " Testcase" : " Input";
+      tabResultsBtn.lastChild.textContent = !definition || tested ? " Test Result" : " Console";
       renderDrawerTestcases();
     } else {
       if (btnModeScratchpad) btnModeScratchpad.classList.add("active");
@@ -1182,23 +1228,59 @@
       if (leetcodeDrawerHost) leetcodeDrawerHost.style.display = "none";
       if (scratchpadConsoleView) scratchpadConsoleView.style.display = "flex";
 
-      if (monacoInstance) {
-        monacoInstance.setValue(getSavedCode(lang));
-      }
     }
+    loadEditorCode();
     updateMonacoLayout();
   }
 
-  function runChallengeTests(onComplete) {
+  async function runVersioned(question, language, source) {
+    const config = results.contract(question, language);
+    results.markers(monacoInstance.getModel());
+    window.switchDrawerTab("results");
+    clearChallengeResults();
+    resultStatusBanner.textContent = "";
+    results.showProgress("starting");
+    runBtn.classList.replace("btn-primary", "btn-danger");
+    runBtn.innerHTML = '<i class="fa-solid fa-stop"></i> Stop <kbd>Ctrl+C</kbd>';
+    btnSubmitSolution.disabled = true;
+    isExecuting = true;
+    const job = window.ExamRunner.run(window.RUNTIME_ASSETS_URL, {
+      language, source, config, stdin: standardInput.get(question.id) || "",
+    }, (phase, transfer) => {
+      if (versionedRun === job) results.showProgress(phase, transfer);
+    });
+    versionedRun = job;
+    const result = await job.promise;
+    if (versionedRun !== job) return;
+    versionedRun = null;
+    isExecuting = false;
+    results.hideProgress();
+    setChallengeRunButton();
+    btnSubmitSolution.disabled = false;
+    resultStatusBanner.textContent = runStatus.textContent = results.summary(result, config);
+    results.show(resultCaseTabsContainer, resultCaseDetail, result, config);
+    if (monacoInstance.getValue() === source) {
+      results.markers(monacoInstance.getModel(), result.diagnostics);
+    }
+    if (config && source.trim()) {
+      versionedChecks.set(question.id, {
+        source, language, status: results.browserCheck(result),
+        results: result.cases.map((item) => ({passed: item.status === "passed"})),
+      });
+    }
+  }
+
+  function runChallengeTests() {
     if (!activeQuestion || !monacoInstance || submittingChallenge) return;
+    if (activeQuestion.definition) {
+      return runVersioned(activeQuestion, langSelect.value, monacoInstance.getValue());
+    }
 
     isExecuting = true;
     window.switchDrawerTab("results");
-    if (resultStatusBanner) {
-      resultStatusBanner.innerHTML =
-        '<div class="results-loading-state"><i class="fa-solid fa-rotate-right fa-spin"></i><span>Running test cases...</span></div>';
-    }
-    if (runStatus) runStatus.textContent = "Testing…";
+    clearChallengeResults();
+    resultStatusBanner.textContent = "";
+    results.showProgress("starting");
     if (runBtn) {
       runBtn.disabled = false;
       runBtn.classList.remove("btn-primary");
@@ -1219,10 +1301,12 @@
       question,
       code: code,
       language: lang,
-      onAllDone: (results, allPassed, durationMs) => {
-        TE.rememberCheck(question, code, lang, results);
+      onRuntimeProgress: results.showProgress,
+      onAllDone: (testResults, _allPassed, durationMs) => {
+        TE.rememberCheck(question, code, lang, testResults);
         isExecuting = false;
-        lastChallengeResults = results;
+        results.hideProgress();
+        lastChallengeResults = testResults;
         activeResultCaseIndex = 0;
         if (runBtn) {
           runBtn.disabled = false;
@@ -1236,8 +1320,8 @@
         }
         if (btnSubmitSolution) btnSubmitSolution.disabled = false;
         if (runStatus) {
-          const passedCount = results.filter((r) => r.passed).length;
-          runStatus.textContent = `${passedCount}/${results.length} passed (${durationMs}ms)`;
+          const passedCount = testResults.filter((r) => r.passed).length;
+          runStatus.textContent = `${passedCount}/${testResults.length} passed (${durationMs}ms)`;
         }
         if (LD && LD.renderResults) {
           LD.renderResults(
@@ -1245,7 +1329,7 @@
             resultCaseTabsContainer,
             resultCaseDetail,
             activeQuestion,
-            results,
+            testResults,
             activeResultCaseIndex,
             (newIdx) => {
               activeResultCaseIndex = newIdx;
@@ -1259,9 +1343,6 @@
               );
             },
           );
-        }
-        if (typeof onComplete === "function") {
-          onComplete(results, allPassed);
         }
       },
     });
@@ -1290,11 +1371,15 @@
 
     submittingChallenge = true;
     btnSubmitSolution.disabled = true;
-    runStatus.textContent = "Checking visible tests…";
+    if (!question.definition) runStatus.textContent = "Checking visible tests…";
     try {
-      const check = await TE.checkSource(question, code, language);
+      const stored = versionedChecks.get(question.id);
+      const check = question.definition ? {
+        status: results.currentCheck(question, code, language, stored),
+        results: stored?.source === code && stored.language === language ? stored.results : [],
+      } : await TE.checkSource(question, code, language);
       if (TE.needsConfirmation(check) && !await TE.confirmSubmission(
-        "Your code didn’t pass all test cases. Submit anyway?",
+        "Your current answer has no passing check. Submit anyway?",
       )) {
         runStatus.textContent = "Keep editing your answer.";
         return;
@@ -1328,6 +1413,7 @@
       pendingAttempt = null;
       question.submitted_code = code;
       question.submitted_language = language;
+      question.browser_check = check.status;
       runStatus.textContent = "Submitted · Pending review";
     } catch (error) {
       runStatus.textContent = error.message;
@@ -1341,9 +1427,7 @@
     if (!activeQuestion || !monacoInstance) return;
     const lang = langSelect ? langSelect.value : "python";
     if (confirm("Reset challenge code to default starter code?")) {
-      const defaultCode = T.getQuestionStarterCode
-        ? T.getQuestionStarterCode(activeQuestion, lang)
-        : "";
+      const defaultCode = challengeStarter(activeQuestion, lang);
       monacoInstance.setValue(defaultCode);
       saveChallengeCode(activeQuestion.id, lang, defaultCode);
     }
@@ -1351,6 +1435,7 @@
 
   function handleQuestionPublished(q, isInitial) {
     if (!q) return;
+    if (currentMode === "challenge" && isExecuting) stopExecution("question-change");
     activeQuestion = q;
     activeTestcaseIndex = 0;
     activeResultCaseIndex = 0;
@@ -1361,9 +1446,11 @@
     if (editorModeToggle && !window.AFTER_CLASS_PRACTICE) editorModeToggle.style.display = "inline-flex";
 
     renderChallengeSpecs();
-    renderDrawerTestcases();
+    clearChallengeResults();
+    window.switchDrawerTab("testcase");
 
     if (!isInitial || window.AFTER_CLASS_PRACTICE) {
+      if (window.AFTER_CLASS_PRACTICE && q.submitted_language) langSelect.value = q.submitted_language;
       switchLeftPane("challenge");
       setChallengeMode("challenge");
     } else {

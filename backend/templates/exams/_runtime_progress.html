@@ -1,0 +1,15 @@
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Local run progress shared by exam and practice editors.
+{% endcomment %}
+<div id="runtime-progress" class="runtime-progress" hidden>
+  <div class="runtime-progress-details">
+    <span id="runtime-progress-stage" role="status"></span>
+    <span id="runtime-progress-bytes"></span>
+  </div>
+  <div id="runtime-progress-track" class="runtime-progress-track" role="progressbar"
+    aria-labelledby="runtime-progress-stage">
+    <div class="runtime-progress-fill"></div>
+  </div>
+</div>

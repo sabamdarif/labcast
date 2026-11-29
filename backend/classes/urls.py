@@ -4,7 +4,7 @@
 
 from django.urls import path, re_path
 
-from . import views
+from . import authoring, views
 from .admission import JoinByCodeView
 
 app_name = "classes"
@@ -38,6 +38,16 @@ urlpatterns = [
         name="beacon-leave",
     ),
     path("classes/<code>/questions/", views.ClassQuestionAPI.as_view(), name="questions-api"),
+    path(
+        "classes/<code>/questions/definition/",
+        authoring.SavePracticeDefinitionView.as_view(),
+        name="practice-definition",
+    ),
+    path(
+        "classes/<code>/questions/publish-definition/",
+        authoring.PublishPracticeDefinitionView.as_view(),
+        name="publish-practice-definition",
+    ),
     path(
         "classes/<code>/questions/<int:pk>/publish/",
         views.ClassQuestionPublishAPI.as_view(),

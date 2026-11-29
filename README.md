@@ -333,10 +333,15 @@ email on the LAN.
    go to their dashboard; existing students sign in with their new password.
 3. **Run a class.** Start the class and select **Share Screen**. Students sign
     in and open the room link or enter its code on their dashboard. The teacher
-    can publish Live Challenges with screen sharing on or off. Challenges
-    appear on open student pages automatically. The teacher can review code
-    in the live results. Published questions stay in class history after
-    withdrawal.
+    can use the **Practice question builder** on the class page
+    to publish a Live Challenge with screen sharing on or off. It uses the
+    exam builder's simple-output and typed-test question types. Choose the
+    languages students can use. Challenges appear on open student pages
+    automatically, and students can run programs or check visible tests in
+    their browser. Practice and exam editors show progress while the browser
+    downloads the runtime, compiles, and runs code. The teacher can review
+    code in the live results. Published questions stay in class history
+    after withdrawal.
     Opening a class or exam link while signed out shows the unified portal with
     **Student Access** selected, a brief highlight, and a sign-in reminder.
     Signing in returns the student to that link. The highlight stays still when

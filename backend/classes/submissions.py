@@ -9,10 +9,9 @@ from django.http import JsonResponse
 from config.room_events import event_channel, notify
 from security.payloads import json_object
 
+from .challenges import practice_languages
 from .feedback import BrowserCheck
 from .models import ClassQuestionSubmission
-
-LANGUAGES = ("python", "c", "cpp", "java")
 
 
 def record_attempt(request, question, student, attendance=None):
@@ -24,7 +23,8 @@ def record_attempt(request, question, student, attendance=None):
         request_id = UUID(payload["request_id"])
         results = payload.get("test_results", [])
         if (
-            language not in LANGUAGES or not isinstance(code, str) or not code.strip()
+            language not in practice_languages(question) or not isinstance(code, str)
+            or not code.strip()
             or len(code.encode("utf-8")) > 64 * 1024 or check not in BrowserCheck.values
             or not isinstance(results, list) or len(results) > 20
             or not all(isinstance(case, dict) and type(case.get("passed")) is bool

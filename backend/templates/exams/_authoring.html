@@ -1,0 +1,27 @@
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Versioned question builder shared by exams and in-class practice.
+{% endcomment %}
+{% load runtime_assets %}
+<p id="definition-status" role="status" aria-live="polite"></p>
+<div id="exam-author" class="exam-author" data-save="{{ save_url }}" data-publish="{{ publish_url }}"
+     data-runtime="{% runtime_assets_url %}" data-classroom="{{ classroom|yesno:'true,false' }}">
+  {% if classroom %}
+    <div class="exam-author-actions">
+      <button id="add-definition" class="btn btn-outline" type="button">Add question</button>
+      <button id="publish-definition" class="btn btn-primary" type="button" disabled>Publish to students</button>
+    </div>
+  {% endif %}
+  <aside aria-label="Questions">
+    {% if not classroom %}
+      <button id="add-definition" class="btn btn-outline" type="button">Add question</button>
+    {% endif %}
+    <nav id="definition-list"></nav>
+  </aside>
+  <section id="definition-editor" aria-label="Question editor" hidden></section>
+</div>
+<form id="definition-token" hidden>{% csrf_token %}</form>
+{{ definitions|json_script:"exam-questions" }}
+{{ allowed_languages|json_script:"exam-languages" }}
+{{ capabilities|json_script:"exam-capabilities" }}

@@ -38,8 +38,8 @@
   const sectionEl = document.getElementById("live-question-section");
   const toggleBtn = document.getElementById("btn-toggle-challenge-workbench");
   const workbenchCard = document.getElementById("question-workbench-card");
+  const questionControls = document.getElementById("challenge-question-controls");
   const qPillsContainer = document.getElementById("challenge-pills-row");
-  const addQPillBtn = document.getElementById("btn-add-challenge-q");
   const activeBanner = document.getElementById("active-challenge-banner");
   const activeTitleEl = document.getElementById("active-challenge-title");
   const activeStatsEl = document.getElementById("active-challenge-stats");
@@ -630,7 +630,7 @@
   if (addTestcaseBtn) addTestcaseBtn.addEventListener("click", addTestCase);
 
   function loadQuestionIntoEditor(q) {
-    if (!q) return;
+    if (!q || q.versioned) return;
     editorHeadingEl.textContent = `Question ${activeIndex + 1}`;
     titleInput.value = q.title || "";
     markdownInput.value = q.description_markdown || "";
@@ -681,15 +681,15 @@
       return;
     }
 
+    const q = questions[activeIndex];
     if (toggleBtn) {
-      toggleBtn.style.display = "inline-flex";
+      toggleBtn.style.display = q.versioned ? "none" : "inline-flex";
       const isClosed = !workbenchCard || workbenchCard.style.display === "none";
       toggleBtn.innerHTML = isClosed
         ? '<i class="fa-solid fa-pen-to-square"></i> Open Question Editor'
         : '<i class="fa-solid fa-chevron-up"></i> Hide Question Editor';
     }
 
-    const q = questions[activeIndex];
     if (q.is_published) {
       if (publishActiveBtn) publishActiveBtn.style.display = "none";
       if (withdrawToolbarBtn) withdrawToolbarBtn.style.display = "inline-flex";
@@ -701,6 +701,7 @@
 
   function renderQuestionPills() {
     if (!qPillsContainer) return;
+    questionControls.hidden = questions.length === 0;
     qPillsContainer.innerHTML = "";
     questions.forEach((q, idx) => {
       const pill = document.createElement("button");
@@ -711,8 +712,7 @@
         icon =
           '<span class="badge badge-success" style="font-size:0.65rem; padding: 0.15rem 0.35rem; margin-left: 0.25rem;">Live</span>';
       }
-      pill.innerHTML = `<span>Q${idx + 1}</span> ${icon}`;
-      pill.title = q.title || `Question ${idx + 1}`;
+      pill.innerHTML = `<span>${escapeHtml(q.title || `Question ${idx + 1}`)}</span> ${icon}`;
       pill.addEventListener("click", () => {
         selectQuestion(idx, true);
       });
@@ -722,8 +722,9 @@
 
   function selectQuestion(idx, shouldOpenWorkbench = false) {
     if (idx < 0 || idx >= questions.length) return;
-    if (idx === activeIndex && questions[activeIndex]) {
-      if (shouldOpenWorkbench) openWorkbench();
+    const q = questions[idx];
+    if (idx === activeIndex) {
+      if (shouldOpenWorkbench && !q.versioned) openWorkbench();
       return;
     }
     if (activeIndex >= 0 && questions[activeIndex]) {
@@ -731,59 +732,21 @@
     }
     activeIndex = idx;
     renderQuestionPills();
-    loadQuestionIntoEditor(questions[activeIndex]);
+    loadQuestionIntoEditor(q);
     updateToolbarButtons();
-    if (shouldOpenWorkbench) openWorkbench();
+    if (q.versioned) closeWorkbench();
+    else if (shouldOpenWorkbench) openWorkbench();
   }
 
   function syncCurrentQuestionFromDOM() {
     if (activeIndex < 0 || !questions[activeIndex]) return;
     const q = questions[activeIndex];
+    if (q.versioned || q.published_at) return;
     q.title = (titleInput.value || "").trim() || "Untitled Question";
     q.description_markdown = markdownInput.value || "";
     q.function_name = (fnNameInput.value || "").trim() || "solve";
     if (fnRetTypeSelect) q.return_type = fnRetTypeSelect.value;
     syncTestCasesFromDOM();
-  }
-
-  if (addQPillBtn) {
-    addQPillBtn.addEventListener("click", () => {
-      if (activeIndex >= 0 && questions[activeIndex]) {
-        syncCurrentQuestionFromDOM();
-      }
-      const newIdx = questions.length + 1;
-      const newQ = {
-        id: null,
-        title: `Question ${newIdx}`,
-        description_markdown: "",
-        function_name: "solve",
-        return_type: "int",
-        takes_input: true,
-        parameters: [{ name: "nums", type: "list[int]" }],
-        starter_code: {},
-        test_cases: [
-          {
-            input_params: {},
-            input_data: "",
-            expected_output: "",
-            is_hidden: false,
-          },
-        ],
-        is_published: false,
-        question_mode: "function",
-      };
-      questions.push(newQ);
-      activeIndex = questions.length - 1;
-      renderQuestionPills();
-      loadQuestionIntoEditor(questions[activeIndex]);
-      openWorkbench();
-      updateToolbarButtons();
-      if (titleInput) {
-        titleInput.focus();
-        titleInput.select();
-      }
-      scheduleAutoSave();
-    });
   }
 
   if (deleteQuestionBtn) {
@@ -897,12 +860,12 @@
       if (activeIndex < 0 || !questions[activeIndex]) return;
       const q = questions[activeIndex];
 
-      if (!q.test_cases || q.test_cases.length === 0) {
+      if (!q.versioned && !q.test_cases?.length) {
         openWorkbench();
         alert("Please add at least one test case before publishing.");
         return;
       }
-      const hasEmptyOutput = q.test_cases.some(
+      const hasEmptyOutput = q.test_cases?.some(
         (tc) => !(tc.expected_output || "").trim(),
       );
       if (hasEmptyOutput) {
@@ -1005,6 +968,15 @@
       }
     });
   }
+
+  window.addEventListener("labcast:challenge-published", ({detail: question}) => {
+    questions.forEach((item) => { item.is_published = false; });
+    questions.push(question);
+    if (activeIndex < 0) activeIndex = questions.length - 1;
+    renderQuestionPills();
+    updateToolbarButtons();
+    checkActiveQuestionBanner();
+  });
 
   let pendingResults;
   let queuedResults = false;

@@ -7,7 +7,6 @@ Class lifecycle and the student join flow.
 Student sessions must own a current roster admission.
 """
 
-import json
 from datetime import datetime
 from typing import Any
 
@@ -45,6 +44,8 @@ from classes.models import (
     LabClass,
 )
 from config.room_events import authorize_events, event_channel, notify, session_event
+from exams.authoring import authoring_question
+from exams.contracts import CAPABILITIES
 from exams.models import Exam
 from security.models import BannedRoll
 from security.payloads import json_object
@@ -53,7 +54,13 @@ from .admission import (
     CLASS_SESSION as SESSION_KEY,
 )
 from .admission import remember_room, request_limited, room_membership, signaling_binding
-from .challenges import deliver_challenge, serialize_class_question, student_challenge
+from .challenges import (
+    LANGUAGES,
+    deliver_challenge,
+    publish_challenge,
+    serialize_class_question,
+    student_challenge,
+)
 from .feedback import Verdict
 from .submissions import record_attempt
 
@@ -179,15 +186,18 @@ class ClassDetailView(TeacherRequiredMixin, DetailView):
                 self.request, f"teacher-{self.request.user.pk}"
             )
 
-        questions = [
-            serialize_class_question(q, include_hidden=True)
-            for q in cls.questions.all().prefetch_related("test_cases")
-        ]
-        ctx["questions"] = questions
-        ctx["questions_data"] = questions
-        ctx["active_question"] = next((q for q in questions if q["is_published"]), None)
-        ctx["allowed_languages"] = ["python", "c", "cpp", "java"]
-        ctx["allowed_languages_json"] = json.dumps(ctx["allowed_languages"])
+            questions = list(cls.questions.prefetch_related("test_cases"))
+            ctx["questions_data"] = [
+                serialize_class_question(q, include_hidden=True)
+                for q in questions if q.definition is None or q.published_at
+            ]
+            ctx["has_legacy_questions"] = any(q.definition is None for q in questions)
+            ctx["definitions"] = [
+                authoring_question(q) for q in questions if q.definition is not None
+                and q.published_at is None
+            ]
+            ctx["capabilities"] = CAPABILITIES
+            ctx["allowed_languages"] = LANGUAGES
 
         if cls.status == ClassStatus.ENDED:
             attended_map = {a.roll_number: a for a in cls.attendance.all()}
@@ -517,17 +527,17 @@ class ClassJoinView(View):
                 sub = ClassQuestionSubmission.objects.filter(
                     attendance=attendance, question=active_q
                 ).first()
-                q_data = student_challenge(active_q)
+                q_data = {**student_challenge(active_q)}
                 if sub:
                     q_data["has_submitted"] = True
                     q_data["verdict"] = sub.verdict
+                    q_data["browser_check"] = sub.browser_check
                     q_data["submitted_code"] = sub.code
                     q_data["submitted_language"] = sub.language
                 context["active_question_data"] = q_data
             else:
                 context["active_question_data"] = None
-            context["allowed_languages"] = ["python", "c", "cpp", "java"]
-            context["allowed_languages_json"] = json.dumps(context["allowed_languages"])
+            context["allowed_languages"] = LANGUAGES
         response = render(request, self.template_name, context)
         if state == "joined":
             response["Cross-Origin-Opener-Policy"] = "same-origin"
@@ -641,6 +651,8 @@ class ClassQuestionAPI(TeacherRequiredMixin, View):
                     return JsonResponse(
                         {"error": "Published challenges are kept in class history."}, status=409,
                     )
+                if q.definition is not None:
+                    return JsonResponse({"error": "Use the practice question builder."}, status=409)
                 q.title = title
                 q.description_markdown = description_markdown
                 q.function_name = function_name
@@ -683,7 +695,9 @@ class ClassQuestionAPI(TeacherRequiredMixin, View):
 
     @transaction.atomic
     def delete(self, request, code):  # type: ignore[override]
-        cls = _teacher_class(request, code)
+        cls = get_object_or_404(
+            LabClass.objects.select_for_update(), code=code, teacher=request.user,
+        )
         try:
             payload = json_object(request)
         except ValueError:
@@ -698,6 +712,8 @@ class ClassQuestionAPI(TeacherRequiredMixin, View):
             return JsonResponse(
                 {"error": "Published challenges are kept in class history."}, status=409,
             )
+        if q.definition is not None:
+            return JsonResponse({"error": "Use the practice question builder."}, status=409)
         q.delete()
         return JsonResponse({"status": "ok"})
 
@@ -713,14 +729,9 @@ class ClassQuestionPublishAPI(TeacherRequiredMixin, View):
             if cls.status != ClassStatus.ACTIVE:
                 return JsonResponse({"error": "Start the class before publishing."}, status=409)
             q = get_object_or_404(ClassQuestion.objects.select_for_update(), lab_class=cls, pk=pk)
-            cls.questions.exclude(pk=q.pk).filter(is_published=True).update(is_published=False)
-            q.is_published = True
-            q.published_at = q.published_at or timezone.now()
-            q.save(update_fields=["is_published", "published_at"])
-            cls.challenge_revision += 1
-            cls.save(update_fields=["challenge_revision"])
-            pending = [False]
-            transaction.on_commit(lambda: deliver_challenge(cls.pk, pending))
+            if q.definition is not None and q.published_at is None:
+                return JsonResponse({"error": "Use the practice question builder."}, status=409)
+            pending = publish_challenge(cls, q)
 
         return JsonResponse(
             {

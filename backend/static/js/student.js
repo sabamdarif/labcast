@@ -251,6 +251,7 @@ function refreshChallenge(minimumRevision = challengeRevision) {
       if (question && state.submission) {
         question.has_submitted = true;
         question.verdict = state.submission.verdict;
+        question.browser_check = state.submission.browser_check;
         question.submitted_code = state.submission.code;
         question.submitted_language = state.submission.language;
       }

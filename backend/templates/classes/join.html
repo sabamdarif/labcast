@@ -139,6 +139,7 @@ Student class join and workspace view.
       </div>
     </div>
 
+    {% include "exams/_runtime_progress.html" %}
     <div id="monaco-host"></div>
 
     
@@ -277,6 +278,9 @@ Student class join and workspace view.
 <script src="{% static 'js/question_types.js' %}"></script>
 <script src="{% static 'js/leetcode_drawer.js' %}"></script>
 <script src="{% static 'js/test_evaluator.js' %}"></script>
+<script src="{% static 'js/exam_contract.js' %}"></script>
+<script src="{% static 'js/exam_runner.js' %}"></script>
+<script src="{% static 'js/exam_results.js' %}"></script>
 {% if not practice %}<script src="{% static 'js/student.js' %}"></script>{% endif %}
 <script src="{% runtime_assets_url %}vendor/monaco/vs/loader.js"></script>
 <script src="{% static 'js/editor.js' %}"></script>

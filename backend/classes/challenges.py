@@ -8,18 +8,41 @@ from typing import Any, cast
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db import transaction
+from django.utils import timezone
 from redis import Redis
 
 from broadcast.token import update_room_metadata
+from exams.contracts import CAPABILITIES, validate
 
 from .models import ClassQuestion, ClassStatus, LabClass
 
 logger = logging.getLogger(__name__)
 
 INLINE_CHALLENGE_BYTES = 16 * 1024
+LANGUAGES = tuple(CAPABILITIES["languages"])
+
+
+def practice_languages(question: ClassQuestion) -> list[str]:
+    return list((question.definition or {}).get("allowed_languages", LANGUAGES))
 
 
 def serialize_class_question(q: ClassQuestion, include_hidden: bool = False) -> dict[str, Any]:
+    summary = {
+        "id": q.pk,
+        "order": q.order,
+        "title": q.title,
+        "description_markdown": q.description_markdown,
+        "is_published": q.is_published,
+        "published_at": q.published_at.isoformat() if q.published_at else None,
+    }
+    if q.definition is not None:
+        if include_hidden:
+            return {**summary, "versioned": True}
+        languages = practice_languages(q)
+        return {
+            **summary, "allowed_languages": languages, "definition": validate(q, languages)[1],
+        }
     test_cases = []
     for tc in q.test_cases.all():
         if tc.is_hidden and not include_hidden:
@@ -35,17 +58,12 @@ def serialize_class_question(q: ClassQuestion, include_hidden: bool = False) -> 
             }
         )
     return {
-        "id": q.pk,
-        "order": q.order,
-        "title": q.title,
-        "description_markdown": q.description_markdown,
+        **summary,
         "function_name": q.function_name,
         "return_type": q.return_type,
         "takes_input": q.takes_input,
         "parameters": q.parameters,
         "starter_code": q.starter_code,
-        "is_published": q.is_published,
-        "published_at": q.published_at.isoformat() if q.published_at else None,
         "test_cases": test_cases,
     }
 
@@ -57,6 +75,18 @@ def student_challenge(question: ClassQuestion) -> dict[str, Any]:
         timeout=3600,
     )
     return cast(dict[str, Any], cached)
+
+
+def publish_challenge(cls: LabClass, question: ClassQuestion) -> list[bool]:
+    cls.questions.exclude(pk=question.pk).filter(is_published=True).update(is_published=False)
+    question.is_published = True
+    question.published_at = question.published_at or timezone.now()
+    question.save(update_fields=["is_published", "published_at"])
+    cls.challenge_revision += 1
+    cls.save(update_fields=["challenge_revision"])
+    pending = [False]
+    transaction.on_commit(lambda: deliver_challenge(cls.pk, pending))
+    return pending
 
 
 def sync_challenge(class_id: int) -> None:

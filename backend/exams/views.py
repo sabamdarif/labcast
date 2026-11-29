@@ -32,6 +32,7 @@ from config.room_events import authorize_events, event_channel, notify, session_
 from security.models import BannedRoll
 from security.payloads import csv_text, json_object
 
+from .authoring import authoring_question
 from .contracts import CAPABILITIES, VERSION, empty_definition, validate
 from .forms import ExamCreateForm
 from .models import (
@@ -173,15 +174,7 @@ class ExamBuilderView(TeacherRequiredMixin, DetailView):
         if exam.authoring_version == VERSION:
             ctx["capabilities"] = CAPABILITIES
             ctx["questions_data"] = [
-                {
-                    "id": question.pk,
-                    "key": str(question.client_key),
-                    "revision": question.revision,
-                    "title": question.title,
-                    "description_markdown": question.description_markdown,
-                    "definition": question.definition,
-                }
-                for question in exam.questions.all()
+                authoring_question(question) for question in exam.questions.all()
             ]
             return ctx
         questions = exam.questions.prefetch_related("test_cases").all()

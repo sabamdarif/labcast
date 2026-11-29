@@ -108,6 +108,7 @@
     onStdout,
     onStderr,
     onDone,
+    onRuntimeProgress,
   ) {
     const worker = getWorker();
     const id = ++_executionIdCounter;
@@ -146,6 +147,7 @@
 
     function handleMessage(e) {
       if (e.data.id !== id) return;
+      if (e.data.type === "progress") onRuntimeProgress?.(e.data.stage);
       if (e.data.type === "stdout" && typeof onStdout === "function") {
         onStdout(e.data.text);
       }
@@ -174,7 +176,7 @@
 
   function runAllTests(config) {
     const runId = ++_runId;
-    const { question, code, language, onProgress, onAllDone } = config;
+    const { question, code, language, onProgress, onAllDone, onRuntimeProgress } = config;
     const testCases = (question?.test_cases || []).filter((test) => !test.is_hidden);
     if (testCases.length === 0) {
       if (typeof onAllDone === "function") {
@@ -317,6 +319,7 @@
           currentIdx = runtimeError ? testCases.length : currentIdx + 1;
           runNext();
         },
+        onRuntimeProgress,
       );
     }
 

@@ -9,6 +9,9 @@ Teacher class detail view with broadcast controls, questions, and live roster.
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/leetcode_drawer.css' %}">
+{% if lab_class.status == "ACTIVE" %}
+<link rel="stylesheet" href="{% static 'css/exam_authoring.css' %}">
+{% endif %}
 {% endblock %}
 {% block content %}
 <a href="{% url 'batch-detail' lab_class.batch.pk %}" class="back-link">
@@ -172,37 +175,36 @@ Teacher class detail view with broadcast controls, questions, and live roster.
   </div>
 
   
-  <div class="card mb-2">
-    <div class="card-body flex flex-wrap items-center justify-between gap-1" style="padding: 0.75rem 1.25rem;">
-      <div class="flex items-center gap-1">
-        <i class="fa-solid fa-code text-primary"></i>
-        <div>
-          <span class="font-semibold text-sm">In-class coding practice</span>
-        </div>
-      </div>
-      <div class="flex items-center gap-1">
-        <div class="question-pills-row" id="challenge-pills-row"></div>
-        <button type="button" class="btn btn-xs btn-outline" id="btn-add-challenge-q" title="Add another challenge">
-          <i class="fa-solid fa-plus"></i> New
-        </button>
-        <button type="button" class="btn btn-xs btn-primary" id="btn-publish-active" style="display: none;">
-          <i class="fa-solid fa-paper-plane"></i> Publish to Students
-        </button>
-        <button type="button" class="btn btn-xs btn-outline btn-outline-danger" id="btn-withdraw-toolbar"
-          style="display: none;">
-          <i class="fa-solid fa-ban"></i> Withdraw
-        </button>
-        <button type="button" class="btn btn-xs btn-outline" id="btn-toggle-challenge-workbench" style="display: none;">
-          <i class="fa-solid fa-pen-to-square"></i> Open Question Editor
-        </button>
-      </div>
+  <div class="card mb-2" id="challenge-question-controls" hidden>
+    <div class="card-body flex flex-wrap items-center gap-1" style="padding: 0.75rem 1.25rem;">
+      <div class="question-pills-row" id="challenge-pills-row"></div>
+      <button type="button" class="btn btn-xs btn-primary" id="btn-publish-active" style="display: none;">
+        <i class="fa-solid fa-paper-plane"></i> Publish to Students
+      </button>
+      <button type="button" class="btn btn-xs btn-outline btn-outline-danger" id="btn-withdraw-toolbar"
+        style="display: none;">
+        <i class="fa-solid fa-ban"></i> Withdraw
+      </button>
+      <button type="button" class="btn btn-xs btn-outline" id="btn-toggle-challenge-workbench" style="display: none;">
+        <i class="fa-solid fa-pen-to-square"></i> Open Question Editor
+      </button>
     </div>
   </div>
 
   
-  <div id="question-workbench-card" class="card mb-3" style="display: none;">
-    {% include "exams/_question_builder_form.html" %}
-  </div>
+  {% if has_legacy_questions %}
+    <div id="question-workbench-card" class="card mb-3" style="display: none;">
+      {% include "exams/_question_builder_form.html" %}
+    </div>
+  {% endif %}
+  <section class="card" aria-labelledby="practice-builder-heading">
+    <div class="card-body">
+      <h2 id="practice-builder-heading" class="mb-2 text-base">Practice question builder</h2>
+      {% url 'classes:practice-definition' lab_class.code as save_url %}
+      {% url 'classes:publish-practice-definition' lab_class.code as publish_url %}
+      {% include "exams/_authoring.html" with classroom=True %}
+    </div>
+  </section>
 </div>
 {% endif %}
 
@@ -414,6 +416,9 @@ Teacher class detail view with broadcast controls, questions, and live roster.
 <script src="{% static 'js/room_events.js' %}"></script>
 <script src="{% static 'js/teacher.js' %}"></script>
 <script src="{% static 'js/teacher_questions.js' %}"></script>
+<script src="{% static 'js/exam_contract.js' %}"></script>
+<script src="{% static 'js/exam_runner.js' %}"></script>
+<script src="{% static 'js/exam_authoring.js' %}"></script>
 {% endif %}
 
 <script nonce="{{ csp_nonce }}">

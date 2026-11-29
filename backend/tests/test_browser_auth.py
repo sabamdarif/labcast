@@ -436,6 +436,98 @@ def test_practice_reuses_unchanged_checks_and_can_keep_editing(
     )
 
 
+@pytest.mark.parametrize("tested", [False, True])
+def test_class_practice_uses_exam_builder_and_runner(browser_teacher, browser_page, monkeypatch,
+                                                    tested):
+    from django.contrib.auth.hashers import make_password
+
+    from accounts.models import StudentAccount
+    from classes.models import Batch, ClassQuestionSubmission, LabClass
+
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    monkeypatch.setattr("classes.challenges.sync_challenge", lambda _room: None)
+    page, _, origin = browser_page
+    batch = Batch.objects.create(teacher=browser_teacher, name="Shared builder")
+    account = StudentAccount.objects.create(
+        email="practice@example.test", password=make_password(PASSWORD),
+    )
+    batch.students.create(roll_number="P01", name="Ada", email=account.email, account=account)
+    room = LabClass.objects.create(teacher=browser_teacher, batch=batch)
+    room.start()
+    sign_in(page, origin, browser_teacher)
+    class_url = origin + reverse("classes:detail", args=[room.code])
+    page.goto(class_url)
+    assert page.get_by_role("heading", name="Practice question builder", exact=True).is_visible()
+    assert not page.locator("#challenge-question-controls").is_visible()
+    add = page.get_by_role("button", name="Add question", exact=True)
+    publish = page.locator("#publish-definition")
+    assert add.evaluate("(button) => button.offsetTop === button.nextElementSibling.offsetTop")
+    assert add.evaluate("(button) => button.offsetLeft < button.nextElementSibling.offsetLeft")
+    add.click()
+    page.get_by_label("Question name").fill("Practice prompt")
+    page.get_by_label("Problem description (Markdown)").fill("Solve the practice question.")
+    allowed = page.get_by_role("group", name="Allowed languages")
+    for label in ("C", "C++", "Java"):
+        allowed.get_by_role("checkbox", name=label, exact=True).uncheck()
+    if tested:
+        page.get_by_role("radio", name="Class/function with tests").check()
+        page.get_by_role("radio", name="Function", exact=True).check()
+        page.get_by_label("Function name").fill("solve")
+        page.get_by_label("Type", exact=True).select_option("bool")
+        page.get_by_label("Value", exact=True).fill("false")
+    else:
+        page.get_by_role("radio", name="Simple output").check()
+    publish.click()
+    page.get_by_text("Published to students.", exact=True).wait_for()
+    assert page.locator("#challenge-question-controls").is_visible()
+    assert page.url == class_url
+    assert page.locator("#active-challenge-title").inner_text() == "Practice prompt"
+
+    with page.context.browser.new_context() as student_context:
+        student = student_context.new_page()
+        student.set_default_timeout(35_000)
+        student.goto(origin + reverse("classes:join", args=[room.code]))
+        student.locator("#student-email").fill(account.email)
+        student.locator("#student-password").fill(PASSWORD)
+        student.get_by_role("button", name="Sign in", exact=True).click()
+        student.locator(".monaco-editor").wait_for()
+        student.locator("#code-language").select_option("cpp")
+        student.locator("#btn-mode-challenge").click()
+        assert student.locator("#code-language").input_value() == "python"
+        if tested:
+            student.get_by_text("Case 1", exact=True).wait_for()
+            source = "def solve(): return False"
+        else:
+            student.get_by_label("Standard input (optional)").fill("practice")
+            source = "print(input().upper())"
+        student.evaluate("(source) => window.monacoInstance.setValue(source)", source)
+        run = student.locator("#btn-run-code")
+        if tested:
+            from playwright.sync_api import Route
+
+            transfers: list[Route] = []
+            asset = "**/pyodide.asm.wasm"
+            student.route(asset, lambda route: transfers.append(route))
+            with student.expect_request(asset):
+                run.click()
+            student.get_by_role("progressbar", name="Downloading runtime files…").wait_for()
+            run.click()
+            student.get_by_text("Run stopped.", exact=True).first.wait_for()
+            assert not student.locator("#runtime-progress").is_visible()
+            transfers[0].abort()
+            student.unroute(asset)
+        run.click()
+        student.locator("#result-case-detail", has_text="Case 1 · passed" if tested else "PRACTICE"
+                        ).wait_for()
+        assert not student.locator("#runtime-progress").is_visible()
+        student.locator("#btn-submit-solution").click()
+        student.get_by_text("Submitted · Pending review", exact=True).wait_for()
+        student.locator("#btn-mode-scratchpad").click()
+        assert student.locator("#code-language").input_value() == "cpp"
+    submission = ClassQuestionSubmission.objects.get(question__lab_class=room)
+    assert submission.browser_check == ("passed" if tested else "no_cases")
+
+
 def test_python_terminal_input_and_cancellation(browser_teacher, browser_page, monkeypatch):
     from django.contrib.auth.hashers import make_password
 

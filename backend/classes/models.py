@@ -335,13 +335,16 @@ class LabClass(models.Model):
 
 
 class ClassQuestion(models.Model):
-    """An interactive coding question authored during a live class broadcast."""
+    """A coding practice question for a live class and its history."""
 
     lab_class = models.ForeignKey(
         LabClass,
         on_delete=models.CASCADE,
         related_name="questions",
     )
+    client_key = models.UUIDField(null=True, blank=True, unique=True, editable=False)
+    revision = models.PositiveIntegerField(default=1)
+    definition = models.JSONField(null=True, blank=True)
     order = models.PositiveIntegerField(default=1)
     title = models.CharField(max_length=255)
     description_markdown = models.TextField(help_text="Problem statement in Markdown format.")

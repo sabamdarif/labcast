@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-// Inline authoring with independent language drafts and revision-aware publishing.
+// Author exam and practice questions with independent language drafts.
 
 (() => {
   const root = document.getElementById("exam-author");
@@ -9,6 +9,8 @@
   const capabilities = read("exam-capabilities");
   const languages = read("exam-languages");
   const questions = read("exam-questions");
+  const classroom = root.dataset.classroom === "true";
+  const questionLanguages = (question) => question.definition.allowed_languages ?? languages;
   const editor = document.getElementById("definition-editor");
   const list = document.getElementById("definition-list");
   const add = document.getElementById("add-definition");
@@ -180,7 +182,9 @@
   });
 
   function renderLanguage() {
-    editor.append(radios("language", "Language", language, languages.map((key) => [
+    const selected = questionLanguages(active);
+    if (!selected.includes(language)) language = selected[0];
+    editor.append(radios("language", "Language", language, selected.map((key) => [
       key, capabilities.languages[key].label,
     ]), (value) => {
       language = value;
@@ -419,6 +423,7 @@
 
   function render(focusPath) {
     renderList();
+    publish.disabled = busy || (classroom && !active);
     editor.replaceChildren();
     editor.hidden = !active;
     if (!active) return;
@@ -473,7 +478,32 @@
     markdownBox.append(toolbar, writePane, preview);
     markdown.append(markdownBox);
     selectMarkdownTab(0);
-    editor.append(title, markdown, radios("mode", "Question type", question.definition.mode, [
+    editor.append(title, markdown);
+    if (classroom) {
+      const selected = questionLanguages(question);
+      const group = node("fieldset");
+      group.append(node("legend", "Allowed languages"));
+      const choices = node("div", "", {class: "exam-author-options"});
+      for (const value of languages) {
+        const label = node("label");
+        const input = node("input", "", {type: "checkbox", id: "practice-language-" + value});
+        input.checked = selected.includes(value);
+        input.disabled = input.checked && selected.length === 1;
+        input.addEventListener("change", () => {
+          const allowed_languages = languages.filter((key) => key === value
+            ? input.checked : selected.includes(key));
+          question.definition.allowed_languages = allowed_languages;
+          edit({allowed_languages});
+          render();
+          document.getElementById(input.id).focus();
+        });
+        label.append(input, document.createTextNode(capabilities.languages[value].label));
+        choices.append(label);
+      }
+      group.append(choices);
+      editor.append(group);
+    }
+    editor.append(radios("mode", "Question type", question.definition.mode, [
       ["simple", "Simple output"], ["tested", "Class/function with tests"],
     ], (mode) => {
       question.definition.mode = mode;
@@ -495,14 +525,14 @@
           await request(root.dataset.save, {key: question.key, revision: question.revision}, "DELETE");
         }
         questions.splice(questions.indexOf(question), 1);
-        active = questions[0] || appendBlank();
+        active = questions[0] || (classroom ? undefined : appendBlank());
       } catch (error) {
         showFailure(error);
         return;
       } finally {
         busy = false;
         root.inert = false;
-        publish.disabled = false;
+        publish.disabled = classroom && !active;
       }
       render("title");
     }, "text"));
@@ -559,7 +589,7 @@
 
   function queuePlaceholder() {
     const question = questions[0];
-    if (!question.id && !pending.has(question)) edit({title: ""}, "base", question);
+    if (question && !question.id && !pending.has(question)) edit({title: ""}, "base", question);
   }
 
   add.addEventListener("click", () => {
@@ -570,7 +600,7 @@
   });
 
   publish.addEventListener("click", async () => {
-    if (busy) return;
+    if (busy || (classroom && !active)) return;
     busy = true;
     publish.disabled = true;
     root.inert = true;
@@ -578,14 +608,16 @@
     try {
       queuePlaceholder();
       await save();
-      const snapshot = {questions: questions.map((question) => [question.id, question.revision]), languages};
+      const selected = classroom ? [active] : questions;
+      const allowed = classroom ? questionLanguages(active) : languages;
+      const snapshot = {questions: selected.map((question) => [question.id, question.revision]), languages: allowed};
       const check = await request(root.dataset.publish, {...snapshot, validate_only: true});
       if (check.errors) {
         found = check.errors;
         return;
       }
-      for (const question of questions.filter((q) => q.definition.mode === "tested")) {
-        for (const lang of languages) {
+      for (const question of selected.filter((q) => q.definition.mode === "tested")) {
+        for (const lang of allowed) {
           const config = question.definition.languages[lang];
           if (config.starter === null) continue;
           status.textContent = "Checking " + capabilities.languages[lang].label + " starter…";
@@ -601,13 +633,21 @@
       }
       const answer = await request(root.dataset.publish, snapshot);
       if (answer.errors) found = answer.errors;
-      else location.assign(answer.redirect);
+      else if (classroom) {
+        questions.splice(questions.indexOf(active), 1);
+        active = questions[0];
+        window.dispatchEvent(new CustomEvent("labcast:challenge-published", {detail: answer.question}));
+        render();
+        status.textContent = answer.delivery_pending
+          ? "Published. LabCast is retrying delivery to connected students."
+          : "Published to students.";
+      } else location.assign(answer.redirect);
     } catch (error) {
       showFailure(error);
     } finally {
       busy = false;
       root.inert = false;
-      publish.disabled = false;
+      publish.disabled = classroom && !active;
       if (found) showErrors(found);
     }
   });
@@ -615,6 +655,6 @@
   window.addEventListener("beforeunload", (event) => {
     if (pending.size) event.preventDefault();
   });
-  active ||= appendBlank();
+  if (!classroom) active ||= appendBlank();
   render();
 })();

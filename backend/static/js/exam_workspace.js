@@ -26,20 +26,7 @@
   let versionedRun;
 
   function markers(notes = []) {
-    const model = monacoInstance?.getModel();
-    if (!model) return;
-    monaco.editor.setModelMarkers(model, "exam-runtime", notes.filter(
-      (note) => note.line > 0 && note.line <= model.getLineCount(),
-    ).map((note) => {
-      const column = Math.max(1, Math.min(note.column || 1, model.getLineMaxColumn(note.line)));
-      return {
-        message: note.message,
-        severity: note.severity === "error" ? monaco.MarkerSeverity.Error :
-          note.severity === "warning" ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Info,
-        startLineNumber: note.line, endLineNumber: note.line,
-        startColumn: column, endColumn: column + 1,
-      };
-    }));
+    window.ExamResults.markers(monacoInstance?.getModel(), notes);
   }
 
   function versionedLabel() {
@@ -55,13 +42,6 @@
     if (tabResultsBtn) tabResultsBtn.lastChild.textContent = tested ? " Test Result" : " Console";
   }
 
-  function checkLabel(result, config) {
-    if (result.message) return result.message;
-    if (!config) return "Run complete";
-    return result.cases.filter((item) => item.status === "passed").length
-      + "/" + config.cases.length + " passed";
-  }
-
   async function runVersioned(question, language, source) {
     const config = window.ExamResults.contract(question, language);
     const key = ++activeExecutionId;
@@ -69,29 +49,29 @@
     markers();
     window.switchDrawerTab("results");
     clearResultsDrawer();
-    runStatus.textContent = "Preparing local runtime…";
+    resultStatusBanner.textContent = "";
+    runStatus.textContent = "";
+    window.ExamResults.showProgress("starting");
     runBtn.textContent = "Stop";
     submitBtn.disabled = true;
     versionedRun = window.ExamRunner.run(window.RUNTIME_ASSETS_URL, {
       language, source, config, stdin: standardInput.get(question.id) || "",
-    }, (phase) => {
-      if (key === activeExecutionId) runStatus.textContent = phase === "run" ? "Running…" :
-        phase === "compile" ? "Checking code…" : "Preparing case…";
+    }, (phase, transfer) => {
+      if (key === activeExecutionId) window.ExamResults.showProgress(phase, transfer);
     });
     const result = await versionedRun.promise;
     if (key !== activeExecutionId) return;
     versionedRun = null;
     isExecuting = false;
+    window.ExamResults.hideProgress();
     versionedLabel();
     submitBtn.disabled = isSessionLocked;
-    runStatus.textContent = checkLabel(result, config);
+    runStatus.textContent = window.ExamResults.summary(result, config);
     resultStatusBanner.textContent = runStatus.textContent;
     window.ExamResults.show(resultCaseTabsContainer, resultCaseDetail, result, config);
     markers(result.diagnostics);
     if (!config || result.status === "cancelled" || !source.trim()) return;
-    const browserCheck = result.status === "passed" ? "passed" :
-      result.status === "failed" && result.cases.every((item) =>
-        ["passed", "failed"].includes(item.status)) ? "failed" : "error";
+    const browserCheck = window.ExamResults.browserCheck(result);
     versionedResults.set(question.id, {source, language, status: browserCheck});
     const saved = dirty.get(question.id) || {code: question.submitted_code, language: question.submitted_language};
     if (saved.code === source && saved.language === language) {
@@ -428,6 +408,7 @@
       versionedRun.cancel();
       if (reason === "user-click" || reason === "interrupted") return;
       versionedRun = null;
+      window.ExamResults.hideProgress();
     }
     activeExecutionId++;
     isExecuting = false;
@@ -674,8 +655,7 @@
 
   function getQuestionStarterCode(q, lang) {
     if (q.definition) {
-      const config = window.ExamResults.contract(q, lang);
-      return config?.starter ?? window.ExamContract.starter(lang, config);
+      return window.ExamResults.starter(q, lang);
     }
     if (q.starter_code && q.starter_code[lang]) {
       return q.starter_code[lang];
@@ -1166,11 +1146,9 @@
     submitBtn.disabled = true;
     runStatus.textContent = "Checking visible tests…";
     try {
-      const stored = versionedResults.get(q.id);
-      const check = q.definition ? {status: !window.ExamResults.tested(q) ? "no_cases" :
-        stored?.source === source.code && stored.language === source.language ? stored.status :
-          q.submitted_code === source.code && q.submitted_language === source.language
-            ? q.browser_check : "unchecked"}
+      const check = q.definition ? {status: window.ExamResults.currentCheck(
+        q, source.code, source.language, versionedResults.get(q.id),
+      )}
         : await evaluator.checkSource(q, source.code, source.language);
       if (evaluator.needsConfirmation(check) && !await evaluator.confirmSubmission(
         "Your current answer has no passing check. Submit anyway?",

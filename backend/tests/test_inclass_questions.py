@@ -5,6 +5,7 @@ import json
 from uuid import uuid4
 
 import pytest
+from django.test import Client
 from django.urls import reverse
 
 from accounts.models import User
@@ -148,6 +149,57 @@ def test_class_question_permissions(client, other_teacher, active_class):
         content_type="application/json",
     )
     assert resp_post.status_code == 404
+
+
+@pytest.mark.django_db
+def test_typed_practice_publishes_the_selected_language(student_client, teacher, active_class):
+    student, _ = student_client
+    teacher_client = Client()
+    teacher_client.force_login(teacher)
+    code = active_class.code
+    save_url = reverse("classes:practice-definition", args=[code])
+    publish_url = reverse("classes:publish-practice-definition", args=[code])
+    key = str(uuid4())
+
+    def save(revision, **patch):
+        return teacher_client.post(
+            save_url, {"key": key, "revision": revision, "patch": patch},
+            content_type="application/json",
+        )
+
+    draft = save(0, title="Return false", description_markdown="Return false.",
+                 mode="tested", allowed_languages=["python"]).json()
+    question_id = draft["id"]
+
+    def publish(revision):
+        return teacher_client.post(
+            publish_url, {"questions": [[question_id, revision]], "languages": ["python"]},
+            content_type="application/json",
+        )
+
+    assert publish(draft["revision"]).status_code == 422
+    legacy_url = reverse("classes:question-publish-api", args=[code, question_id])
+    assert teacher_client.post(legacy_url).status_code == 409
+    config = {
+        "style": "function", "class_name": "", "call_name": "solve", "constructor": [],
+        "arguments": [], "outputs": [{"id": "value", "name": "", "type": "bool"}],
+        "cases": [{"value": "false"}], "starter": None,
+    }
+    updated = save(draft["revision"], language=["python", config]).json()
+    assert publish(draft["revision"]).status_code == 409
+    assert publish(updated["revision"]).status_code == 200
+    assert save(updated["revision"], title="Edited").status_code == 409
+
+    state = student.get(reverse("classes:active-question-api", args=[code])).json()
+    question = state["question"]
+    assert question["allowed_languages"] == ["python"]
+    assert question["definition"]["languages"]["python"]["cases"] == [{"value": False}]
+    submit_url = reverse("classes:question-submit-api", args=[code, question_id])
+    attempt = {"code": "def solve(): return False", "language": "java",
+               "browser_check": "passed", "request_id": str(uuid4())}
+    assert student.post(submit_url, attempt, content_type="application/json").status_code == 400
+    attempt["language"] = "python"
+    assert student.post(submit_url, attempt, content_type="application/json").status_code == 200
 
 
 @pytest.mark.django_db

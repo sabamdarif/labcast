@@ -171,8 +171,23 @@ def test_browser_tested_submission(language, source, browser_teacher, browser_pa
     assert testcase_tabs.get_by_role("tab", name="Case 2").get_attribute("aria-selected") == "true"
     assert page.locator("#testcase-params-display .leetcode-box").inner_text() == "false"
     page.evaluate("(source) => window.monacoInstance.setValue(source)", source)
-    page.get_by_role("button", name="Run tests").click()
+    run = page.get_by_role("button", name="Run tests")
+    if language == "python":
+        from playwright.sync_api import Route
+
+        transfers: list[Route] = []
+        asset = "**/pyodide.asm.wasm"
+        page.route(asset, lambda route: transfers.append(route))
+        with page.expect_request(asset):
+            run.click()
+        page.get_by_role("progressbar", name="Downloading runtime files…").wait_for()
+        page.locator("#runtime-progress-bytes", has_text="loaded").wait_for()
+        transfers[0].continue_()
+        page.unroute(asset)
+    else:
+        run.click()
     page.get_by_text("Case 1 · passed").wait_for()
+    assert not page.locator("#runtime-progress").is_visible()
     result_tabs = page.locator("#result-case-tabs-container")
     result_tabs.get_by_role("tab", name="Case 2 · passed").click()
     page.get_by_text("Case 2 · passed", exact=True).wait_for()

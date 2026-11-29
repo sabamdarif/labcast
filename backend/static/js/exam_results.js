@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-// Render typed case tabs, value blocks, and runner diagnostics in the exam drawer.
+// Display local run progress and typed results in exam and practice workspaces.
 
 (() => {
   function append(parent, tag, label, value) {
@@ -77,6 +77,89 @@
 
   const tested = (question) => question.definition.mode === "tested";
   const contract = (question, language) => tested(question) ? question.definition.languages[language] : null;
+  function starter(question, language) {
+    const config = contract(question, language);
+    return config?.starter ?? window.ExamContract.starter(language, config);
+  }
+
+  function summary(result, config) {
+    if (result.message) return result.message;
+    if (!config) return "Run complete";
+    return result.cases.filter((item) => item.status === "passed").length
+      + "/" + config.cases.length + " passed";
+  }
+
+  function browserCheck(result) {
+    if (result.status === "passed") return "passed";
+    return result.status === "failed" && result.cases.every((item) =>
+      ["passed", "failed"].includes(item.status)) ? "failed" : "error";
+  }
+
+  function currentCheck(question, source, language, stored) {
+    if (!tested(question)) return "no_cases";
+    if (stored?.source === source && stored.language === language) return stored.status;
+    if (question.submitted_code === source && question.submitted_language === language) {
+      return question.browser_check || "unchecked";
+    }
+    return "unchecked";
+  }
+
+  const progressLabels = {
+    starting: "Starting local runner…",
+    download: "Downloading runtime files…",
+    initialize: "Initializing WebAssembly…",
+    compile: "Compiling code…",
+    setup: "Preparing test case…",
+    run: "Running code…",
+  };
+
+  function formatSize(bytes) {
+    return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB"
+      : Math.floor(bytes / 1024) + " KB";
+  }
+
+  function showProgress(phase, transfer) {
+    const panel = document.getElementById("runtime-progress");
+    const stage = document.getElementById("runtime-progress-stage");
+    const bytes = document.getElementById("runtime-progress-bytes");
+    const track = document.getElementById("runtime-progress-track");
+    const label = progressLabels[phase] ?? phase;
+    if (stage.textContent !== label) stage.textContent = label;
+    if (transfer?.total > 0) {
+      const percent = Math.min(100, Math.floor(100 * transfer.received / transfer.total));
+      track.setAttribute("aria-valuenow", percent);
+      track.style.setProperty("--runtime-progress-width", percent + "%");
+      bytes.textContent = percent + "% · " + formatSize(transfer.received)
+        + " of " + formatSize(transfer.total);
+    } else {
+      track.removeAttribute("aria-valuenow");
+      track.style.removeProperty("--runtime-progress-width");
+      bytes.textContent = transfer?.received ? formatSize(transfer.received) + " loaded" : "";
+    }
+    panel.hidden = false;
+  }
+
+  function hideProgress() {
+    document.getElementById("runtime-progress").hidden = true;
+  }
+
+  function markers(model, notes = []) {
+    if (!model) return;
+    const {editor, MarkerSeverity} = window.monaco;
+    editor.setModelMarkers(model, "exam-runtime", notes.filter(
+      (note) => note.line > 0 && note.line <= model.getLineCount(),
+    ).map((note) => {
+      const column = Math.max(1, Math.min(note.column || 1, model.getLineMaxColumn(note.line)));
+      return {
+        message: note.message,
+        severity: note.severity === "error" ? MarkerSeverity.Error :
+          note.severity === "warning" ? MarkerSeverity.Warning : MarkerSeverity.Info,
+        startLineNumber: note.line, endLineNumber: note.line,
+        startColumn: column, endColumn: column + 1,
+      };
+    }));
+  }
+
   function showCases(tabs, target, question, language, stdin) {
     caseTabs(tabs, target, [], () => {});
     const config = contract(question, language);
@@ -132,5 +215,8 @@
     }
   }
 
-  window.ExamResults = {contract, show, showCases, tested};
+  window.ExamResults = {
+    browserCheck, contract, currentCheck, hideProgress, markers, show, showCases, showProgress,
+    starter, summary, tested,
+  };
 })();

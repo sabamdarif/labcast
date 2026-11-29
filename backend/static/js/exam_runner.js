@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-// Supply local assets to the isolated exam worker and enforce run deadlines.
+// Stream local assets into the isolated runner and track progress and deadlines.
 
 (() => {
   const roots = {
@@ -35,9 +35,11 @@
     let consoleOutput = {};
     let ready;
     let preparing;
+    let downloading;
     let remaining;
     let timeout;
     let deadline;
+    let progressFrame;
     let runningCase = false;
     let finish;
     const promise = new Promise((resolve) => {
@@ -46,6 +48,7 @@
         abort.abort();
         clearTimeout(timeout);
         clearTimeout(deadline);
+        cancelAnimationFrame(progressFrame);
         window.removeEventListener("message", receive);
         iframe.remove();
         const pending = job.config?.cases?.slice(cases.length) || [];
@@ -61,7 +64,8 @@
         clearTimeout(timeout);
         timeout = setTimeout(() => finish({status: "timeout", message}), ms);
       }
-      preparing = () => reportTimer(preparationLimit, "Exam runtime setup timed out.");
+      preparing = () => reportTimer(preparationLimit, "Local runtime setup timed out.");
+      downloading = () => reportTimer(preparationLimit, "Runtime download stalled. Try running again.");
       remaining = () => reportTimer(executionLimit, "Program execution timed out.");
       preparing();
       window.addEventListener("message", receive);
@@ -96,17 +100,57 @@
       }
     }
 
+    // Fetch decodes compressed assets, so only uncompressed response lengths describe the stream.
     async function prepare() {
       const paths = [
         "js/workers/exam_worker.js", "js/workers/exam_harness.js", "js/exam_contract.js",
         ...(roots[job.language] || []).map((name) => "vendor/compilers/" + name),
       ];
-      const entries = await Promise.all(paths.map(async (path) => {
+      const transfers = paths.map((path) => ({path, received: 0, total: null}));
+      let lastActivity = performance.now();
+      function reportDownload() {
+        progressFrame = undefined;
+        const received = transfers.reduce((sum, item) => sum + item.received, 0);
+        const total = transfers.every((item) => item.total !== null)
+          ? transfers.reduce((sum, item) => sum + item.total, 0) : null;
+        onUpdate("download", {received, total});
+      }
+      function downloadActivity() {
+        if (abort.signal.aborted) return;
+        const now = performance.now();
+        if (now - lastActivity >= 200) {
+          lastActivity = now;
+          downloading();
+        }
+        progressFrame ??= requestAnimationFrame(reportDownload);
+      }
+      downloading();
+      reportDownload();
+      const entries = await Promise.all(transfers.map(async (transfer) => {
+        const {path} = transfer;
         const response = await fetch(base + path, {signal: abort.signal, credentials: "omit"});
-        if (!response.ok) throw new Error("Could not load the local " + job.language + " runtime.");
-        return [path, await response.arrayBuffer()];
+        if (!response.ok || !response.body) {
+          throw new Error("Could not load the local " + job.language + " runtime.");
+        }
+        const encoding = response.headers.get("Content-Encoding");
+        const length = Number(response.headers.get("Content-Length"));
+        if ((!encoding || encoding === "identity") && length > 0) transfer.total = length;
+        downloadActivity();
+        const body = response.body.pipeThrough(new TransformStream({
+          transform(chunk, controller) {
+            transfer.received += chunk.byteLength;
+            downloadActivity();
+            controller.enqueue(chunk);
+          },
+        }));
+        const bytes = await new Response(body).arrayBuffer();
+        transfer.total = bytes.byteLength;
+        return [path, bytes];
       }));
       if (abort.signal.aborted) return;
+      cancelAnimationFrame(progressFrame);
+      preparing();
+      onUpdate("initialize");
       iframe.contentWindow.postMessage({
         type: "start", job, assets: Object.fromEntries(entries), base: new URL(base, location.href).href,
       }, "*", entries.map(([, bytes]) => bytes));
