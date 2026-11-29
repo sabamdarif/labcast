@@ -242,6 +242,10 @@ class ReviewGroup:
         if not self.is_exam:
             fields.append("legacy_feedback")
         self.answers = {row["question_id"]: row for row in attempts.values(*fields)}
+        self._sync_summary()
+        self.token = self._build_token()
+
+    def _sync_summary(self):
         self.pending = sum(row["verdict"] == Verdict.PENDING for row in self.answers.values())
         self.correct = sum(row["verdict"] == Verdict.CORRECT for row in self.answers.values())
         self.first_pending_question_id = next(
@@ -253,7 +257,13 @@ class ReviewGroup:
             None,
         )
         self.ready = self.ended and bool(self.answers) and not self.pending
-        self.token = self._build_token()
+
+    def set_verdict(self, question_id, verdict):
+        row = self.answers[question_id]
+        row["verdict"] = verdict
+        if not self.is_exam:
+            row["legacy_feedback"] = False
+        self._sync_summary()
 
     def _build_token(self):
         return salted_hmac("submission-review", str((
@@ -462,9 +472,24 @@ def _save_review(request, group):
                 answer.legacy_feedback = False
                 fields.append("legacy_feedback")
             answer.save(update_fields=fields)
+            group.set_verdict(question.pk, action)
             group.set_publication(False)
             kind = "exam" if group.is_exam else "class"
             notify(event_channel(kind, group.room.pk, "teacher"))
+        if wants_json:
+            return JsonResponse({
+                "verdict": action,
+                "verdict_label": Verdict(action).label,
+                "marks": marks(
+                    len(group.answers), group.pending, group.correct, len(group.questions),
+                    visible=True,
+                ),
+                "token": group.token,
+                "published": group.published,
+                "ready": group.ready,
+                "ended": group.ended,
+                "first_pending_question_id": group.first_pending_question_id,
+            })
     elif action in ("comment", "edit_comment", "delete_comment"):
         return _save_comment_action(request, group, answer, action, wants_json=wants_json)
     else:

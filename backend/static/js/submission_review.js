@@ -21,7 +21,133 @@
   const runButton = document.getElementById("review-run");
   const pubState = document.getElementById("review-publication-state");
   const pubHint = document.getElementById("review-publish-hint");
+  const host = document.getElementById("review-editor");
+  const verdictForm = document.querySelector(".review-actions");
   let attentionTimer = null;
+
+  function syncPublicationState(payload) {
+    if (!payload?.token) return;
+    if (host) host.dataset.token = payload.token;
+    for (const input of document.querySelectorAll('input[name="token"]')) {
+      input.value = payload.token;
+    }
+    if (pubHint && !payload.first_pending_question_id) {
+      pubHint.hidden = true;
+    }
+    if (!pubState || payload.published || !payload.ended) return;
+    const existingBtn = pubState.querySelector('button[value="publish"]');
+    if (existingBtn) {
+      if (payload.first_pending_question_id) {
+        existingBtn.dataset.pendingQuestion = String(payload.first_pending_question_id);
+      } else {
+        delete existingBtn.dataset.pendingQuestion;
+      }
+      return;
+    }
+    const csrfToken =
+      verdictForm?.querySelector('input[name="csrfmiddlewaretoken"]')?.value
+      || host?.dataset.csrf
+      || "";
+    const form = document.createElement("form");
+    form.method = "post";
+    form.id = "review-publish-form";
+    for (const [name, value] of [
+      ["csrfmiddlewaretoken", csrfToken],
+      ["token", payload.token],
+    ]) {
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = name;
+      input.value = value;
+      form.append(input);
+    }
+    const btn = document.createElement("button");
+    btn.type = "submit";
+    btn.className = "btn btn-primary btn-sm";
+    btn.id = "review-publish-btn";
+    btn.name = "action";
+    btn.value = "publish";
+    btn.textContent = "Publish results";
+    if (payload.first_pending_question_id) {
+      btn.dataset.pendingQuestion = String(payload.first_pending_question_id);
+    }
+    form.append(btn);
+    pubState.replaceChildren(form);
+  }
+
+  function syncVerdictUI(payload) {
+    if (verdictForm) {
+      verdictForm
+        .querySelector('button[value="correct"]')
+        ?.classList.toggle("is-selected-correct", payload.verdict === "correct");
+      verdictForm
+        .querySelector('button[value="incorrect"]')
+        ?.classList.toggle("is-selected-incorrect", payload.verdict === "incorrect");
+      verdictForm.classList.remove("is-verdict-attention");
+    }
+    const statusPill = document.querySelector(".review-status-pill");
+    if (statusPill && payload.verdict_label) {
+      statusPill.textContent = payload.verdict_label;
+      statusPill.dataset.verdict = payload.verdict_label.toLowerCase();
+    }
+    const activeLink = document.querySelector('.review-question-list a[aria-current="page"]');
+    if (activeLink && payload.verdict_label) {
+      activeLink.dataset.verdict = payload.verdict_label.toLowerCase();
+      const status = activeLink.querySelector(".review-question-status");
+      if (status) status.textContent = payload.verdict_label;
+    }
+    const marksEl = document.querySelector(".review-marks");
+    if (marksEl && payload.marks) {
+      marksEl.textContent = `Marks: ${payload.marks}`;
+    }
+    syncPublicationState(payload);
+  }
+
+  if (verdictForm) {
+    verdictForm.addEventListener("submit", async (event) => {
+      const submitter = event.submitter;
+      const action = submitter?.value;
+      if (action !== "correct" && action !== "incorrect") return;
+      event.preventDefault();
+      if (verdictForm.dataset.saving === "1") return;
+      verdictForm.dataset.saving = "1";
+      const buttons = Array.from(verdictForm.querySelectorAll('button[name="action"]'));
+      for (const btn of buttons) {
+        btn.disabled = true;
+      }
+      submitter?.setAttribute("aria-busy", "true");
+      if (pubHint) pubHint.hidden = true;
+      try {
+        const body = new FormData(verdictForm);
+        body.set("action", action);
+        const csrfToken = body.get("csrfmiddlewaretoken") || "";
+        const response = await fetch(window.location.href, {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "X-CSRFToken": String(csrfToken),
+          },
+          body,
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(payload.error || "Could not save verdict.");
+        }
+        syncVerdictUI(payload);
+      } catch (error) {
+        if (pubHint) {
+          pubHint.textContent = error.message || "Could not save verdict. Reload and try again.";
+          pubHint.hidden = false;
+        }
+      } finally {
+        delete verdictForm.dataset.saving;
+        for (const btn of buttons) {
+          btn.disabled = false;
+        }
+        submitter?.removeAttribute("aria-busy");
+      }
+    });
+  }
 
   function highlightVerdictButtons() {
     const actions = document.querySelector(".review-actions");
@@ -104,7 +230,6 @@
     });
   }
 
-  const host = document.getElementById("review-editor");
   let editor = null;
 
   const drawer = document.getElementById("review-console-drawer");
@@ -222,50 +347,6 @@
       }
       entry.card.remove();
       zones.delete(entry);
-    }
-
-    function syncPublicationState(payload) {
-      if (!payload?.token) return;
-      hostElement.dataset.token = payload.token;
-      for (const input of document.querySelectorAll('input[name="token"]')) {
-        input.value = payload.token;
-      }
-      const pubContainer = document.getElementById("review-publication-state");
-      if (!pubContainer || payload.published || !payload.ended) return;
-      const existingBtn = pubContainer.querySelector('button[value="publish"]');
-      if (existingBtn) {
-        if (payload.first_pending_question_id) {
-          existingBtn.dataset.pendingQuestion = String(payload.first_pending_question_id);
-        } else {
-          delete existingBtn.dataset.pendingQuestion;
-        }
-        return;
-      }
-      const form = document.createElement("form");
-      form.method = "post";
-      form.id = "review-publish-form";
-      for (const [name, value] of [
-        ["csrfmiddlewaretoken", hostElement.dataset.csrf || ""],
-        ["token", payload.token],
-      ]) {
-        const input = document.createElement("input");
-        input.type = "hidden";
-        input.name = name;
-        input.value = value;
-        form.append(input);
-      }
-      const btn = document.createElement("button");
-      btn.type = "submit";
-      btn.className = "btn btn-primary btn-sm";
-      btn.id = "review-publish-btn";
-      btn.name = "action";
-      btn.value = "publish";
-      btn.textContent = "Publish results";
-      if (payload.first_pending_question_id) {
-        btn.dataset.pendingQuestion = String(payload.first_pending_question_id);
-      }
-      form.append(btn);
-      pubContainer.replaceChildren(form);
     }
 
     async function postCommentAction(fields) {

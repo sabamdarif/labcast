@@ -609,7 +609,37 @@ def test_exam_review_groups_answers_and_hides_unpublished_results(classroom):
     assert len(deleted.json()["comments"]) == 2
     assert save_review(operator, review, "publish").status_code == 302
     assert len(student.get(result).context["editor_data"]["comments"]) == 2
-    assert save_review(operator, review, "incorrect").status_code == 302
+    published_review = operator.get(review)
+    json_incorrect = operator.post(
+        review,
+        {
+            "action": "incorrect",
+            "token": published_review.context["token"],
+            "answer": published_review.context["answer"].pk,
+        },
+        headers={"Accept": "application/json"},
+    )
+    assert json_incorrect.status_code == 200
+    assert json_incorrect.json() == {
+        "verdict": "incorrect",
+        "verdict_label": "Incorrect",
+        "marks": "0 / 3",
+        "token": json_incorrect.json()["token"],
+        "published": False,
+        "ready": True,
+        "ended": True,
+        "first_pending_question_id": None,
+    }
+    assert json_incorrect.json()["token"] != published_review.context["token"]
+    assert operator.post(
+        review,
+        {
+            "action": "correct",
+            "token": published_review.context["token"],
+            "answer": published_review.context["answer"].pk,
+        },
+        headers={"Accept": "application/json"},
+    ).status_code == 409
     assert student.get(result).context["editor_data"]["comments"] == []
     assert student.get(dashboard).context["exam_rows"][0][1] == "Pending"
 
