@@ -1,0 +1,234 @@
+/* SPDX-License-Identifier: MIT
+ * SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+ * Layout and field feedback for the exam author. */
+
+.exam-author-heading,
+.exam-author-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.exam-author {
+  display: grid;
+  grid-template-columns: minmax(11rem, 16rem) minmax(0, 52rem);
+  align-items: start;
+  gap: clamp(1rem, 3vw, 2rem);
+}
+
+.exam-author nav {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.75rem;
+}
+
+.exam-author nav button {
+  justify-content: start;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.exam-author nav [aria-current="true"] {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+
+#definition-editor {
+  display: grid;
+  gap: 1rem;
+  background: var(--surface-container-low);
+  padding: clamp(1rem, 3vw, 2rem);
+  border-radius: var(--shape-lg);
+}
+
+#definition-editor[hidden] { display: none; }
+
+#definition-editor fieldset {
+  display: grid;
+  min-inline-size: 0;
+  gap: 0.65rem;
+  padding: 0.75rem;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--shape-md);
+}
+
+#definition-editor legend { padding-inline: 0.25rem; }
+
+.exam-author-field {
+  display: grid;
+  gap: 0.35rem;
+  min-inline-size: 0;
+  scroll-margin-block: 5rem;
+}
+
+.exam-author-field :is(input:not([type="radio"], [type="checkbox"]), select, textarea) {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.exam-author-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(6rem, 1fr)) auto;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.exam-author-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.exam-author-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding-inline: 0.75rem;
+  border-radius: var(--shape-sm);
+}
+
+.exam-author-options label:has(:checked) {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+
+.exam-author-starter,
+.exam-case-result pre { font-family: var(--font-mono); }
+
+.exam-case-result pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.exam-author [data-invalid] {
+  outline: 2px solid var(--error);
+  outline-offset: 3px;
+}
+
+.exam-author [data-pulse] { animation: exam-validation-pulse 1.6s ease-in-out infinite; }
+.exam-author-error { color: var(--error); margin: 0.15rem 0; }
+@keyframes exam-validation-pulse {
+  0%, 100% { outline-offset: 3px; }
+  35% { outline-offset: 7px; }
+  55% { outline-offset: 5px; }
+}
+
+@media (max-width: 48rem) {
+  .exam-author { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 31rem) {
+  .exam-author-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exam-author [data-pulse] { animation: none; }
+}
+
+.exam-markdown-box {
+  min-inline-size: 0;
+  overflow: hidden;
+  border: 1px solid var(--outline);
+  border-radius: var(--shape-md);
+  background: var(--surface-container-lowest);
+  color: var(--on-surface);
+}
+
+.exam-markdown-box:focus-within {
+  border-color: var(--primary);
+}
+
+.exam-markdown-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.375rem;
+  border-block-end: 1px solid var(--outline-variant);
+  background: var(--surface-container);
+}
+
+.exam-markdown-toolbar .btn {
+  min-height: 44px;
+  min-width: 5rem;
+  border-radius: 0.5rem;
+  transition: border-radius var(--md-spring-default-spatial),
+    background-color var(--md-spring-fast-effects), color var(--md-spring-fast-effects);
+}
+
+.exam-markdown-toolbar [aria-selected="true"] {
+  border-radius: 1.375rem;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+
+.exam-markdown-box textarea,
+.exam-markdown-box textarea:focus {
+  display: block;
+  min-height: 10rem;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  resize: vertical;
+}
+
+.exam-markdown-box textarea:focus-visible,
+.exam-markdown-preview:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.exam-markdown-preview {
+  min-height: 10rem;
+  padding: 0.75rem 1rem;
+  overflow-wrap: anywhere;
+}
+
+.exam-markdown-preview pre,
+.exam-markdown-preview table {
+  max-width: 100%;
+  overflow: auto;
+}
+
+.exam-author-expected-row {
+  display: grid;
+  grid-template-columns: minmax(5rem, 1fr) minmax(7rem, 1fr) minmax(8rem, 1.5fr) auto;
+  align-items: start;
+  gap: 0.5rem;
+}
+
+.exam-author-expected-row[data-unnamed-output] {
+  grid-template-columns: minmax(7rem, 1fr) minmax(8rem, 1.5fr) auto;
+}
+
+.exam-author-expected-row > .btn {
+  align-self: start;
+  margin-block-start: 1.85rem;
+}
+
+@media (max-width: 66rem) {
+  .exam-author-expected-row,
+  .exam-author-expected-row[data-unnamed-output] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .exam-author-expected-row > .btn {
+    justify-self: start;
+  }
+}
+
+@media (max-width: 31rem) {
+  .exam-author-expected-row,
+  .exam-author-expected-row[data-unnamed-output] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .exam-author-expected-row > .btn {
+    margin-block-start: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exam-markdown-toolbar .btn { transition: none; }
+}

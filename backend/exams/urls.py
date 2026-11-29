@@ -4,11 +4,15 @@
 
 from django.urls import path
 
-from . import views
+from . import authoring, views
 
 app_name = "exams"
 
 urlpatterns = [
+    path("dashboard/exams/<int:pk>/api/definition/",
+         authoring.SaveDefinitionView.as_view(), name="definition"),
+    path("dashboard/exams/<int:pk>/api/publish/",
+         authoring.PublishDefinitionView.as_view(), name="publish-definition"),
     path(
         "dashboard/batches/<int:batch_pk>/exams/create/",
         views.ExamCreateView.as_view(),

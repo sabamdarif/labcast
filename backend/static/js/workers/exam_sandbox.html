@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT
+     SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+     Opaque frame that starts a terminating worker with no network access. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Exam runner</title>
+</head>
+<body>
+<script>
+  let worker;
+  addEventListener("message", (event) => {
+    if (event.source !== parent || worker || event.data?.type !== "start") return;
+    const {assets, job, base} = event.data;
+    const url = URL.createObjectURL(new Blob([assets["js/workers/exam_worker.js"]], {type: "text/javascript"}));
+    delete assets["js/workers/exam_worker.js"];
+    worker = new Worker(url);
+    worker.onmessage = ({data}) => parent.postMessage(data, "*");
+    worker.onerror = () => parent.postMessage({
+      type: "done", result: {status: "unavailable", message: "The isolated exam worker could not start."},
+    }, "*");
+    worker.postMessage({assets, job, base}, Object.values(assets));
+  });
+  parent.postMessage({type: "ready"}, "*");
+</script>
+</body>
+</html>

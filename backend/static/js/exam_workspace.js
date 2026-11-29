@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-// Student exam workspace: question navigation, monaco editor, LeetCode-style test runner.
+// Own exam navigation, editor drafts, local execution, and session controls.
 
 /* global require, monaco, marked, STUDENT_EXAM_DATA */
 
@@ -20,6 +20,90 @@
   let activeTestcaseIndex = 0;
   let activeResultCaseIndex = 0;
   let lastTestResults = [];
+  const versionedResults = new Map();
+  const standardInput = new Map();
+  const languageDrafts = new Map();
+  let versionedRun;
+
+  function markers(notes = []) {
+    const model = monacoInstance?.getModel();
+    if (!model) return;
+    monaco.editor.setModelMarkers(model, "exam-runtime", notes.filter(
+      (note) => note.line > 0 && note.line <= model.getLineCount(),
+    ).map((note) => {
+      const column = Math.max(1, Math.min(note.column || 1, model.getLineMaxColumn(note.line)));
+      return {
+        message: note.message,
+        severity: note.severity === "error" ? monaco.MarkerSeverity.Error :
+          note.severity === "warning" ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Info,
+        startLineNumber: note.line, endLineNumber: note.line,
+        startColumn: column, endColumn: column + 1,
+      };
+    }));
+  }
+
+  function versionedLabel() {
+    const question = questions[activeQIndex];
+    if (!question?.definition) {
+      runBtn.textContent = "Run Sample";
+      return;
+    }
+    const tested = window.ExamResults.tested(question);
+    runBtn.textContent = tested ? "Run tests" : "Run";
+    document.getElementById("console-drawer").classList.toggle("exam-typed-drawer", tested);
+    if (tabTestcaseBtn) tabTestcaseBtn.lastChild.textContent = tested ? " Testcase" : " Input";
+    if (tabResultsBtn) tabResultsBtn.lastChild.textContent = tested ? " Test Result" : " Console";
+  }
+
+  function checkLabel(result, config) {
+    if (result.message) return result.message;
+    if (!config) return "Run complete";
+    return result.cases.filter((item) => item.status === "passed").length
+      + "/" + config.cases.length + " passed";
+  }
+
+  async function runVersioned(question, language, source) {
+    const config = window.ExamResults.contract(question, language);
+    const key = ++activeExecutionId;
+    isExecuting = true;
+    markers();
+    window.switchDrawerTab("results");
+    clearResultsDrawer();
+    runStatus.textContent = "Preparing local runtime…";
+    runBtn.textContent = "Stop";
+    submitBtn.disabled = true;
+    versionedRun = window.ExamRunner.run(window.RUNTIME_ASSETS_URL, {
+      language, source, config, stdin: standardInput.get(question.id) || "",
+    }, (phase) => {
+      if (key === activeExecutionId) runStatus.textContent = phase === "run" ? "Running…" :
+        phase === "compile" ? "Checking code…" : "Preparing case…";
+    });
+    const result = await versionedRun.promise;
+    if (key !== activeExecutionId) return;
+    versionedRun = null;
+    isExecuting = false;
+    versionedLabel();
+    submitBtn.disabled = isSessionLocked;
+    runStatus.textContent = checkLabel(result, config);
+    resultStatusBanner.textContent = runStatus.textContent;
+    window.ExamResults.show(resultCaseTabsContainer, resultCaseDetail, result, config);
+    markers(result.diagnostics);
+    if (!config || result.status === "cancelled" || !source.trim()) return;
+    const browserCheck = result.status === "passed" ? "passed" :
+      result.status === "failed" && result.cases.every((item) =>
+        ["passed", "failed"].includes(item.status)) ? "failed" : "error";
+    versionedResults.set(question.id, {source, language, status: browserCheck});
+    const saved = dirty.get(question.id) || {code: question.submitted_code, language: question.submitted_language};
+    if (saved.code === source && saved.language === language) {
+      flushDrafts().then(() => sendSource({
+        action: "check", question_id: question.id, code: source, language, browser_check: browserCheck,
+      })).then(() => {
+        if (question.submitted_code === source && question.submitted_language === language) {
+          question.browser_check = browserCheck;
+        }
+      }).catch(() => {});
+    }
+  }
 
   const pillsContainer = document.getElementById("question-pills-container");
   const progressTextEl = document.getElementById("exam-progress-text");
@@ -111,7 +195,30 @@
     drawerResults.style.display = results ? "block" : "none";
     tabTestcaseBtn.classList.toggle("active", !results);
     tabResultsBtn.classList.toggle("active", results);
+    [tabTestcaseBtn, tabResultsBtn].forEach((button, index) => {
+      const selected = results === Boolean(index);
+      button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+    });
   };
+
+  tabTestcaseBtn.parentElement.setAttribute("role", "tablist");
+  tabTestcaseBtn.parentElement.setAttribute("aria-label", "Test panel");
+  [tabTestcaseBtn, tabResultsBtn].forEach((button, index) => {
+    const panel = index === 0 ? drawerTestcase : drawerResults;
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-controls", panel.id);
+    panel.setAttribute("role", "tabpanel");
+    panel.setAttribute("aria-labelledby", button.id);
+    button.addEventListener("keydown", (event) => {
+      const next = {ArrowLeft: 1 - index, ArrowRight: 1 - index, Home: 0, End: 1}[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      window.switchDrawerTab(next === 0 ? "testcase" : "results");
+      [tabTestcaseBtn, tabResultsBtn][next].focus();
+    });
+  });
+  window.switchDrawerTab("testcase");
 
   let monacoInstance = null;
   let loadingQuestion = false;
@@ -317,6 +424,11 @@
 
   function stopExecution(reason) {
     if (!isExecuting) return;
+    if (versionedRun) {
+      versionedRun.cancel();
+      if (reason === "user-click" || reason === "interrupted") return;
+      versionedRun = null;
+    }
     activeExecutionId++;
     isExecuting = false;
     hideExecutionProgress();
@@ -351,6 +463,7 @@
     const q = questions[activeQIndex];
     const lang = langSelect ? langSelect.value : "python";
     const code = monacoInstance.getValue();
+    if (q.definition) return runVersioned(q, lang, code);
     const spec = COMPILER_SPECS[lang];
 
     activeExecutionId++;
@@ -560,6 +673,10 @@
   }
 
   function getQuestionStarterCode(q, lang) {
+    if (q.definition) {
+      const config = window.ExamResults.contract(q, lang);
+      return config?.starter ?? window.ExamContract.starter(lang, config);
+    }
     if (q.starter_code && q.starter_code[lang]) {
       return q.starter_code[lang];
     }
@@ -571,6 +688,7 @@
   let writes = Promise.resolve();
 
   function getSavedCode(q, lang) {
+    if (q.definition && languageDrafts.get(q.id)?.has(lang)) return languageDrafts.get(q.id).get(lang);
     const saved = dirty.get(q.id) || { language: q.submitted_language, code: q.submitted_code };
     return saved.language === lang ? saved.code : getQuestionStarterCode(q, lang);
   }
@@ -590,6 +708,10 @@
     const previous = dirty.get(question_id);
     if (previous?.language === language && previous.code === code) return;
     const question = questions.find((item) => item.id === question_id);
+    if (question.definition) {
+      if (!languageDrafts.has(question_id)) languageDrafts.set(question_id, new Map());
+      languageDrafts.get(question_id).set(language, code);
+    }
     if (!previous && question.submitted_language === language && question.submitted_code === code) return;
     dirty.set(question_id, { question_id, language, code });
     clearTimeout(draftTimers.get(question_id));
@@ -605,6 +727,7 @@
         const question = questions.find((q) => q.id === id);
         if (question.submitted_language !== draft.language || question.submitted_code !== draft.code) {
           await sendSource({ ...draft, action: "draft" });
+          question.browser_check = "unchecked";
         }
         question.submitted_code = draft.code;
         question.submitted_language = draft.language;
@@ -689,6 +812,12 @@
       });
 
       monacoInstance.onDidChangeModelContent(() => {
+        if (!loadingQuestion && questions[activeQIndex]?.definition) {
+          if (isExecuting) stopExecution("source-change");
+          markers();
+          clearResultsDrawer();
+          versionedLabel();
+        }
         if (loadingQuestion || !monacoInstance || !questions[activeQIndex]) return;
         const currentLang = langSelect.value;
         const currentCode = monacoInstance.getValue();
@@ -724,6 +853,8 @@
   langSelect.addEventListener("change", function () {
     if (!monacoInstance || !questions[activeQIndex]) return;
     const newLang = langSelect.value;
+    if (isExecuting) stopExecution("language-change");
+    markers();
     const model = monacoInstance.getModel();
     if (model) {
       monaco.editor.setModelLanguage(model, getMonacoLang(newLang));
@@ -732,6 +863,9 @@
       monacoInstance.setValue(code);
       loadingQuestion = false;
     }
+    renderTestcaseDrawer();
+    clearResultsDrawer();
+    versionedLabel();
   });
 
   const resetModal = document.getElementById("reset-code-modal");
@@ -779,6 +913,12 @@
 
     const q = questions[activeQIndex];
     if (!q) return;
+    if (q.definition) {
+      const input = window.ExamResults.showCases(testcaseTabsContainer, testcaseParamsDisplay, q, langSelect.value,
+        standardInput.get(q.id) || "");
+      if (input) input.addEventListener("input", () => standardInput.set(q.id, input.value));
+      return;
+    }
 
     if (window.LeetCodeDrawer && window.LeetCodeDrawer.renderTestcaseDrawer) {
       window.LeetCodeDrawer.renderTestcaseDrawer(
@@ -902,11 +1042,22 @@
 
     renderNavigationPills();
     loadActiveQuestionDetails();
+    versionedLabel();
     renderTestcaseDrawer();
     clearResultsDrawer();
   }
 
   function clearResultsDrawer() {
+    if (questions[activeQIndex]?.definition) {
+      resultStatusBanner.textContent = "";
+      resultCaseTabsContainer.style.display = "none";
+      resultCaseTabsContainer.replaceChildren();
+      resultCaseTabsContainer.removeAttribute("role");
+      resultCaseDetail.replaceChildren();
+      resultCaseDetail.removeAttribute("role");
+      resultCaseDetail.removeAttribute("aria-labelledby");
+      return;
+    }
     if (window.LeetCodeDrawer && window.LeetCodeDrawer.clearResults) {
       window.LeetCodeDrawer.clearResults(
         resultStatusBanner,
@@ -942,7 +1093,10 @@
 
     sampleCasesEl.innerHTML = "";
     const visibleCases = (q.test_cases || []).filter((tc) => !tc.is_hidden);
-    if (visibleCases.length === 0) {
+    if (q.definition) {
+      versionedLabel();
+      markers();
+    } else if (visibleCases.length === 0) {
       sampleCasesEl.innerHTML =
         "<p class='text-xs text-muted'>No public sample cases.</p>";
     } else {
@@ -1012,9 +1166,14 @@
     submitBtn.disabled = true;
     runStatus.textContent = "Checking visible tests…";
     try {
-      const check = await evaluator.checkSource(q, source.code, source.language);
+      const stored = versionedResults.get(q.id);
+      const check = q.definition ? {status: !window.ExamResults.tested(q) ? "no_cases" :
+        stored?.source === source.code && stored.language === source.language ? stored.status :
+          q.submitted_code === source.code && q.submitted_language === source.language
+            ? q.browser_check : "unchecked"}
+        : await evaluator.checkSource(q, source.code, source.language);
       if (evaluator.needsConfirmation(check) && !await evaluator.confirmSubmission(
-        "Your code didn’t pass all test cases. Submit anyway?",
+        "Your current answer has no passing check. Submit anyway?",
       )) {
         runStatus.textContent = "Keep editing your answer.";
         return;
@@ -1027,6 +1186,7 @@
       await flushDrafts();
       await sendSource({ ...source, browser_check: check.status });
       q.submitted = true;
+      q.browser_check = check.status;
       q.submitted_code = source.code;
       q.submitted_language = source.language;
       paneStatusEl.textContent = "Answer submitted";
@@ -1167,18 +1327,18 @@
 
   const consoleGutter = document.getElementById("console-gutter");
   const consoleDrawer = document.getElementById("console-drawer");
-  const consoleHeader = document.getElementById("console-header");
+  const consoleHeader = consoleDrawer.querySelector(".console-header");
   let isDraggingRow = false;
   let startRowY = 0;
   let startConsoleHeight = 0;
   let startRightPaneHeight = 0;
-  const DEFAULT_CONSOLE_HEIGHT = 190;
+  const DEFAULT_CONSOLE_HEIGHT = 300;
 
   function setConsoleHeight(height) {
     if (!consoleDrawer || !rightPane) return;
     const paneHeight =
       rightPane.clientHeight || rightPane.getBoundingClientRect().height;
-    const minHeight = 36;
+    const minHeight = consoleHeader.offsetHeight;
     const maxHeight = Math.max(minHeight + 60, paneHeight - 100);
     const clamped = Math.max(
       minHeight,
@@ -1190,7 +1350,7 @@
     consoleDrawer.style.maxHeight = `${clamped}px`;
 
     try {
-      if (clamped > 40) {
+      if (clamped > minHeight) {
         localStorage.setItem("labcast_exam_console_height", clamped.toString());
       }
     } catch (_) {}
@@ -1254,10 +1414,10 @@
     header.addEventListener("dblclick", (e) => {
       if (e.target.closest("button")) return;
       const curHeight = consoleDrawer.getBoundingClientRect().height;
-      if (curHeight <= 45) {
+      if (curHeight <= consoleHeader.offsetHeight + 1) {
         setConsoleHeight(DEFAULT_CONSOLE_HEIGHT);
       } else {
-        setConsoleHeight(36);
+        setConsoleHeight(consoleHeader.offsetHeight);
       }
     });
   });
@@ -1265,7 +1425,7 @@
   window.addEventListener("mousemove", (e) => {
     if (isDraggingRow) {
       const deltaY = startRowY - e.clientY;
-      const minHeight = 36;
+      const minHeight = consoleHeader.offsetHeight;
       const maxHeight = Math.max(minHeight + 60, startRightPaneHeight - 100);
       const clamped = Math.max(
         minHeight,
@@ -1283,7 +1443,7 @@
     (e) => {
       if (isDraggingRow && e.touches.length === 1) {
         const deltaY = startRowY - e.touches[0].clientY;
-        const minHeight = 36;
+        const minHeight = consoleHeader.offsetHeight;
         const maxHeight = Math.max(minHeight + 60, startRightPaneHeight - 100);
         const clamped = Math.max(
           minHeight,
@@ -1433,14 +1593,14 @@
   if (toggleConsoleBtn) {
     toggleConsoleBtn.addEventListener("click", () => {
       const curHeight = consoleDrawer.getBoundingClientRect().height;
-      if (curHeight <= 45) {
+      if (curHeight <= consoleHeader.offsetHeight + 1) {
         const saved = parseFloat(
           localStorage.getItem("labcast_exam_console_height") ||
             String(DEFAULT_CONSOLE_HEIGHT),
         );
-        setConsoleHeight(saved > 45 ? saved : DEFAULT_CONSOLE_HEIGHT);
+        setConsoleHeight(saved > consoleHeader.offsetHeight ? saved : DEFAULT_CONSOLE_HEIGHT);
       } else {
-        setConsoleHeight(36);
+        setConsoleHeight(consoleHeader.offsetHeight);
       }
     });
   }
@@ -1683,6 +1843,14 @@
         const code = question.submitted_code;
         const language = question.submitted_language;
         if (!code?.trim()) continue;
+        if (question.definition) {
+          if (!window.ExamResults.tested(question)) continue;
+          const stored = versionedResults.get(question.id);
+          if (stored?.source !== code || stored.language !== language || stored.status !== "passed") {
+            if (question.browser_check !== "passed") failed.push(`Q${index + 1}. ${question.title}`);
+          }
+          continue;
+        }
         message.textContent = `Checking answer ${index + 1} of ${questions.length}…`;
         const check = await evaluator.checkSource(question, code, language);
         await sendSource({

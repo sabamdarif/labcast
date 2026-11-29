@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Exam authoring for versioned question definitions.
+{% endcomment %}
+{% load static runtime_assets %}
+{% block title %}Edit exam | LabCast{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/exam_authoring.css' %}">{% endblock %}
+{% block content %}
+<div class="exam-author-heading">
+  <div>
+    <a href="{% url 'batch-detail' exam.batch_id %}">{{ exam.batch.name }}</a>
+    <h1>{{ exam.title }}</h1>
+  </div>
+  <button id="publish-definition" class="btn btn-primary" type="button">Publish &amp; Start</button>
+</div>
+<p id="definition-status" role="status" aria-live="polite"></p>
+<div id="exam-author" class="exam-author" data-save="{% url 'exams:definition' exam.pk %}"
+     data-publish="{% url 'exams:publish-definition' exam.pk %}" data-runtime="{% runtime_assets_url %}">
+  <aside aria-label="Questions">
+    <button id="add-definition" class="btn btn-outline" type="button">Add question</button>
+    <nav id="definition-list"></nav>
+  </aside>
+  <section id="definition-editor" aria-label="Question editor" hidden></section>
+</div>
+<form id="definition-token" hidden>{% csrf_token %}</form>
+{{ questions_data|json_script:"exam-questions" }}
+{{ exam.allowed_languages|json_script:"exam-languages" }}
+{{ capabilities|json_script:"exam-capabilities" }}
+<script src="{% static 'vendor/marked/marked.min.js' %}"></script>
+<script src="{% static 'js/markdown.js' %}"></script>
+<script src="{% static 'js/exam_contract.js' %}"></script>
+<script src="{% static 'js/exam_runner.js' %}"></script>
+<script src="{% static 'js/exam_authoring.js' %}"></script>
+{% endblock %}

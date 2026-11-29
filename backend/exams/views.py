@@ -32,6 +32,7 @@ from config.room_events import authorize_events, event_channel, notify, session_
 from security.models import BannedRoll
 from security.payloads import csv_text, json_object
 
+from .contracts import CAPABILITIES, VERSION, empty_definition, validate
 from .forms import ExamCreateForm
 from .models import (
     Exam,
@@ -133,6 +134,7 @@ class ExamCreateView(TeacherRequiredMixin, View):
             return redirect("batch-detail", pk=batch.pk)
 
         exam = form.save(commit=False)
+        exam.authoring_version = VERSION
         exam.teacher = request.user  # type: ignore[assignment]
         exam.batch = batch
         if not exam.semester:
@@ -160,9 +162,28 @@ class ExamBuilderView(TeacherRequiredMixin, DetailView):
             return redirect("exams:monitor", pk=exam.pk)
         return super().get(request, *args, **kwargs)
 
+    def get_template_names(self):
+        if self.object.authoring_version == VERSION:
+            return ["exams/author.html"]
+        return super().get_template_names()
+
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ctx = super().get_context_data(**kwargs)
         exam = self.object
+        if exam.authoring_version == VERSION:
+            ctx["capabilities"] = CAPABILITIES
+            ctx["questions_data"] = [
+                {
+                    "id": question.pk,
+                    "key": str(question.client_key),
+                    "revision": question.revision,
+                    "title": question.title,
+                    "description_markdown": question.description_markdown,
+                    "definition": question.definition,
+                }
+                for question in exam.questions.all()
+            ]
+            return ctx
         questions = exam.questions.prefetch_related("test_cases").all()
         ctx["questions"] = questions
         ctx["allowed_languages"] = exam.allowed_languages
@@ -201,8 +222,8 @@ class ExamQuestionSaveAPI(TeacherRequiredMixin, View):
     @transaction.atomic
     def post(self, request: HttpRequest, pk: int) -> JsonResponse:
         exam = get_object_or_404(Exam.objects.select_for_update(), pk=pk, teacher=request.user)
-        if exam.status != ExamStatus.DRAFT:
-            return JsonResponse({"error": "Only drafts can be edited."}, status=400)
+        if exam.status != ExamStatus.DRAFT or exam.authoring_version != 1:
+            return JsonResponse({"error": "This draft uses a different editor."}, status=400)
 
         try:
             data = json_object(request)
@@ -345,8 +366,8 @@ class ExamQuestionSaveAPI(TeacherRequiredMixin, View):
     @transaction.atomic
     def delete(self, request: HttpRequest, pk: int) -> JsonResponse:
         exam = get_object_or_404(Exam.objects.select_for_update(), pk=pk, teacher=request.user)
-        if exam.status != ExamStatus.DRAFT:
-            return JsonResponse({"error": "Only drafts can be edited."}, status=409)
+        if exam.status != ExamStatus.DRAFT or exam.authoring_version != 1:
+            return JsonResponse({"error": "This draft uses a different editor."}, status=409)
         try:
             data = json_object(request)
             q_id = data.get("id")
@@ -370,7 +391,7 @@ class ExamPublishView(TeacherRequiredMixin, View):
     @transaction.atomic
     def post(self, request: HttpRequest, pk: int) -> HttpResponse:
         exam = get_object_or_404(Exam.objects.select_for_update(), pk=pk, teacher=request.user)
-        if exam.status != ExamStatus.DRAFT:
+        if exam.status != ExamStatus.DRAFT or exam.authoring_version != 1:
             return redirect("batch-detail", pk=exam.batch_id)
         questions = exam.questions.prefetch_related("test_cases")
         if not questions.exists():
@@ -396,23 +417,17 @@ class ExamDuplicateView(TeacherRequiredMixin, View):
             teacher=source.teacher, batch=source.batch, title=f"Copy of {source.title}"[:200],
             semester=source.semester, academic_year=source.academic_year,
             description=source.description, allowed_languages=source.allowed_languages,
+            authoring_version=VERSION,
         )
-        for original in source.questions.prefetch_related("test_cases"):
-            question = ExamQuestion.objects.create(
-                exam=draft, order=original.order, title=original.title,
+        ExamQuestion.objects.bulk_create([
+            ExamQuestion(
+                exam=draft, client_key=uuid.uuid4(), order=original.order, title=original.title,
                 description_markdown=original.description_markdown,
-                function_name=original.function_name, return_type=original.return_type,
-                takes_input=original.takes_input, parameters=original.parameters,
-                starter_code=original.starter_code,
+                definition=original.definition if original.definition is not None
+                else {**empty_definition(), "imported": True},
             )
-            QuestionTestCase.objects.bulk_create([
-                QuestionTestCase(
-                    question=question, order=case.order, input_params=case.input_params,
-                    input_data=case.input_data, expected_output=case.expected_output,
-                    is_hidden=case.is_hidden,
-                )
-                for case in original.test_cases.all()
-            ])
+            for original in source.questions.all()
+        ])
         return redirect("exams:builder", pk=draft.pk)
 
 
@@ -802,6 +817,7 @@ class ExamWorkspaceView(View):
                     "order": q.order,
                     "title": q.title,
                     "description_markdown": q.description_markdown,
+                    "definition": validate(q, exam.allowed_languages)[1] if q.definition else None,
                     "function_name": q.function_name,
                     "return_type": q.return_type,
                     "takes_input": q.takes_input,

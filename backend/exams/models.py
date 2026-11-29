@@ -89,6 +89,7 @@ class Exam(models.Model):
         default=default_allowed_languages,
         help_text="List of allowed programming languages for this exam.",
     )
+    authoring_version = models.PositiveSmallIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
     started_at = models.DateTimeField(null=True, blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)
@@ -132,6 +133,7 @@ class ExamQuestion(models.Model):
     exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name="questions")
     client_key = models.UUIDField(null=True, blank=True, unique=True, editable=False)
     revision = models.PositiveIntegerField(default=1)
+    definition = models.JSONField(null=True, blank=True)
     order = models.PositiveIntegerField(default=1)
     title = models.CharField(max_length=255)
     description_markdown = models.TextField(help_text="Problem statement in Markdown format.")

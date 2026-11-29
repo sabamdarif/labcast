@@ -346,13 +346,23 @@ email on the LAN.
    review new attempts in **After-class submissions**. An answer marked
    **Correct** counts toward the student's graph on the submission day,
    using the campus time zone. Each challenge counts once.
-5. **Run and review an exam.** Create an exam with a prompt and at least one
-   visible sample case per question. Select **Publish & Start** to open it.
-   Students can run visible tests in the browser and turn in their latest
-   saved answers. When a check fails, students can keep editing or confirm
-   submission. Teachers see the browser feedback and mark each finalized
-   answer **Correct** or **Incorrect**. The CSV shows **Answered** and
-   **Marked correct** separately.
+5. **Run and review an exam.** Give each question a name and Markdown prompt.
+   Choose **Simple output** for programs students run with optional input.
+   Choose **Class/function with tests** to define an entry point, typed
+   inputs, and visible cases for each exam language. Set expected output
+   types and values in the first case, then enter values in later cases.
+   Supply field names when checking object fields or returning a native
+   result with multiple fields. You can edit the generated starter.
+   **Publish & Start** opens the first field that needs attention or opens
+   the exam when it is ready.
+   Students run their code with the local Python, C, C++, or Java engine and
+   see compiler diagnostics in the editor. The **Testcase** and **Test Result**
+   panels show one case at a time, with labeled input, output, and expected
+   value blocks. Select a case tab or use the arrow keys to switch cases.
+   Java uses Java 21 and the `java.base` library. The browser must support
+   WebAssembly GC to run Java.
+   Teachers review finalized answers and mark them **Correct** or
+   **Incorrect**. The CSV shows **Answered** and **Marked correct** separately.
 
 | Page                             | Path                                                    |
 | -------------------------------- | ------------------------------------------------------- |

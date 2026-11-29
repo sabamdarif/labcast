@@ -12,6 +12,13 @@ from tempfile import TemporaryDirectory
 from whitenoise.storage import CompressedManifestStaticFilesStorage
 
 WORKER = "js/workers/code_runner.js"
+RUNTIME_SCRIPTS = (
+    WORKER,
+    "js/workers/exam_sandbox.html",
+    "js/workers/exam_worker.js",
+    "js/workers/exam_harness.js",
+    "js/exam_contract.js",
+)
 RUNTIME_DIRS = ("vendor/compilers", "vendor/runners", "vendor/monaco")
 
 
@@ -29,7 +36,8 @@ class ProductionStaticStorage(CompressedManifestStaticFilesStorage):
     def runtime_prefix(self):
         files = (
             hashed for name, hashed in self.hashed_files.items()
-            if name == WORKER or name.startswith(tuple(f"{path}/" for path in RUNTIME_DIRS))
+            if name in RUNTIME_SCRIPTS
+            or name.startswith(tuple(f"{path}/" for path in RUNTIME_DIRS))
         )
         digest = sha256("\n".join(sorted(files)).encode()).hexdigest()[:12]
         return f"runtime/{digest}/"
@@ -47,8 +55,9 @@ class ProductionStaticStorage(CompressedManifestStaticFilesStorage):
             staging = Path(temp) / target.name
             for directory in RUNTIME_DIRS:
                 shutil.copytree(root / directory, staging / directory, copy_function=os.link)
-            (staging / WORKER).parent.mkdir(parents=True)
-            for version in (WORKER, f"{WORKER}.gz", f"{WORKER}.br"):
-                if (root / version).exists():
-                    os.link(root / version, staging / version)
+            for script in RUNTIME_SCRIPTS:
+                for version in (script, f"{script}.gz", f"{script}.br"):
+                    if (root / version).exists():
+                        (staging / version).parent.mkdir(parents=True, exist_ok=True)
+                        os.link(root / version, staging / version)
             staging.rename(target)

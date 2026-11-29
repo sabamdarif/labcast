@@ -399,3 +399,117 @@
   align-items: center;
   gap: 0.25rem;
 }
+
+.exam-typed-drawer {
+  background: var(--surface-container-low);
+  color: var(--on-surface);
+}
+
+.exam-typed-drawer .leetcode-console-header {
+  flex-shrink: 0;
+  background: var(--surface-container);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.exam-typed-drawer .drawer-tab-btn {
+  min-height: 44px;
+  border-color: transparent;
+  border-radius: var(--shape-sm);
+}
+
+.exam-typed-drawer .leetcode-drawer-tab {
+  flex: 1;
+  min-height: 0;
+  height: auto !important;
+  scrollbar-gutter: stable;
+}
+
+.exam-typed-drawer .leetcode-case-row {
+  gap: 0.5rem;
+  margin-block: 0.25rem 1rem;
+}
+
+.exam-typed-drawer .leetcode-case-btn {
+  min-height: 44px;
+  border-color: transparent;
+  background: transparent;
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.exam-typed-drawer .leetcode-case-btn.active {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  border-radius: var(--shape-md);
+}
+
+.exam-typed-drawer .leetcode-case-btn:hover {
+  background: color-mix(in srgb, currentColor 8%, var(--surface-container));
+}
+
+.exam-typed-drawer [data-status="passed"] > span {
+  color: var(--success);
+}
+
+.exam-typed-drawer [data-status="failed"] > span,
+.exam-typed-drawer [data-status="error"] > span,
+.exam-typed-drawer [data-status="timeout"] > span {
+  color: var(--error);
+}
+
+.exam-typed-drawer .exam-value-group {
+  margin-block-end: 1.25rem;
+}
+
+.exam-typed-drawer .exam-value-group h4,
+.exam-typed-drawer .exam-case-status {
+  margin-block: 0 0.75rem;
+  color: var(--on-surface-variant);
+  font: 500 0.8125rem/1.5 var(--font-body);
+}
+
+.exam-typed-drawer .leetcode-label {
+  margin-block: 0.75rem 0.4rem;
+  font: 400 0.8125rem/1.5 var(--font-body);
+}
+
+.exam-typed-drawer .leetcode-box {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid transparent;
+  border-radius: var(--shape-sm);
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+  font: 400 0.875rem/1.6 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.exam-typed-drawer .leetcode-case-btn[data-status="passed"],
+.exam-typed-drawer .exam-value-group[data-status="passed"] .leetcode-box {
+  border-color: var(--success);
+}
+
+.exam-typed-drawer .leetcode-case-btn:is([data-status="failed"], [data-status="error"], [data-status="timeout"]),
+.exam-typed-drawer .exam-value-group:is([data-status="failed"], [data-status="error"], [data-status="timeout"]) .leetcode-box {
+  border-color: var(--error);
+}
+
+.exam-typed-drawer :is([role="tab"], [role="tabpanel"]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+@media (pointer: coarse) {
+  .exam-typed-drawer :is(.drawer-tab-btn, .leetcode-case-btn) {
+    min-height: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exam-typed-drawer :is(.drawer-tab-btn, .leetcode-case-btn) {
+    transition: none;
+    transform: none;
+  }
+}

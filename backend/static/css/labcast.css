@@ -2051,11 +2051,13 @@ input[type="radio"]:checked::before {
   margin-top: 0.5rem;
 }
 
-.checkbox-label {
+.checkbox-label,
+.form-group .checkbox-label {
   display: flex;
   align-items: center;
   gap: 0.625rem;
   min-height: 44px;
+  margin: 0;
   padding: 0 0.875rem;
   border: 1px solid var(--outline-variant);
   border-radius: var(--shape-md);
