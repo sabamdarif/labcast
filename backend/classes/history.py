@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-"""Student dashboards and after-class practice and review."""
+"""Student dashboards, class history, and after-class practice."""
 
 from collections import Counter, defaultdict
 from datetime import timedelta
 
 from django.core.paginator import Paginator
-from django.db.models import Exists, Min, OuterRef, Q
+from django.db import transaction
+from django.db.models import Count, Exists, Min, OuterRef, Q, Subquery
 from django.http import HttpResponse, HttpResponseNotAllowed, JsonResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -16,16 +17,15 @@ from django.views import View
 from django.views.decorators.cache import never_cache
 
 from accounts.student_auth import current_account, student_login_redirect, student_memberships
-from accounts.views import TeacherRequiredMixin
 from attendance.models import Attendance
-from config.room_events import event_channel, notify
-from exams.models import Exam, ExamStatus
+from exams.models import Exam, ExamParticipant, ExamQuestion, ExamStatus, ParticipantStatus
 from security.models import BannedRoll
 
 from .admission import room_membership
 from .challenges import LANGUAGES, student_challenge
 from .feedback import Verdict
 from .models import ClassQuestionSubmission, ClassStatus, LabClass
+from .reviews import Origin, exam_marks_rows, marks, visible_class_feedback
 from .submissions import record_attempt
 
 
@@ -41,9 +41,11 @@ def _heatmap(memberships):
         today.month == 2 and today.day == 29
     ) else today.replace(year=today.year - 1)
     start = year_ago + timedelta(days=1)
-    solved = ClassQuestionSubmission.objects.filter(
+    solved = visible_class_feedback(ClassQuestionSubmission.objects.filter(
         student__in=memberships, verdict=Verdict.CORRECT,
-    ).order_by().values("question_id").annotate(first=Min("submitted_at"))
+    )).filter(feedback_visible=True).order_by().values("question_id").annotate(
+        first=Min("submitted_at"),
+    )
     counts = Counter(timezone.localdate(row["first"]) for row in solved)
     days = []
     months = []
@@ -90,13 +92,33 @@ class StudentDashboardView(View):
             past = past.filter(attended=False, enrolled=True)
         else:
             attendance_filter = "all"
+        history = "exams" if request.GET.get("history") == "exams" else "classes"
+        exam_rows = []
+        if history == "exams":
+            totals = ExamQuestion.objects.filter(exam_id=OuterRef("exam_id")).order_by().values(
+                "exam_id",
+            ).annotate(total=Count("pk")).values("total")
+            participants = exam_marks_rows(ExamParticipant.objects.filter(
+                student__in=memberships, exam__status=ExamStatus.ENDED,
+                status=ParticipantStatus.SUBMITTED,
+            )).select_related("exam").annotate(total=Subquery(totals)).order_by(
+                "-exam__started_at", "-exam_id",
+            )
+            page = Paginator(participants, 25).get_page(request.GET.get("page"))
+            exam_rows = [
+                (item.exam, marks(item.answered, item.pending, item.correct, item.total,
+                                  visible=item.review_published))
+                for item in page
+            ]
+        else:
+            page = Paginator(past, 25).get_page(request.GET.get("page"))
         return render(request, "students/dashboard.html", {
             "student_profile": memberships.first(),
             "active_classes": rooms.filter(status=ClassStatus.ACTIVE),
             "active_exams": Exam.objects.filter(
                 batch_id__in=batches, status=ExamStatus.ACTIVE,
             ).select_related("batch"),
-            "past": Paginator(past, 25).get_page(request.GET.get("page")),
+            "past": page, "history": history, "exam_rows": exam_rows,
             "attendance_filter": attendance_filter, "heatmap": _heatmap(memberships),
         })
 
@@ -139,22 +161,32 @@ class StudentClassHistoryView(View):
             response["Cross-Origin-Embedder-Policy"] = "require-corp"
             return response
         grouped = defaultdict(list)
-        for attempt in attempts.defer("test_results"):
+        origins = set()
+        for attempt in visible_class_feedback(attempts).defer("test_results", "line_comments"):
+            if not getattr(attempt, "feedback_visible", False):
+                attempt.verdict = Verdict.PENDING
             grouped[attempt.question_id].append(attempt)
+            if attempt.code:
+                origins.add(attempt.origin)
         rows = [(question, grouped[question.pk]) for question in questions]
         attempted = sum(bool(items) for _, items in rows)
         return render(request, "students/class_history.html", {
             "student_profile": student, "lab_class": room, "rows": rows,
             "attendance": "Attended" if attended else "Missed" if enrolled else "Unknown",
             "attempted": attempted, "unanswered": len(rows) - attempted,
+            "show_live_results": Origin.LIVE in origins,
+            "show_after_class_results": Origin.AFTER_CLASS in origins,
             "solved": sum(any(item.verdict == Verdict.CORRECT for item in items)
                           for _, items in rows),
         })
 
+    @transaction.atomic
     def post(self, request, code, question_id=None):
         if question_id is None:
             return HttpResponseNotAllowed(["GET"])
-        room = get_object_or_404(LabClass, code=code, status=ClassStatus.ENDED)
+        room = get_object_or_404(
+            LabClass.objects.select_for_update(), code=code, status=ClassStatus.ENDED,
+        )
         student = room_membership(request, room)
         if student is None or (
             room.roster_recorded and not room.enrolled_students.filter(pk=student.pk).exists()
@@ -163,74 +195,3 @@ class StudentClassHistoryView(View):
             return JsonResponse({"error": "This challenge is unavailable."}, status=403)
         question = get_object_or_404(room.questions, pk=question_id, published_at__isnull=False)
         return record_attempt(request, question, student)
-
-
-class AfterClassSubmissionsView(TeacherRequiredMixin, View):
-    """List a teacher's after-class submissions and their review status."""
-
-    def get(self, request, class_id=None):
-        room = get_object_or_404(LabClass, pk=class_id, teacher=request.user) if class_id else None
-        origin = (
-            ClassQuestionSubmission.Origin.LIVE if room
-            else ClassQuestionSubmission.Origin.AFTER_CLASS
-        )
-        submissions = ClassQuestionSubmission.objects.filter(
-            question__lab_class__teacher=request.user, origin=origin,
-        ).select_related(
-            "student", "attendance", "question__lab_class",
-        ).defer("code", "test_results")
-        classes = LabClass.objects.filter(teacher=request.user, status=ClassStatus.ENDED)
-        batch = request.GET.get("batch", "")
-        class_filter = request.GET.get("class", "")
-        verdict = request.GET.get("verdict", "")
-        if room:
-            submissions = submissions.filter(question__lab_class=room)
-        elif batch.isascii() and batch.isdigit() and len(batch) <= 18:
-            classes = classes.filter(batch_id=batch)
-            submissions = submissions.filter(question__lab_class__batch_id=batch)
-        if (
-            not room and class_filter.isascii() and class_filter.isdigit()
-            and len(class_filter) <= 18
-        ):
-            submissions = submissions.filter(question__lab_class_id=class_filter)
-        if verdict in Verdict.values:
-            submissions = submissions.filter(verdict=verdict)
-        return render(request, "dashboard/after_class.html", {
-            "live_class": room, "batches": request.user.batches.all(), "classes": classes,
-            "verdicts": Verdict.choices, "submissions": Paginator(submissions, 30).get_page(
-                request.GET.get("page"),
-            ),
-            "batch_filter": batch, "class_filter": class_filter, "verdict_filter": verdict,
-        })
-
-
-class ChallengeReviewView(TeacherRequiredMixin, View):
-    """Read or mark one exact attempt from a class owned by the teacher."""
-
-    def get(self, request, pk):
-        submission = get_object_or_404(
-            ClassQuestionSubmission.objects.select_related(
-                "question__lab_class", "student", "attendance",
-            ),
-            pk=pk, question__lab_class__teacher=request.user,
-        )
-        return render(request, "dashboard/challenge_review.html", {
-            "submission": submission, "student_record": submission.student or submission.attendance,
-        })
-
-    def post(self, request, pk):
-        verdict = request.POST.get("verdict")
-        if verdict not in (Verdict.CORRECT, Verdict.INCORRECT):
-            return JsonResponse({"error": "Choose Correct or Incorrect."}, status=400)
-        submission = get_object_or_404(
-            ClassQuestionSubmission.objects.select_related("question"),
-            pk=pk, question__lab_class__teacher=request.user,
-        )
-        if submission.verdict != verdict:
-            submission.verdict = verdict
-            submission.save(update_fields=["verdict"])
-            if submission.attendance_id:
-                notify(event_channel("class", submission.question.lab_class_id, "teacher"))
-        if request.headers.get("Accept") == "application/json":
-            return JsonResponse({"verdict": verdict, "verdict_label": Verdict(verdict).label})
-        return redirect("challenge-review", pk=pk)

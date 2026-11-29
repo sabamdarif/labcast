@@ -1131,38 +1131,18 @@
     }
 
     const controls = document.getElementById("modal-attempt-review");
-    const verdict = document.createElement("strong");
-    verdict.textContent = sub.verdict_label;
-    controls.replaceChildren(verdict);
-    for (const value of ["correct", "incorrect"]) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "btn btn-sm btn-outline";
-      button.textContent = value === "correct" ? "Correct" : "Incorrect";
-      button.addEventListener("click", async () => {
-        for (const control of controls.querySelectorAll("button")) control.disabled = true;
-        try {
-          const response = await fetch(sub.review_url, {
-            method: "POST",
-            headers: { "X-CSRFToken": getCsrfToken(), Accept: "application/json" },
-            body: new URLSearchParams({ verdict: value }),
-          });
-          if (!response.ok) throw new Error("Review could not be saved.");
-          const result = await response.json();
-          verdict.textContent = result.verdict_label;
-        } catch (error) {
-          verdict.textContent = error.message;
-        } finally {
-          for (const control of controls.querySelectorAll("button")) control.disabled = false;
-        }
-      });
-      controls.append(button);
-    }
+    const review = document.createElement("a");
+    review.className = "btn btn-outline";
+    review.href = sub.review_url;
+    review.textContent = "Review submissions";
+    controls.replaceChildren(review);
     const history = document.getElementById("modal-attempt-history");
     history.replaceChildren();
     for (const attempt of (sub.history || []).slice(1)) {
       const link = document.createElement("a");
-      link.href = attempt.review_url;
+      const url = new URL(attempt.review_url, location.href);
+      url.searchParams.set("attempt", attempt.id);
+      link.href = url.href;
       link.textContent = `Earlier attempt · ${attempt.submitted_at}`;
       const line = document.createElement("div");
       line.append(link);

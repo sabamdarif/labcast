@@ -530,7 +530,7 @@ class ClassJoinView(View):
                 q_data = {**student_challenge(active_q)}
                 if sub:
                     q_data["has_submitted"] = True
-                    q_data["verdict"] = sub.verdict
+                    q_data["verdict"] = sub.verdict if sub.legacy_feedback else Verdict.PENDING
                     q_data["browser_check"] = sub.browser_check
                     q_data["submitted_code"] = sub.code
                     q_data["submitted_language"] = sub.language
@@ -806,7 +806,10 @@ class ClassQuestionResultsAPI(TeacherRequiredMixin, View):
             "verdict": submission.verdict, "verdict_label": submission.get_verdict_display(),
             "browser_check": submission.get_browser_check_display(),
             "submitted_at": timezone.localtime(submission.submitted_at).strftime("%H:%M:%S"),
-            "review_url": reverse("challenge-review", args=[submission.pk]),
+            "review_url": reverse(
+                "challenge-review", args=[submission.pk],
+                query={"question": submission.question_id},
+            ),
         }
 
 
@@ -837,7 +840,7 @@ class ClassActiveQuestionAPI(View):
                 "revision": cls.challenge_revision,
                 "question": q_data,
                 "submission": {
-                    "verdict": sub.verdict,
+                    "verdict": sub.verdict if sub.legacy_feedback else Verdict.PENDING,
                     "browser_check": sub.browser_check,
                     "code": sub.code,
                     "language": sub.language,

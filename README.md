@@ -9,8 +9,8 @@ Overview, usage, and deployment instructions for LabCast.
 LabCast is a browser app for college labs and classrooms. Teachers share a
 screen, window, or browser tab, run coding practice during class, and prepare
 coding exams. Students activate an account from their batch roster and sign in
-to join classes and exams. The student dashboard shows past classes, Live
-Challenges, and confirmed solves. Student names come from the roster.
+to join classes and exams. The student dashboard shows class attendance,
+exam marks, and confirmed solves. Student names come from the roster.
 
 The landing page offers **Student Sign In** and **Teacher Sign In**.
 Teachers can sign up with an email address and password, then verify their
@@ -346,11 +346,13 @@ email on the LAN.
     **Student Access** selected, a brief highlight, and a sign-in reminder.
     Signing in returns the student to that link. The highlight stays still when
     the browser requests reduced motion.
-4. **Review past classes.** Students can filter past classes by attendance,
-   see their answers, and submit more Live Challenge attempts. Teachers can
-   review new attempts in **After-class submissions**. An answer marked
-   **Correct** counts toward the student's graph on the submission day,
-   using the campus time zone. Each challenge counts once.
+4. **Review class submissions.** Open **Live submissions** from the class or
+   **After-class submissions** from the teacher dashboard. Each row groups one
+   student's answers for a class. The latest attempt per question counts
+   separately for live and after-class work. Published correct answers count
+   toward the student's learning graph on the submission day, using the campus
+   time zone. Each challenge counts once. Students find both result types in
+   class history and can still submit new practice attempts.
 5. **Run and review an exam.** Give each question a name and Markdown prompt.
    Choose **Simple output** for programs students run with optional input.
    Choose **Class/function with tests** to define an entry point, typed
@@ -366,8 +368,18 @@ email on the LAN.
    value blocks. Select a case tab or use the arrow keys to switch cases.
    Java uses Java 21 and the `java.base` library. The browser must support
    WebAssembly GC to run Java.
-   Teachers review finalized answers and mark them **Correct** or
-   **Incorrect**. The CSV shows **Answered** and **Marked correct** separately.
+   After ending the exam, select **See all submissions** under **Student
+   Attendance & Submissions**. The CSV shows **Answered** and **Marked
+   correct** separately.
+6. **Grade and publish.** Select a student's name in any submission list.
+   Switch questions, read the code, run visible tests locally, and leave
+   comments on specific lines. Mark each submitted answer **Correct** or
+   **Incorrect**. Marks stay **Pending** until all submitted answers are
+   marked. Correct answers earn one point each out of all questions. Missing
+   answers earn zero. Once the session ends, select **Publish results** to
+   share marks and feedback with that student. New feedback or an after-class
+   retry needs another publication. Students switch between **Classes** and
+   **Exams** on their dashboard and open results to review their answers.
 
 | Page                             | Path                                                    |
 | -------------------------------- | ------------------------------------------------------- |

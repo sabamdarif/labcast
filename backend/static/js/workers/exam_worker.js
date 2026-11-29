@@ -355,6 +355,7 @@ self.onmessage = async ({data}) => {
       arguments: job.config.style === "class" ? [] : job.config.arguments,
       constructor: job.config.style === "function" ? [] : job.config.constructor,
     };
+    if (job.consoleCases?.length) job.stdin = job.consoleCases[0].stdin;
     const execute = await ({python, c: clang, cpp: clang, java})[job.language](job);
     send({type: "diagnostics", diagnostics});
     if (diagnostics.some(({severity}) => severity === "error")) {
@@ -363,6 +364,35 @@ self.onmessage = async ({data}) => {
     }
     if (job.compileOnly) {
       finish("compiled");
+      return;
+    }
+    if (job.consoleCases?.length) {
+      let passed = true;
+      for (const [index, test] of job.consoleCases.entries()) {
+        stdout = "";
+        stderr = "";
+        job.stdin = test.stdin;
+        send({type: "phase", phase: "setup"});
+        let result;
+        try {
+          await execute(index);
+          const normalize = (value) => value.replace(/\r\n/g, "\n").trim();
+          const actual = normalize(stdout);
+          const expected = normalize(test.expected);
+          let matched = actual === expected;
+          if (!matched) {
+            try {
+              matched = JSON.stringify(JSON.parse(actual)) === JSON.stringify(JSON.parse(expected));
+            } catch {}
+          }
+          result = {status: matched ? "passed" : "failed"};
+        } catch (error) {
+          result = runtimeError(error);
+        }
+        if (result.status !== "passed") passed = false;
+        send({type: "case", result: {index, ...consoleResult(), ...result}});
+      }
+      finish(passed ? "passed" : "failed");
       return;
     }
     if (!job.config) {

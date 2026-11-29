@@ -2,48 +2,13 @@
 {% comment %}
 SPDX-License-Identifier: MIT
 SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-Teacher live monitoring and submission inspection for one exam.
+Teacher attendance, status, and infractions for one exam.
 {% endcomment %}
 {% load static %}
 {% block title %}Monitor: {{ exam.title }} | LabCast{% endblock %}
 
 {% block extra_css %}
 <style>
-  .submission-modal-code {
-    background: var(--surface-dim);
-    border: 1px solid var(--outline-variant);
-    border-radius: var(--shape-md);
-    padding: 1rem;
-    font-family: var(--font-mono);
-    font-size: 0.875rem;
-    max-height: 350px;
-    overflow-y: auto;
-    white-space: pre-wrap;
-  }
-
-  .question-pill-tab {
-    min-height: 36px;
-    padding: 0 0.875rem;
-    font-size: 0.8rem;
-    font-weight: 600;
-    border-radius: var(--shape-sm);
-    border: 1px solid var(--outline-variant);
-    background: var(--surface-container-low);
-    color: var(--on-surface);
-    cursor: pointer;
-    transition:
-      border-radius var(--md-spring-fast-spatial),
-      background-color var(--md-spring-fast-effects),
-      color var(--md-spring-fast-effects);
-  }
-
-  .question-pill-tab.active {
-    background: var(--primary);
-    color: var(--on-primary);
-    border-color: var(--primary);
-    border-radius: var(--shape-full);
-  }
-
   .btn-flag-danger {
     border-color: var(--error);
     color: var(--on-error-container);
@@ -187,6 +152,11 @@ Teacher live monitoring and submission inspection for one exam.
   <div class="card-body pb-0 flex items-center justify-between">
     <h2>Student Attendance &amp; Submissions</h2>
   </div>
+  {% if exam.status == "ENDED" %}
+  <div class="card-body">
+    <a class="btn btn-outline" href="{% url 'exams:submission-list' exam.pk %}">See all submissions</a>
+  </div>
+  {% endif %}
   <div class="table-wrap">
     <table>
       <thead>
@@ -258,12 +228,7 @@ Teacher live monitoring and submission inspection for one exam.
                 <i class="fa-solid fa-lock-open"></i> Unlock
               </button>
               {% endif %}
-              <button type="button" class="btn btn-xs btn-outline btn-open-code" data-id="{{ p.pk }}"
-                data-roll="{{ p.roll_number }}" data-name="{{ p.name }}">
-                <i class="fa-solid fa-code"></i> View code
-              </button>
             </div>
-          </td>
           </td>
         </tr>
         {% empty %}
@@ -275,27 +240,6 @@ Teacher live monitoring and submission inspection for one exam.
         {% endfor %}
       </tbody>
     </table>
-  </div>
-</div>
-
-
-<div id="student-code-modal" class="modal-overlay">
-  <div class="modal modal-md">
-    <div class="modal-header">
-      <div>
-        <h3 id="modal-student-title">Student Submissions</h3>
-        <span class="text-xs text-muted" id="modal-student-subtitle"></span>
-      </div>
-      <button type="button" class="modal-close" data-action="closeStudentModal" aria-label="Close modal">&times;</button>
-    </div>
-    <div class="modal-body">
-      <div id="modal-question-tabs" class="flex gap-1 mb-2">
-        
-      </div>
-      <div id="modal-code-body">
-        <p class="text-muted">Loading submissions...</p>
-      </div>
-    </div>
   </div>
 </div>
 
@@ -339,17 +283,17 @@ Teacher live monitoring and submission inspection for one exam.
   (function () {
     var examId = {{ exam.pk }};
     var submissionsUrl = "{% url 'exams:api-submissions' exam.pk %}";
-  var detailBaseUrl = "/dashboard/exams/" + examId + "/api/submissions/";
   var infractionBaseUrl = "/dashboard/exams/" + examId + "/api/infractions/";
   var isExamActive = {% if exam.status == "ACTIVE" %}true{% else %} false{% endif %};
-
-  var currentModalQuestions = [];
-  var activeModalQIdx = 0;
 
   function refreshSubmissions() {
     return fetch(submissionsUrl)
       .then(function (res) {return res.json();})
       .then(function (data) {
+        if (isExamActive && data.exam_status === 'ENDED') {
+          window.location.reload();
+          return;
+        }
         document.getElementById('stat-joined').textContent = data.joined_count;
         document.getElementById('stat-submitted').textContent = data.submitted_count;
 
@@ -386,7 +330,7 @@ Teacher live monitoring and submission inspection for one exam.
           if (p.is_locked && p.status !== 'SUBMITTED') {
             actionsHtml += '<button type="button" class="btn btn-xs btn-outline btn-outline-success btn-unlock-student" data-id="' + p.id + '" data-roll="' + escapeHtml(p.roll_number) + '" data-name="' + escapeHtml(p.name) + '" title="Allow student to resume exam"><i class="fa-solid fa-lock-open"></i> Unlock</button>';
           }
-          actionsHtml += '<button type="button" class="btn btn-xs btn-outline btn-open-code" data-id="' + p.id + '" data-roll="' + escapeHtml(p.roll_number) + '" data-name="' + escapeHtml(p.name) + '"><i class="fa-solid fa-code"></i> View code</button></div>';
+          actionsHtml += '</div>';
 
           html += '<tr data-id="' + p.id + '">' +
             '<td class="mono font-semibold">' + escapeHtml(p.roll_number) + '</td>' +
@@ -456,16 +400,11 @@ Teacher live monitoring and submission inspection for one exam.
         unlockStudent(unlockBtn.dataset.id);
         return;
       }
-      var codeBtn = e.target.closest('.btn-open-code');
-      if (codeBtn) {
-        openStudentModal(codeBtn.dataset.id, codeBtn.dataset.roll, codeBtn.dataset.name);
-      }
     });
   }
 
   window.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' || e.keyCode === 27) {
-      closeStudentModal();
       closeInfractionsModal();
     }
   });
@@ -473,26 +412,6 @@ Teacher live monitoring and submission inspection for one exam.
   if (isExamActive) {
     window.watchRoom("{% url 'exam-monitor-events' exam.pk %}", refreshSubmissions, 400);
   }
-
-  window.openStudentModal = function (participantId, roll, name) {
-    var modal = document.getElementById('student-code-modal');
-    document.getElementById('modal-student-title').textContent = name + ' (' + roll + ')';
-    document.getElementById('modal-student-subtitle').textContent = 'Submissions and test results';
-    document.getElementById('modal-question-tabs').innerHTML = '';
-    document.getElementById('modal-code-body').innerHTML = '<p class="text-muted">Loading...</p>';
-    modal.style.display = 'flex';
-
-    fetch(detailBaseUrl + participantId + '/')
-      .then(function (res) {return res.json();})
-      .then(function (data) {
-        currentModalQuestions = data.questions || [];
-        activeModalQIdx = 0;
-        renderModalQuestions();
-      })
-      .catch(function (err) {
-        document.getElementById('modal-code-body').innerHTML = '<p class="text-danger">Failed to load submissions: ' + err + '</p>';
-      });
-  };
 
   window.openInfractionsModal = function (participantId, roll, name) {
     var modal = document.getElementById('student-infractions-modal');
@@ -560,100 +479,6 @@ Teacher live monitoring and submission inspection for one exam.
       if (e.target === this) closeInfractionsModal();
     });
   }
-
-  function renderModalQuestions() {
-    var tabsEl = document.getElementById('modal-question-tabs');
-    var bodyEl = document.getElementById('modal-code-body');
-    tabsEl.innerHTML = '';
-
-    if (currentModalQuestions.length === 0) {
-      bodyEl.innerHTML = '<p class="text-muted">No questions found in this exam.</p>';
-      return;
-    }
-
-    currentModalQuestions.forEach(function (q, idx) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'question-pill-tab' + (idx === activeModalQIdx ? ' active' : '');
-      var statusIcon = q.code ? ' ✓' : '';
-      btn.textContent = 'Q' + (idx + 1) + statusIcon;
-      btn.addEventListener('click', function () {
-        activeModalQIdx = idx;
-        renderModalQuestions();
-      });
-      tabsEl.appendChild(btn);
-    });
-
-    var activeQ = currentModalQuestions[activeModalQIdx];
-    var statusText = activeQ.code
-      ? '<span class="badge badge-success">Submitted</span>'
-      : '<span class="badge badge-pending">Not Submitted</span>';
-
-    bodyEl.innerHTML =
-      '<div class="flex items-center justify-between mb-2">' +
-      '<h4>' + escapeHtml(activeQ.title) + '</h4>' +
-      '<div>' + statusText + ' <span class="badge badge-outline">' + escapeHtml(activeQ.language.toUpperCase()) + '</span></div>' +
-      '</div>' +
-      (activeQ.code
-        ? '<pre class="submission-modal-code"><code>' + escapeHtml(activeQ.code) + '</code></pre>'
-        : '<p class="text-muted">No code submitted for this question yet.</p>') +
-      '<div class="text-xs text-muted mt-1">Submitted at: ' + escapeHtml(activeQ.submitted_at) + '</div>';
-    if (activeQ.prompt) {
-      const prompt = document.createElement("details");
-      const label = document.createElement("summary");
-      label.textContent = "Question prompt";
-      const content = document.createElement("pre");
-      content.textContent = activeQ.prompt;
-      prompt.append(label, content);
-      bodyEl.prepend(prompt);
-    }
-    if (activeQ.code) {
-      const status = document.createElement("p");
-      status.textContent = "Student browser tests: " + activeQ.browser_check;
-      bodyEl.append(status);
-      if (activeQ.review_url) {
-        const controls = document.createElement("div");
-        controls.className = "flex gap-1";
-        const verdict = document.createElement("strong");
-        verdict.textContent = activeQ.verdict;
-        bodyEl.append(verdict, controls);
-        for (const value of ["correct", "incorrect"]) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "btn btn-sm btn-outline";
-          button.textContent = value === "correct" ? "Correct" : "Incorrect";
-          button.addEventListener("click", async () => {
-            for (const control of controls.children) control.disabled = true;
-            try {
-              const response = await fetch(activeQ.review_url, {
-                method: "POST",
-                headers: { "X-CSRFToken": "{{ csrf_token }}" },
-                body: new URLSearchParams({ verdict: value }),
-              });
-              if (!response.ok) throw new Error("Review could not be saved.");
-              activeQ.verdict = (await response.json()).verdict;
-              verdict.textContent = activeQ.verdict;
-              if (!isExamActive) refreshSubmissions();
-            } catch (error) {
-              verdict.textContent = error.message;
-            } finally {
-              for (const control of controls.children) control.disabled = false;
-            }
-          });
-          controls.append(button);
-        }
-      }
-    }
-  }
-
-  window.closeStudentModal = function () {
-    var modal = document.getElementById('student-code-modal');
-    if (modal) modal.style.display = 'none';
-  };
-
-  document.getElementById('student-code-modal').addEventListener('click', function (e) {
-    if (e.target === this) closeStudentModal();
-  });
 
   function escapeHtml(str) {
     return String(str || '')

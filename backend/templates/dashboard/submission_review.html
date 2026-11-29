@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Read-only review with teacher-only grading, local test execution, and inline line comments.
+{% endcomment %}
+{% load static runtime_assets %}
+{% block title %}{{ student.name }} · Submission review · LabCast{% endblock %}
+{% block body_class %}review-workspace-active{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/leetcode_drawer.css' %}">
+<link rel="stylesheet" href="{% static 'css/submission_review.css' %}">
+{% endblock %}
+{% block content %}
+<header class="review-topbar">
+  <div class="review-topbar-identity">
+    <a href="{{ back_url }}" class="review-back-link">
+      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+      <span>{% if teacher_review %}Back to submissions{% else %}Back to history{% endif %}</span>
+    </a>
+    <div class="review-identity-text">
+      <h1>{% if teacher_review %}{{ student.name }}{% else %}Your results{% endif %}</h1>
+      <p>{{ room_label }}{% if teacher_review %} · {{ student.roll_number }}{% endif %}</p>
+    </div>
+  </div>
+  <div class="review-summary">
+    <strong class="review-marks">Marks: {{ marks }}</strong>
+    {% if teacher_review %}
+    <span id="review-publication-state" data-ended="{% if ended %}true{% else %}false{% endif %}">
+      {% if published %}
+      <span class="badge badge-success">Published</span>
+      {% elif ended %}
+      <form method="post" id="review-publish-form">
+        {% csrf_token %}
+        <input type="hidden" name="token" value="{{ token }}">
+        <button type="submit" class="btn btn-primary btn-sm" id="review-publish-btn" name="action" value="publish"{% if first_pending_question_id %} data-pending-question="{{ first_pending_question_id }}"{% endif %}>Publish results</button>
+      </form>
+      {% else %}
+      <span class="review-summary-note text-muted">End the session and mark all submitted answers to publish.</span>
+      {% endif %}
+    </span>
+    <span id="review-publish-hint" class="review-publish-hint" role="status" hidden></span>
+    {% elif not published and marks == "Pending" %}
+    <span class="review-summary-note text-muted">Your teacher has not published these results yet.</span>
+    {% endif %}
+  </div>
+</header>
+{% if question %}
+<div class="review-layout" data-question-id="{{ question.pk }}">
+  <nav class="review-questions" aria-label="Questions">
+    <div class="review-pane-header">
+      <h2>Questions</h2>
+    </div>
+    <ul class="review-question-list">
+      {% for row in rows %}
+      <li>
+        <a href="?question={{ row.question.pk }}" data-verdict="{{ row.label|lower }}"{% if row.question.pk == question.pk %} aria-current="page"{% endif %}>
+          <span class="review-question-title">{{ forloop.counter }}. {{ row.question.title }}</span>
+          <span class="review-question-status">{{ row.label }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </nav>
+
+  <section class="review-question-pane" aria-labelledby="review-question-title">
+    <header class="review-pane-header">
+      <h2 id="review-question-title">{{ question.title }}</h2>
+      <span class="review-status-pill" data-verdict="{{ selected_status|lower }}">{{ selected_status }}</span>
+    </header>
+    <div class="review-question-body">
+      {% if question.description_markdown %}
+      <div id="review-prompt" class="review-prompt markdown-body">{{ question.description_markdown }}</div>
+      {% else %}
+      <p class="text-muted">No problem description provided.</p>
+      {% endif %}
+      {% if history %}
+      <details class="review-history mt-3"{% if historical %} open{% endif %}>
+        <summary>Attempt history</summary>
+        <ul>
+          <li><a href="?question={{ question.pk }}"{% if not historical %} aria-current="page"{% endif %}>Latest attempt</a></li>
+          {% for item in history %}
+          <li><a href="?question={{ question.pk }}&amp;attempt={{ item.pk }}"{% if item.pk == answer.pk %} aria-current="page"{% endif %}>{{ item.submitted_at|date:"j M Y, H:i:s" }}</a></li>
+          {% endfor %}
+        </ul>
+      </details>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="review-answer" aria-label="Submitted code and test cases">
+    <div class="review-code-pane">
+      <div class="review-pane-header review-code-header">
+        <div class="review-code-meta">
+          {% if answer %}
+          <span class="badge badge-primary">{{ answer.language|upper }}</span>
+          <span class="review-browser-check text-muted">Student browser tests: {{ answer.get_browser_check_display }}</span>
+          {% else %}
+          <span class="text-muted">No code submitted</span>
+          {% endif %}
+        </div>
+        {% if answer %}
+        <div class="review-code-actions">
+          {% if teacher_review and editor_data.runner is not None %}
+          <button type="button" class="btn btn-primary btn-sm" id="review-run">Run</button>
+          {% endif %}
+          {% if teacher_review and not historical %}
+          <form method="post" class="review-actions">
+            {% csrf_token %}
+            <input type="hidden" name="token" value="{{ token }}">
+            <input type="hidden" name="answer" value="{{ answer.pk }}">
+            <button type="submit" class="btn btn-outline btn-sm{% if answer.verdict == 'correct' %} is-selected-correct{% endif %}" name="action" value="correct">Correct</button>
+            <button type="submit" class="btn btn-outline btn-sm{% if answer.verdict == 'incorrect' %} is-selected-incorrect{% endif %}" name="action" value="incorrect">Incorrect</button>
+          </form>
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+
+      {% if answer %}
+        {% if teacher_review %}
+          {% include "exams/_runtime_progress.html" %}
+          {% if editor_data.runner is None %}
+          <p class="review-runner-note text-muted">The local review runner does not support this answer’s language or test format. You can still mark it.</p>
+          {% endif %}
+        {% endif %}
+        <div class="review-editor-shell">
+          <div id="review-editor" data-assets="{% runtime_assets_url %}"{% if teacher_review and not historical %} data-can-comment="true" data-csrf="{{ csrf_token }}" data-token="{{ token }}" data-answer="{{ answer.pk }}"{% endif %} hidden></div>
+          <pre id="review-editor-fallback"><code>{{ answer.code }}</code></pre>
+        </div>
+        {% if editor_data.comments %}
+        <section id="review-comments-fallback" class="review-comments-fallback" aria-label="Line comments">
+          <h3>Line comments</h3>
+          <ul class="review-comments">
+            {% for item in editor_data.comments %}
+            <li><button type="button" data-review-line="{{ item.line }}" class="btn btn-outline btn-xs">Line {{ item.line }}</button><p>{{ item.text }}</p></li>
+            {% endfor %}
+          </ul>
+        </section>
+        {% endif %}
+      {% else %}
+      <div class="review-empty-code">
+        <p class="text-muted">No code was submitted for this question.</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <div id="review-console-gutter" class="console-gutter" title="Drag to resize test cases">
+      <div class="console-gutter-handle"></div>
+    </div>
+
+    <div id="review-console-drawer" class="console-drawer review-console-drawer exam-typed-drawer">
+      <div class="console-header leetcode-console-header">
+        <div class="drawer-tabs-nav" role="tablist" aria-label="Test cases and results">
+          <button type="button" class="drawer-tab-btn active" id="review-tab-btn-testcase" role="tab" aria-selected="true" aria-controls="review-drawer-testcase">Testcase</button>
+          {% if answer and teacher_review and editor_data.runner is not None %}
+          <button type="button" class="drawer-tab-btn" id="review-tab-btn-results" role="tab" aria-selected="false" aria-controls="review-drawer-results" tabindex="-1">Test Result</button>
+          {% endif %}
+        </div>
+        <div class="console-actions">
+          <button type="button" id="review-toggle-drawer" class="btn btn-outline btn-xs" title="Toggle test cases height" aria-label="Toggle test cases height">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 15l5 5 5-5M7 9l5-5 5 5" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div id="review-drawer-testcase" class="leetcode-drawer-tab" role="tabpanel" aria-labelledby="review-tab-btn-testcase" tabindex="0">
+        <div id="review-testcase-tabs" class="leetcode-case-row"></div>
+        <div id="review-testcase-detail"></div>
+      </div>
+      {% if answer and teacher_review and editor_data.runner is not None %}
+      <div id="review-drawer-results" class="leetcode-drawer-tab" role="tabpanel" aria-labelledby="review-tab-btn-results" tabindex="0" hidden>
+        <p id="review-run-status" class="exam-case-status" role="status"></p>
+        <div id="review-result-tabs" class="leetcode-case-row"></div>
+        <div id="review-result"></div>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% else %}
+<p>No questions to review.</p>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'vendor/marked/marked.min.js' %}"></script>
+<script src="{% static 'js/markdown.js' %}"></script>
+{% if question %}
+{{ cases_data|json_script:"review-cases-data" }}
+<script src="{% static 'js/exam_results.js' %}"></script>
+{% if answer %}
+{{ editor_data|json_script:"review-editor-data" }}
+<script src="{% runtime_assets_url %}vendor/monaco/vs/loader.js"></script>
+{% if teacher_review %}
+<script src="{% static 'js/exam_runner.js' %}"></script>
+{% endif %}
+{% endif %}
+{% endif %}
+<script src="{% static 'js/submission_review.js' %}"></script>
+{% endblock %}

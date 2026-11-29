@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-// Display local run progress and typed results in exam and practice workspaces.
+// Display local run progress and case results in workspaces and reviews.
 
 (() => {
   function append(parent, tag, label, value) {
@@ -82,11 +82,12 @@
     return config?.starter ?? window.ExamContract.starter(language, config);
   }
 
-  function summary(result, config) {
+  function summary(result, config, consoleCases) {
     if (result.message) return result.message;
-    if (!config) return "Run complete";
+    const cases = config?.cases || consoleCases;
+    if (!cases) return "Run complete";
     return result.cases.filter((item) => item.status === "passed").length
-      + "/" + config.cases.length + " passed";
+      + "/" + cases.length + " passed";
   }
 
   function browserCheck(result) {
@@ -182,7 +183,44 @@
     return null;
   }
 
-  function show(tabs, target, result, config) {
+  function showReviewCases(tabs, target, casesData, {canInput = false, stdin = ""} = {}) {
+    caseTabs(tabs, target, [], () => {});
+    if (casesData?.config) {
+      const {config} = casesData;
+      caseTabs(tabs, target, config.cases.map((cells, index) => ({cells, index})), ({cells}) => {
+        for (const [group, name] of [
+          ["constructor", "Constructor inputs"], ["arguments", ""], ["outputs", "Expected"],
+        ]) {
+          values(target, name, config[group], cells);
+        }
+      });
+      return null;
+    }
+    if (casesData?.consoleCases?.length) {
+      caseTabs(tabs, target, casesData.consoleCases.map((test, index) => ({test, index})), ({test}) => {
+        append(target, "div", "Stdin =").className = "leetcode-label";
+        append(target, "pre", test.stdin || "(none)").className = "leetcode-box";
+        append(target, "div", "Expected =").className = "leetcode-label";
+        append(target, "pre", test.expected || "").className = "leetcode-box";
+      });
+      return null;
+    }
+    if (canInput) {
+      const label = append(target, "label", "Standard input (optional)");
+      label.htmlFor = "review-stdin";
+      const field = append(target, "textarea", "");
+      field.id = "review-stdin";
+      field.className = "form-input";
+      field.rows = 3;
+      field.maxLength = 8192;
+      field.value = stdin;
+      return field;
+    }
+    append(target, "p", "No public test cases.").className = "results-empty-state";
+    return null;
+  }
+
+  function show(tabs, target, result, config, consoleCases) {
     function diagnostics() {
       for (const note of result.diagnostics) {
         const label = note.severity + (note.line ? " · Line " + note.line + (note.column ? ":" + note.column : "") : "");
@@ -193,30 +231,38 @@
       diagnostics();
       append(target, "p", "Case " + (item.index + 1) + " · " + item.status).className = "exam-case-status";
       if (item.message) append(target, "p", item.message);
-      const cells = config.cases[item.index];
-      values(target, "Constructor inputs", config.constructor, cells);
-      values(target, "", config.arguments, cells);
-      if (item.status !== "skipped") {
-        if (item.actual) {
-          const output = values(target, "Output", config.outputs, Object.fromEntries(
-            config.outputs.map(({id}, index) => [id, item.actual[index]]),
-          ));
-          if (output) output.dataset.status = item.status;
+      if (config) {
+        const cells = config.cases[item.index];
+        values(target, "Constructor inputs", config.constructor, cells);
+        values(target, "", config.arguments, cells);
+        if (item.status !== "skipped") {
+          if (item.actual) {
+            const output = values(target, "Output", config.outputs, Object.fromEntries(
+              config.outputs.map(({id}, index) => [id, item.actual[index]]),
+            ));
+            if (output) output.dataset.status = item.status;
+          }
+          values(target, "Expected", config.outputs, cells);
         }
-        values(target, "Expected", config.outputs, cells);
+      } else if (consoleCases) {
+        const test = consoleCases[item.index];
+        append(target, "pre", "Stdin", test.stdin).className = "leetcode-box";
+        append(target, "pre", "Expected", test.expected).className = "leetcode-box";
       }
-      if (item.stdout) append(target, "pre", "Stdout", item.stdout).className = "leetcode-box";
+      if (item.stdout || (consoleCases && item.status !== "skipped")) {
+        append(target, "pre", "Stdout", item.stdout || "").className = "leetcode-box";
+      }
       if (item.stderr) append(target, "pre", "Stderr", item.stderr).className = "leetcode-box";
     });
     if (!result.cases.length) diagnostics();
-    if (!config) {
+    if (!config && !consoleCases) {
       append(target, "pre", "Stdout", result.stdout || "");
       if (result.stderr) append(target, "pre", "Stderr", result.stderr);
     }
   }
 
   window.ExamResults = {
-    browserCheck, contract, currentCheck, hideProgress, markers, show, showCases, showProgress,
-    starter, summary, tested,
+    browserCheck, contract, currentCheck, hideProgress, markers, show, showCases,
+    showProgress, showReviewCases, starter, summary, tested,
   };
 })();

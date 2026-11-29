@@ -8,6 +8,16 @@ Past class challenges and the student's submitted answers.
 {% block content %}
 <h1>{{ lab_class.name }}</h1>
 <p>{{ lab_class.started_at|date:"j M Y" }} · {{ attendance }}</p>
+{% if show_live_results or show_after_class_results %}
+<nav class="flex flex-wrap gap-1" aria-label="Class results">
+  {% if show_live_results %}
+  <a class="btn btn-outline" href="{% url 'students:class-result' lab_class.code 'live' %}">Live results</a>
+  {% endif %}
+  {% if show_after_class_results %}
+  <a class="btn btn-outline" href="{% url 'students:class-result' lab_class.code 'after_class' %}">After-class results</a>
+  {% endif %}
+</nav>
+{% endif %}
 <section class="stats-grid mt-3" aria-label="Challenge progress">
   <div class="stat-card"><h2>Assigned</h2><span class="stat-value">{{ rows|length }}</span></div>
   <div class="stat-card"><h2>Attempted</h2><span class="stat-value">{{ attempted }}</span></div>

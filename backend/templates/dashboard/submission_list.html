@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Shared teacher submission queue.
+{% endcomment %}
+{% load static %}
+{% block title %}{{ title }} · LabCast{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/submission_review.css' %}">{% endblock %}
+{% block content %}
+{% if parent_url %}<a href="{{ parent_url }}">{{ parent }}</a>{% endif %}
+<h1>{{ title }}</h1>
+<form method="get" class="submission-filters mb-3">
+  {% if after_class %}
+  <label>Batch
+    <select name="batch" class="form-select">
+      <option value="">All batches</option>
+      {% for batch in batches %}
+      <option value="{{ batch.pk }}"{% if batch.pk|stringformat:"s" == batch_filter %} selected{% endif %}>{{ batch.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Class
+    <select name="class" class="form-select">
+      <option value="">All classes</option>
+      {% for room in classes %}
+      <option value="{{ room.pk }}"{% if room.pk|stringformat:"s" == class_filter %} selected{% endif %}>{{ room.name }} ({{ room.started_at|date:"j M Y" }})</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  <label>Review status
+    <select name="verdict" class="form-select">
+      <option value="">All</option>
+      <option value="pending"{% if verdict_filter == "pending" %} selected{% endif %}>Pending</option>
+      <option value="reviewed"{% if verdict_filter == "reviewed" %} selected{% endif %}>Reviewed</option>
+    </select>
+  </label>
+  <button type="submit" class="btn btn-outline">Filter</button>
+</form>
+<div class="card table-wrap">
+  <table>
+    <thead><tr><th scope="col">Student</th><th scope="col">Class</th><th scope="col">Marks</th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td><a href="{{ row.url }}">{{ row.student.name }}</a> <span class="text-muted">({{ row.student.roll_number }})</span></td>
+        <td>{{ row.room_label }}{% if row.room.started_at %} · {{ row.room.started_at|date:"j M Y" }}{% endif %}</td>
+        <td class="review-marks">{{ row.marks }}</td>
+      </tr>
+      {% empty %}<tr><td colspan="3">No submissions match.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if submissions.has_other_pages %}
+<nav class="flex gap-1 mt-3" aria-label="Submission pages">
+  {% if submissions.has_previous %}<a href="{% querystring page=submissions.previous_page_number %}">Previous page</a>{% endif %}
+  {% if submissions.has_next %}<a href="{% querystring page=submissions.next_page_number %}">Next page</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

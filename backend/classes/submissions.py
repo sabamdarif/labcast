@@ -4,14 +4,15 @@
 
 from uuid import UUID
 
+from django.db.models import F
 from django.http import JsonResponse
 
 from config.room_events import event_channel, notify
 from security.payloads import json_object
 
 from .challenges import practice_languages
-from .feedback import BrowserCheck
-from .models import ClassQuestionSubmission
+from .feedback import BrowserCheck, Verdict
+from .models import ClassQuestionSubmission, ClassSubmissionReview
 
 
 def record_attempt(request, question, student, attendance=None):
@@ -50,4 +51,11 @@ def record_attempt(request, question, student, attendance=None):
         return JsonResponse({"error": "This submission request was already used."}, status=409)
     if created and attendance:
         notify(event_channel("class", attendance.lab_class_id, "teacher"))
-    return JsonResponse({"status": "ok", "id": submission.pk, "verdict": submission.verdict})
+    if created and origin == ClassQuestionSubmission.Origin.AFTER_CLASS and student is not None:
+        ClassSubmissionReview.objects.filter(
+            lab_class_id=question.lab_class_id, student_key=student.pk, origin=origin,
+        ).update(published=False, revision=F("revision") + 1)
+    return JsonResponse({
+        "status": "ok", "id": submission.pk,
+        "verdict": submission.verdict if submission.legacy_feedback else Verdict.PENDING,
+    })

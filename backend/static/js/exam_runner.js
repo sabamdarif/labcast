@@ -51,7 +51,7 @@
         cancelAnimationFrame(progressFrame);
         window.removeEventListener("message", receive);
         iframe.remove();
-        const pending = job.config?.cases?.slice(cases.length) || [];
+        const pending = (job.config?.cases || job.consoleCases || []).slice(cases.length);
         const skipped = (result.status === "cancelled" || result.status === "timeout")
           ? pending.map((_, index) => ({
             index: cases.length + index,

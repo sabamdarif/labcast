@@ -5,14 +5,18 @@
 import hashlib
 import re
 from datetime import timedelta
+from importlib import import_module
 from smtplib import SMTPException
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from django.apps import apps
 from django.contrib.auth.hashers import check_password, make_password
 from django.core import mail
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import Client, RequestFactory
 from django.urls import reverse
 from django.utils import timezone
@@ -50,6 +54,14 @@ def read_code():
     code = re.search(r"code is ([0-9]{6})", str(mail.outbox[-1].body))
     assert code
     return code[1]
+
+
+def save_review(teacher, url, action, **fields):
+    review = teacher.get(url)
+    return teacher.post(url, {
+        "action": action, "token": review.context["token"],
+        "answer": review.context["answer"].pk, **fields,
+    })
 
 
 def test_one_batch_link_activates_two_roster_students_and_rejects_bad_codes(classroom):
@@ -301,23 +313,80 @@ def test_missed_class_practice_and_confirmed_submission_date(classroom):
     assert student.get(dashboard).context["heatmap"]["total"] == 0
     assert not room.attendance.filter(student=ada).exists()
 
-    first_attempt = ClassQuestionSubmission.objects.get(pk=first["id"])
     submitted = timezone.now() - timedelta(days=2)
-    ClassQuestionSubmission.objects.filter(pk=first_attempt.pk).update(submitted_at=submitted)
+    ClassQuestionSubmission.objects.filter(pk=first["id"]).update(
+        submitted_at=submitted, verdict="correct",
+    )
+    migration = import_module("classes.migrations.0008_submission_review")
+    migration.preserve_feedback(apps, SimpleNamespace(connection=connection))
+    assert ClassQuestionSubmission.objects.get(pk=first["id"]).legacy_feedback
+    assert not ClassQuestionSubmission.objects.get(pk=second["id"]).legacy_feedback
     another_teacher = Client()
     another_teacher.force_login(User.objects.create_user("other-teacher", is_teacher=True))
     review = reverse("challenge-review", args=[first["id"]])
-    assert another_teacher.post(review, {"verdict": "correct"}).status_code == 404
-    assert b"Shown challenge" in operator.get(reverse("after-class-submissions")).content
-    assert operator.post(review, {"verdict": "correct"}).status_code == 302
-    operator.post(reverse("challenge-review", args=[second["id"]]), {"verdict": "correct"})
+    assert another_teacher.post(review, {"action": "correct"}).status_code == 404
+    queue = reverse("after-class-submissions")
+    assert [row["marks"] for row in operator.get(queue).context["rows"]] == ["Pending"]
+    assert operator.get(review).context["answer"].pk == second["id"]
+    assert operator.get(f"{review}?question={shown.pk}&attempt={first['id']}").context["historical"]
+    assert save_review(operator, review, "correct").status_code == 302
+    reviewed = operator.get(queue, {"verdict": "reviewed"}).context["rows"]
+    assert [row["marks"] for row in reviewed] == ["1 / 1"]
     heatmap = student.get(dashboard).context["heatmap"]
     assert heatmap["total"] == 1
     assert next(cell["day"] for cell in heatmap["days"] if cell["count"]) == timezone.localdate(
         submitted
     )
-    assert operator.post(review, {"verdict": "incorrect"}).status_code == 302
+    result = reverse("students:class-result", args=[room.code, "after_class"])
+    assert student.get(result).context["marks"] == "Pending"
+    assert save_review(operator, review, "publish").status_code == 302
+    assert student.get(result).context["marks"] == "1 / 1"
+    student.post(practice, payload, content_type="application/json")
+    assert student.get(result).context["marks"] == "1 / 1"
+    stale = operator.get(review).context["token"]
+    third = student.post(
+        practice, {**payload, "request_id": str(uuid4())}, content_type="application/json",
+    ).json()
+    assert operator.post(review, {
+        "action": "incorrect", "token": stale, "answer": second["id"],
+    }).status_code == 409
+    assert operator.post(review, {"action": "publish", "token": stale}).status_code == 409
+    assert student.get(result).context["marks"] == "Pending"
+    assert ClassQuestionSubmission.objects.get(pk=third["id"]).verdict == "pending"
     assert student.get(dashboard).context["heatmap"]["total"] == 1
+
+
+def test_class_queues_group_published_questions_without_mixing_origins(classroom):
+    teacher, batch, room = classroom
+    student = batch.students.create(roll_number="01", name="Ada")
+    room.start()
+    attendance = room.attendance.create(student=student, name="Ada", roll_number="01")
+    shown = room.questions.create(title="Shown", published_at=timezone.now(), is_published=True)
+    withdrawn = room.questions.create(title="Withdrawn", published_at=timezone.now(), order=2)
+    room.questions.create(title="Draft", order=3)
+    attempt = {
+        "language": "python", "code": "print(1)", "student": student, "verdict": "correct",
+    }
+    live = shown.submissions.create(origin="live", attendance=attendance, **attempt)
+    shown.submissions.create(origin="after_class", **attempt)
+    withdrawn.submissions.create(origin="live", attendance=attendance, **attempt)
+    room.end()
+    operator = Client()
+    operator.force_login(teacher)
+    queue = reverse("live-class-submissions", args=[room.pk])
+    assert [row["marks"] for row in operator.get(queue).context["rows"]] == ["2 / 2"]
+    after_class = reverse("after-class-submissions")
+    filters = {"batch": batch.pk, "class": room.pk, "verdict": "reviewed"}
+    assert [row["marks"] for row in operator.get(after_class, filters).context["rows"]] == ["1 / 2"]
+    assert not operator.get(after_class, {**filters, "class": room.pk + 1}).context["rows"]
+    review = reverse("challenge-review", args=[live.pk])
+    response = operator.get(review)
+    assert [row["question"].title for row in response.context["rows"]] == ["Shown", "Withdrawn"]
+    without_csrf = Client(enforce_csrf_checks=True)
+    without_csrf.force_login(teacher)
+    assert without_csrf.post(review, {
+        "token": response.context["token"], "action": "publish",
+    }).status_code == 403
 
 
 def test_exam_checks_follow_exact_draft_and_teacher_marks_final_answer(classroom):
@@ -364,11 +433,8 @@ def test_exam_checks_follow_exact_draft_and_teacher_marks_final_answer(classroom
     assert answer.browser_check == "passed"
     assert answer.verdict == "pending"
 
-    review = reverse("exams:review-submission", args=[exam.pk, answer.pk])
-    assert operator.post(review, {"verdict": "correct"}).json()["verdict"] == "Correct"
-    result = operator.get(reverse("exams:api-submissions", args=[exam.pk])).json()
-    assert result["participants"][0]["answered_count"] == 1
-    assert result["participants"][0]["correct_count"] == 1
+    review = reverse("exams:student-review", args=[exam.pk, participant.pk])
+    assert operator.get(review).status_code == 404
 
     other = batch.students.create(roll_number="R02", name="Grace")
     other_participant = exam.participants.create(
@@ -384,6 +450,136 @@ def test_exam_checks_follow_exact_draft_and_teacher_marks_final_answer(classroom
     )
     operator.post(reverse("exams:api-force-submit", args=[exam.pk, other_participant.pk]))
     assert other_participant.submissions.get().browser_check == "unchecked"
+    operator.post(reverse("exams:end", args=[exam.pk]))
+    assert save_review(operator, review, "correct").status_code == 302
+    result = operator.get(reverse("exams:api-submissions", args=[exam.pk])).json()
+    assert result["participants"][0]["answered_count"] == 1
+    assert result["participants"][0]["correct_count"] == 1
+
+
+def test_exam_review_groups_answers_and_hides_unpublished_results(classroom):
+    teacher, batch, _ = classroom
+    ada = batch.students.create(roll_number="R01", name="Ada")
+    grace = batch.students.create(roll_number="R02", name="Grace")
+    fellow, student, operator = Client(), Client(), Client()
+    operator.force_login(teacher)
+    exam = Exam.objects.create(teacher=teacher, batch=batch, title="Exam review")
+    exam.publish_and_start()
+    student_join(student, exam, ada.roll_number)
+    student_join(fellow, exam, grace.roll_number)
+    participant = exam.participants.get(student=ada)
+    first = exam.questions.create(title="First", order=1)
+    first.test_cases.create(input_data="in1", expected_output="out1")
+    first.test_cases.create(input_data="secret", expected_output="hidden", is_hidden=True)
+    second = exam.questions.create(title="Second", order=2)
+    blank = exam.questions.create(title="Blank", order=3)
+    blank.test_cases.create(input_data="", expected_output="blank-out")
+    for question, code in [(first, "print('first')\nprint(42)"), (second, "print('second')"),
+                           (blank, "")]:
+        participant.submissions.create(question=question, language="python", code=code)
+    operator.post(reverse("exams:end", args=[exam.pk]))
+
+    queue = reverse("exams:submission-list", args=[exam.pk])
+    rows = operator.get(queue, {"verdict": "pending"}).context["rows"]
+    assert [(row["student"].name, row["marks"]) for row in rows] == [("Ada", "Pending")]
+    assert not operator.get(queue, {"verdict": "reviewed"}).context["rows"]
+    review = rows[0]["url"]
+    result = reverse("students:exam-result", args=[exam.code])
+    assert fellow.get(result).context["marks"] == "Not submitted"
+    assert b"print(&#x27;first&#x27;)" not in fellow.get(result).content
+    assert student.get(review).status_code == 302
+    assert student.post(result, {"action": "correct"}).status_code == 405
+    assert b"print(&#x27;second&#x27;)" not in student.get(result).content
+    blank_review = operator.get(f"{review}?question={blank.pk}")
+    assert blank_review.context["answer"] is None
+    assert blank_review.context["first_pending_question_id"] == first.pk
+    assert blank_review.context["ended"] is True
+    assert blank_review.context["cases_data"] == {
+        "consoleCases": [{"stdin": "", "expected": "blank-out"}]
+    }
+    student_first = student.get(result)
+    assert student_first.context["editor_data"]["runner"] is None
+    assert student_first.context["cases_data"] == {
+        "consoleCases": [{"stdin": "in1", "expected": "out1"}]
+    }
+    assert b"secret" not in student_first.content
+    assert save_review(operator, review, "publish").status_code == 409
+    invalid = save_review(operator, review, "comment", line=9, comment="Out of range")
+    assert invalid.status_code == 400
+    saved = save_review(operator, review, "comment", line=2, comment="<b>Use a name</b>")
+    assert saved.status_code == 302
+    assert save_review(operator, review, "correct").status_code == 302
+    assert save_review(operator, f"{review}?question={second.pk}", "incorrect").status_code == 302
+    assert operator.get(queue, {"verdict": "reviewed"}).context["rows"][0]["marks"] == "1 / 3"
+    assert student.get(result).context["editor_data"]["comments"] == []
+    assert student.get(result).context["selected_status"] == "Pending"
+    dashboard = reverse("students:dashboard", query={"history": "exams"})
+    assert student.get(dashboard).context["exam_rows"][0][1] == "Pending"
+    assert save_review(operator, review, "publish").status_code == 302
+    assert student.get(dashboard).context["exam_rows"][0][1] == "1 / 3"
+    response = student.get(result)
+    assert response.context["selected_status"] == "Correct"
+    assert response.context["editor_data"]["comments"] == [{"line": 2, "text": "<b>Use a name</b>"}]
+    assert b"<b>Use a name</b>" not in response.content
+    assert save_review(operator, review, "comment", line=1, comment="Follow-up").status_code == 302
+    assert student.get(result).context["editor_data"]["comments"] == []
+    json_review = operator.get(review)
+    json_comment = operator.post(
+        review,
+        {
+            "action": "comment",
+            "token": json_review.context["token"],
+            "answer": json_review.context["answer"].pk,
+            "line": 1,
+            "comment": "Async note",
+        },
+        headers={"Accept": "application/json"},
+    )
+    assert json_comment.status_code == 200
+    assert json_comment.json()["comments"][-1] == {"line": 1, "text": "Async note"}
+    assert json_comment.json()["token"] != json_review.context["token"]
+    edited = operator.post(
+        review,
+        {
+            "action": "edit_comment",
+            "token": json_comment.json()["token"],
+            "answer": json_review.context["answer"].pk,
+            "index": 2,
+            "comment": "Edited note",
+        },
+        headers={"Accept": "application/json"},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["comments"][2] == {"line": 1, "text": "Edited note"}
+    bad_edit = operator.post(
+        review,
+        {
+            "action": "edit_comment",
+            "token": edited.json()["token"],
+            "answer": json_review.context["answer"].pk,
+            "index": 99,
+            "comment": "Missing",
+        },
+        headers={"Accept": "application/json"},
+    )
+    assert bad_edit.status_code == 400
+    deleted = operator.post(
+        review,
+        {
+            "action": "delete_comment",
+            "token": edited.json()["token"],
+            "answer": json_review.context["answer"].pk,
+            "index": 2,
+        },
+        headers={"Accept": "application/json"},
+    )
+    assert deleted.status_code == 200
+    assert len(deleted.json()["comments"]) == 2
+    assert save_review(operator, review, "publish").status_code == 302
+    assert len(student.get(result).context["editor_data"]["comments"]) == 2
+    assert save_review(operator, review, "incorrect").status_code == 302
+    assert student.get(result).context["editor_data"]["comments"] == []
+    assert student.get(dashboard).context["exam_rows"][0][1] == "Pending"
 
 
 @pytest.mark.parametrize("password", ["qevu4829", "paru2112093"])

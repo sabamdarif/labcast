@@ -428,11 +428,11 @@ def test_practice_reuses_unchanged_checks_and_can_keep_editing(
     teacher_page = context.new_page()
     sign_in(teacher_page, origin, browser_teacher)
     teacher_page.goto(origin + reverse("after-class-submissions"))
-    teacher_page.get_by_role("link", name="Print 1").last.click()
+    teacher_page.get_by_role("link", name="Ada").click()
     teacher_page.get_by_role("button", name="Correct", exact=True).click()
-    teacher_page.get_by_role("heading", name="Correct", exact=True).wait_for()
+    teacher_page.get_by_text("Marks: 1 / 1").wait_for()
     assert (
-        ClassQuestionSubmission.objects.filter(browser_check="passed", verdict="correct").count()
+        ClassQuestionSubmission.objects.filter(browser_check="error", verdict="correct").count()
         == 1
     )
 
@@ -528,6 +528,15 @@ def test_class_practice_uses_exam_builder_and_runner(browser_teacher, browser_pa
         assert student.locator("#code-language").input_value() == "cpp"
     submission = ClassQuestionSubmission.objects.get(question__lab_class=room)
     assert submission.browser_check == ("passed" if tested else "no_cases")
+    page.set_default_timeout(35_000)
+    page.goto(origin + reverse("live-class-submissions", args=[room.pk]))
+    page.get_by_role("link", name="Ada").click()
+    if not tested:
+        page.get_by_label("Standard input (optional)").fill("practice")
+    page.get_by_role("button", name="Run", exact=True).click()
+    page.locator("#review-result", has_text="Case 1 · passed" if tested else "PRACTICE").wait_for()
+    page.get_by_text("Marks: Pending").wait_for()
+    assert not page.get_by_role("button", name="Publish results").count()
 
 
 def test_python_terminal_input_and_cancellation(browser_teacher, browser_page, monkeypatch):
@@ -683,6 +692,8 @@ def test_exam_turn_in_checks_unsent_autosaved_answers(browser_teacher, browser_p
     exam = Exam.objects.create(teacher=browser_teacher, batch=batch, status=ExamStatus.ACTIVE)
     problem = exam.questions.create(title="Print 1", function_name="main")
     QuestionTestCase.objects.create(question=problem, expected_output="1")
+    QuestionTestCase.objects.create(question=problem, expected_output="private", is_hidden=True)
+    exam.questions.create(title="Print 2", order=2, function_name="main")
     page.goto(origin + reverse("exams:workspace", args=[exam.code]))
     page.locator("#student-email").fill(email)
     page.locator("#student-password").fill(PASSWORD)
@@ -708,16 +719,90 @@ def test_exam_turn_in_checks_unsent_autosaved_answers(browser_teacher, browser_p
     assert answer.participant.status == ParticipantStatus.SUBMITTED
 
     teacher_page = context.new_page()
+    teacher_page.set_default_timeout(35_000)
     sign_in(teacher_page, origin, browser_teacher)
-    teacher_page.goto(origin + reverse("exams:monitor", args=[exam.pk]))
-    teacher_page.get_by_role("button", name="View code").click()
-    teacher_page.get_by_text("Student browser tests: Some failed").wait_for()
+    teacher_page.add_init_script("""
+      window.EventSource = class extends EventTarget {
+        constructor() {
+          super();
+          window.monitorEvents = this;
+        }
+        close() {}
+      };
+    """)
+    monitor = origin + reverse("exams:monitor", args=[exam.pk])
+    teacher_page.goto(monitor)
+    assert not teacher_page.get_by_role("link", name="See all submissions").count()
+    second_monitor = context.new_page()
+    second_monitor.goto(monitor)
+    second_monitor.once("dialog", lambda dialog: dialog.accept())
+    second_monitor.get_by_role("button", name="End exam").click()
+    second_monitor.get_by_role("link", name="See all submissions").wait_for()
+    teacher_page.evaluate("window.monitorEvents.dispatchEvent(new Event('change'))")
+    teacher_page.get_by_role("link", name="See all submissions").click()
+    teacher_page.get_by_role("link", name="Ada").click()
+    teacher_page.get_by_text("Student browser tests: Some failed", exact=False).wait_for()
+    teacher_page.locator(".monaco-editor").wait_for()
+    teacher_page.get_by_role("tab", name="Case 1").wait_for()
+    assert teacher_page.evaluate("""() => {
+      const q = document.querySelector('.review-questions').getBoundingClientRect();
+      const prompt = document.querySelector('.review-question-pane').getBoundingClientRect();
+      const answer = document.querySelector('.review-answer').getBoundingClientRect();
+      const editor = document.querySelector('.review-code-pane').getBoundingClientRect();
+      const drawer = document.querySelector('#review-console-drawer').getBoundingClientRect();
+      return q.right <= prompt.left && prompt.right <= answer.left && editor.bottom <= drawer.top;
+    }""")
+    teacher_page.get_by_role("button", name="Run", exact=True).click()
+    teacher_page.get_by_text("0/1 passed", exact=True).wait_for()
+    teacher_page.get_by_role("link", name=re.compile("Print 2")).press("Enter")
+    teacher_page.get_by_text("No code was submitted for this question.").wait_for()
+    teacher_page.get_by_role("link", name=re.compile("Print 1")).press("Enter")
+    teacher_page.locator(".monaco-editor .view-line").first.hover()
+    teacher_page.locator(".review-gutter-add").click()
+    teacher_page.get_by_text("Add a comment on line 1", exact=True).wait_for()
+    teacher_page.get_by_label("Comment", exact=True).fill("Initial note.")
+    teacher_page.evaluate("window.__noReload = true")
+    teacher_page.get_by_role("button", name="Save comment").click()
+    teacher_page.get_by_text("Initial note.").wait_for()
+    assert teacher_page.evaluate("window.__noReload === true")
+    teacher_page.get_by_role("button", name="Edit comment on line 1").click()
+    teacher_page.get_by_label("Comment", exact=True).fill("Check the expected output.")
+    teacher_page.get_by_role("button", name="Save", exact=True).click()
+    teacher_page.get_by_text("Check the expected output.").wait_for()
+    teacher_page.locator(".monaco-editor .view-line").first.hover()
+    teacher_page.locator(".review-gutter-add").click()
+    teacher_page.get_by_label("Comment", exact=True).fill("Temporary note.")
+    teacher_page.get_by_role("button", name="Save comment").click()
+    teacher_page.get_by_text("Temporary note.").wait_for()
+    teacher_page.get_by_role("button", name="Delete comment on line 1").nth(1).click()
+    teacher_page.get_by_text("Temporary note.").wait_for(state="hidden")
+    assert teacher_page.evaluate("window.__noReload === true")
+    teacher_page.get_by_role("link", name=re.compile("Print 2")).press("Enter")
+    teacher_page.get_by_role("button", name="Publish results").click()
+    teacher_page.get_by_text("Mark Correct or Incorrect before publishing.").wait_for()
+    assert teacher_page.locator(".review-actions.is-verdict-attention").count() == 1
+    assert not teacher_page.get_by_text("Published", exact=True).count()
     teacher_page.get_by_role("button", name="Correct", exact=True).click()
-    teacher_page.locator("#modal-code-body strong").filter(
-        has_text=re.compile(r"^Correct$")
-    ).wait_for()
+    teacher_page.get_by_role("button", name="Publish results").click()
+    teacher_page.get_by_text("Published", exact=True).wait_for()
     answer.refresh_from_db()
     assert answer.verdict == "correct"
+    page.set_viewport_size({"width": 420, "height": 840})
+    page.goto(origin + reverse("students:dashboard", query={"history": "exams"}))
+    page.get_by_role("link", name=exam.title).click()
+    page.get_by_text("Marks: 1 / 2").wait_for()
+    page.get_by_role("tab", name="Case 1").wait_for()
+    page.get_by_text("Check the expected output.").wait_for()
+    page.locator(".monaco-editor").wait_for()
+    line = page.get_by_role("button", name="Line 1")
+    line.press("Enter")
+    assert page.locator(".monaco-editor").evaluate(
+        "editor => editor.contains(document.activeElement)"
+    )
+    assert page.get_by_role("navigation", name="Questions").evaluate(
+        "nav => nav.getBoundingClientRect().bottom < "
+        "document.querySelector('.review-answer').getBoundingClientRect().top"
+    )
 
 
 def test_live_challenge_updates_open_student_panel(browser_teacher, browser_page, monkeypatch):

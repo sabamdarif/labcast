@@ -4,19 +4,20 @@
 
 from django.urls import path
 
-from classes import batch_views, history
+from classes import batch_views, reviews
 
 from . import student_auth, views
 
 urlpatterns = [
     path(
-        "submissions/", history.AfterClassSubmissionsView.as_view(), name="after-class-submissions",
+        "submissions/", reviews.SubmissionListView.as_view(), name="after-class-submissions",
     ),
     path(
-        "classes/<int:class_id>/submissions/", history.AfterClassSubmissionsView.as_view(),
+        "classes/<int:class_id>/submissions/", reviews.SubmissionListView.as_view(),
         name="live-class-submissions",
     ),
-    path("submissions/<int:pk>/", history.ChallengeReviewView.as_view(), name="challenge-review"),
+    path("submissions/<int:pk>/", reviews.TeacherSubmissionReviewView.as_view(),
+         name="challenge-review"),
     path("", views.DashboardView.as_view(), name="dashboard"),
     path("batches/<int:pk>/setup-link/", student_auth.BatchSetupLinkView.as_view(),
          name="batch-setup-link"),

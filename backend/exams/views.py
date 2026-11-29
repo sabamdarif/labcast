@@ -528,6 +528,7 @@ class ExamSubmissionsAPI(TeacherRequiredMixin, View):
             )
         return JsonResponse(
             {
+                "exam_status": exam.status,
                 "joined_count": len(rows),
                 "submitted_count": sum(
                     1 for p in participants if p.status == ParticipantStatus.SUBMITTED
@@ -597,61 +598,6 @@ class ExamForceSubmitStudentAPI(TeacherRequiredMixin, View):
                 "participant_id": participant.pk,
             }
         )
-
-
-class ExamStudentSubmissionDetailAPI(TeacherRequiredMixin, View):
-    """GET: JSON payload of one student's code and submissions for review."""
-
-    def get(self, request: HttpRequest, pk: int, participant_id: int) -> JsonResponse:
-        exam = _teacher_exam(request, pk)
-        participant = get_object_or_404(exam.participants, pk=participant_id)
-        submissions = {s.question_id: s for s in participant.submissions.all()}
-
-        questions_detail = []
-        for q in exam.questions.order_by("order", "id"):
-            sub = submissions.get(q.pk)
-            questions_detail.append(
-                {
-                    "question_id": q.pk,
-                    "order": q.order,
-                    "title": q.title,
-                    "prompt": q.description_markdown,
-                    "browser_check": sub.get_browser_check_display() if sub else "",
-                    "verdict": sub.get_verdict_display() if sub else "",
-                    "review_url": reverse("exams:review-submission", args=[pk, sub.pk])
-                    if sub and sub.code and participant.status == ParticipantStatus.SUBMITTED
-                    else "",
-                    "language": sub.language if sub else "-",
-                    "code": sub.code if sub else "",
-                    "submitted_at": sub.submitted_at.strftime("%H:%M:%S") if sub else "-",
-                }
-            )
-
-        return JsonResponse(
-            {
-                "roll_number": participant.roll_number,
-                "name": participant.name,
-                "status": participant.status,
-                "questions": questions_detail,
-            }
-        )
-
-
-class ExamReviewSubmissionAPI(TeacherRequiredMixin, View):
-    """Mark a finalized, nonblank exam answer in a teacher's own exam."""
-
-    def post(self, request, pk, submission_id):
-        verdict = request.POST.get("verdict")
-        if verdict not in (Verdict.CORRECT, Verdict.INCORRECT):
-            return JsonResponse({"error": "Choose Correct or Incorrect."}, status=400)
-        updated = ExamSubmission.objects.filter(
-            pk=submission_id, participant__exam_id=pk, participant__exam__teacher=request.user,
-            participant__status=ParticipantStatus.SUBMITTED,
-        ).exclude(code="").update(verdict=verdict)
-        if not updated:
-            return JsonResponse({"error": "Finalized submission not found."}, status=404)
-        notify(event_channel("exam", pk, "teacher"))
-        return JsonResponse({"verdict": Verdict(verdict).label})
 
 
 class ExamEndView(TeacherRequiredMixin, View):
@@ -771,6 +717,8 @@ class ExamWorkspaceView(View):
         join_token = request.session[EXAM_SESSION_KEY]["join_token"]
 
         if participant.status == ParticipantStatus.SUBMITTED:
+            if exam.status == ExamStatus.ENDED:
+                return redirect("students:exam-result", code=exam.code)
             submissions = {s.question_id: s for s in participant.submissions.all()}
             drafts = {d.question_id: d for d in participant.drafts.all()}
             questions_data = []

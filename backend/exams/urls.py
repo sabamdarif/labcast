@@ -4,6 +4,8 @@
 
 from django.urls import path
 
+from classes import reviews
+
 from . import authoring, views
 
 app_name = "exams"
@@ -65,11 +67,10 @@ urlpatterns = [
         views.ExamSubmissionsAPI.as_view(),
         name="api-submissions",
     ),
-    path(
-        "dashboard/exams/<int:pk>/api/submissions/<int:participant_id>/",
-        views.ExamStudentSubmissionDetailAPI.as_view(),
-        name="api-student-detail",
-    ),
+    path("dashboard/exams/<int:exam_id>/submissions/", reviews.SubmissionListView.as_view(),
+         name="submission-list"),
+    path("dashboard/exams/<int:exam_id>/submissions/<int:participant_id>/",
+         reviews.TeacherSubmissionReviewView.as_view(), name="student-review"),
     path(
         "dashboard/exams/<int:pk>/api/infractions/<int:participant_id>/",
         views.ExamStudentInfractionsAPI.as_view(),
@@ -85,8 +86,6 @@ urlpatterns = [
         views.ExamForceSubmitStudentAPI.as_view(),
         name="api-force-submit",
     ),
-    path("dashboard/exams/<int:pk>/review/<int:submission_id>/",
-         views.ExamReviewSubmissionAPI.as_view(), name="review-submission"),
     path("exam/<str:code>/", views.ExamWorkspaceView.as_view(), name="workspace"),
     path("exam/<str:code>/submit/", views.ExamSubmitQuestionAPI.as_view(), name="submit-api"),
     path(

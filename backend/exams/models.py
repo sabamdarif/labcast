@@ -211,6 +211,8 @@ class ExamParticipant(models.Model):
     name = models.CharField(max_length=200)
     joined_at = models.DateTimeField(auto_now_add=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
+    review_revision = models.PositiveIntegerField(default=0)
+    review_published = models.BooleanField(default=False)
     status = models.CharField(
         max_length=15,
         choices=ParticipantStatus.choices,
@@ -329,6 +331,7 @@ class ExamSubmission(models.Model):
         max_length=12, choices=BrowserCheck.choices, default=BrowserCheck.UNCHECKED,
     )
     verdict = models.CharField(max_length=10, choices=Verdict.choices, default=Verdict.PENDING)
+    line_comments = models.JSONField(default=list, blank=True)
     submitted_at = models.DateTimeField(auto_now=True)
 
     class Meta:

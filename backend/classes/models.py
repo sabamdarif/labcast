@@ -447,6 +447,8 @@ class ClassQuestionSubmission(models.Model):
         max_length=12, choices=BrowserCheck.choices, default=BrowserCheck.UNCHECKED,
     )
     verdict = models.CharField(max_length=10, choices=Verdict.choices, default=Verdict.PENDING)
+    line_comments = models.JSONField(default=list, blank=True)
+    legacy_feedback = models.BooleanField(default=False)
     test_results = models.JSONField(default=list, blank=True)
     submitted_at = models.DateTimeField(default=timezone.now)
     request_id = models.UUIDField(null=True)
@@ -463,6 +465,26 @@ class ClassQuestionSubmission(models.Model):
 
     def __str__(self) -> str:
         return f"{self.question.title} ({self.get_verdict_display()})"  # type: ignore[attr-defined]
+
+
+class ClassSubmissionReview(models.Model):
+    """Publication state per student, class, and origin.
+
+    A negative key identifies legacy attendance without a roster link.
+    """
+
+    lab_class = models.ForeignKey(LabClass, on_delete=models.CASCADE)
+    student_key = models.BigIntegerField()
+    origin = models.CharField(max_length=12, choices=ClassQuestionSubmission.Origin.choices)
+    revision = models.PositiveIntegerField(default=0)
+    published = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lab_class", "student_key", "origin"], name="unique_class_review",
+            ),
+        ]
 
 
 class GuestAdmission(models.Model):

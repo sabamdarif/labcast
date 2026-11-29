@@ -362,16 +362,6 @@ def test_teacher_monitoring_and_csv_export(client, teacher, batch):
     assert data["participants"][0]["answered_count"] == 1
     assert data["participants"][0]["correct_count"] == 0
 
-    detail_url = reverse(
-        "exams:api-student-detail",
-        kwargs={"pk": exam.pk, "participant_id": p.pk},
-    )
-    resp_detail = client.get(detail_url)
-    assert resp_detail.status_code == 200
-    detail_data = resp_detail.json()
-    assert detail_data["roll_number"] == student.roll_number
-    assert detail_data["questions"][0]["code"] == "print('OK')"
-
     monitor_url = reverse("exams:monitor", kwargs={"pk": exam.pk})
     resp_monitor = client.get(monitor_url)
     assert resp_monitor.status_code == 200
