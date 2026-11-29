@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-"""Version runtime assets together and enable shared memory in code workers."""
+"""Version runtime assets and set isolation policies for workers and opaque runners."""
 
 import os
 import re
@@ -26,8 +26,11 @@ def immutable_static_file(_path, url):
     return bool(re.search(r"/runtime/[a-f0-9]{12}/|\.[a-f0-9]{12}\.", url))
 
 
-def runtime_headers(headers, _path, _url):
+# Sandboxed frames have opaque origins even when their URL is local.
+def runtime_headers(headers, _path, url):
     headers["Cross-Origin-Embedder-Policy"] = "require-corp"
+    if re.search(r"/js/workers/exam_sandbox(?:\.[a-f0-9]{12})?\.html$", url):
+        headers["Cross-Origin-Resource-Policy"] = "cross-origin"
 
 
 class ProductionStaticStorage(CompressedManifestStaticFilesStorage):

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-"""Exercise account flows, classroom input, and student submissions in Chromium."""
+"""Exercise account flows, classroom input, and submissions in Chromium and Firefox."""
 
 import json
 import os
@@ -21,7 +21,7 @@ from .test_account_security import PASSWORD, verification_code
 
 pytestmark = [
     pytest.mark.django_db(transaction=True),
-    pytest.mark.skipif(os.environ.get("RUN_BROWSER_TESTS") != "1", reason="Opt-in Chromium tests"),
+    pytest.mark.skipif(os.environ.get("RUN_BROWSER_TESTS") != "1", reason="Opt-in browser tests"),
 ]
 
 
@@ -50,13 +50,14 @@ def browser_teacher():
 
 
 @pytest.fixture
-def browser_page(browser_server):
+def browser_page(browser_server, request):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
-            executable_path=os.environ.get("BROWSER_EXECUTABLE"),
-            args=["--no-sandbox"],
+        engine = getattr(request, "param", "chromium")
+        browser = getattr(playwright, engine).launch(
+            executable_path=os.environ.get("BROWSER_EXECUTABLE") if engine == "chromium" else None,
+            args=["--no-sandbox"] if engine == "chromium" else [],
         )
         context = browser.new_context()
         page = context.new_page()
@@ -436,6 +437,7 @@ def test_practice_reuses_unchanged_checks_and_can_keep_editing(
     )
 
 
+@pytest.mark.parametrize("browser_page", ["chromium", "firefox"], indirect=True)
 @pytest.mark.parametrize("tested", [False, True])
 def test_class_practice_uses_exam_builder_and_runner(browser_teacher, browser_page, monkeypatch,
                                                     tested):

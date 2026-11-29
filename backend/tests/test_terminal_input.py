@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-"""Check browser isolation on student workspaces and their code workers."""
+"""Check workspace isolation and static policies for workers and opaque runners."""
 
 import pytest
 from django.urls import reverse
@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from classes.models import Batch, LabClass
+from config.staticfiles import runtime_headers
 
 from .conftest import student_join
 
@@ -40,3 +41,23 @@ def test_worker_static_response_enables_shared_memory(client):
     response = client.get("/static/js/workers/code_runner.js")
     assert response.status_code == 200
     assert response["Cross-Origin-Embedder-Policy"] == "require-corp"
+    assert "Cross-Origin-Resource-Policy" not in response
+
+
+def test_sandbox_static_response_allows_opaque_origin(client):
+    response = client.get("/static/js/workers/exam_sandbox.html")
+    assert response.status_code == 200
+    assert response["Cross-Origin-Embedder-Policy"] == "require-corp"
+    assert response["Cross-Origin-Resource-Policy"] == "cross-origin"
+
+
+@pytest.mark.parametrize("url", [
+    "/static/js/workers/exam_sandbox.html",
+    "/static/js/workers/exam_sandbox.012345abcdef.html",
+    "/static/runtime/012345abcdef/js/workers/exam_sandbox.html",
+])
+def test_versioned_sandbox_headers_allow_opaque_origin(url):
+    headers: dict[str, str] = {}
+    runtime_headers(headers, "", url)
+    assert headers["Cross-Origin-Embedder-Policy"] == "require-corp"
+    assert headers["Cross-Origin-Resource-Policy"] == "cross-origin"
