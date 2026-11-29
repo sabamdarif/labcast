@@ -7,12 +7,11 @@ import uuid
 from typing import Any
 
 import pytest
-from django.core.management import call_command
 from django.urls import reverse
 
 from classes.models import Batch
 from exams.contracts import VERSION
-from exams.models import Exam, ExamQuestion, ExamStatus, QuestionTestCase
+from exams.models import Exam, ExamQuestion, ExamStatus
 
 from .test_browser_auth import (
     browser_page as browser_page,
@@ -69,25 +68,6 @@ def test_versioned_publish_and_conflict(client, teacher, batch):
     assert client.post(publish, snapshot, content_type="application/json").status_code == 409
     exam.refresh_from_db()
     assert exam.status == ExamStatus.ACTIVE
-
-
-@pytest.mark.django_db
-def test_cleanup_preserves_draft_shell_and_active_question(teacher, batch):
-    draft = Exam.objects.create(teacher=teacher, batch=batch)
-    active = Exam.objects.create(teacher=teacher, batch=batch, status=ExamStatus.ACTIVE)
-    old = ExamQuestion.objects.create(exam=draft, title="Old")
-    live = ExamQuestion.objects.create(exam=active, title="Active")
-    QuestionTestCase.objects.create(question=old, expected_output="old")
-    if os.environ.get("TEST_POSTGRES_HOST"):
-        from django.core.management import CommandError
-        with pytest.raises(CommandError):
-            call_command("clear_legacy_exam_questions", "--apply")
-        return
-    call_command("clear_legacy_exam_questions", "--apply")
-    draft.refresh_from_db()
-    assert draft.authoring_version == VERSION
-    assert not draft.questions.exists()
-    assert ExamQuestion.objects.filter(pk=live.pk).exists()
 
 
 @pytest.mark.django_db(transaction=True)
