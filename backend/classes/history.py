@@ -112,14 +112,20 @@ class StudentDashboardView(View):
             ]
         else:
             page = Paginator(past, 25).get_page(request.GET.get("page"))
+        history_context = {
+            "past": page, "history": history, "exam_rows": exam_rows,
+            "attendance_filter": attendance_filter,
+        }
+        if request.headers.get("X-History-Partial") == "1":
+            return render(request, "students/_history_section.html", history_context)
         return render(request, "students/dashboard.html", {
             "student_profile": memberships.first(),
             "active_classes": rooms.filter(status=ClassStatus.ACTIVE),
             "active_exams": Exam.objects.filter(
                 batch_id__in=batches, status=ExamStatus.ACTIVE,
             ).select_related("batch"),
-            "past": page, "history": history, "exam_rows": exam_rows,
-            "attendance_filter": attendance_filter, "heatmap": _heatmap(memberships),
+            **history_context,
+            "heatmap": _heatmap(memberships),
         })
 
 

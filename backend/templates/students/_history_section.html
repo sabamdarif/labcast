@@ -1,0 +1,50 @@
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Student dashboard history tabs, filters, table, and pagination.
+{% endcomment %}
+<h2>{% if history == 'exams' %}Past exams{% else %}Past classes{% endif %}</h2>
+<nav class="flex gap-1 mb-3" aria-label="Session history">
+  <a class="btn {% if history == 'classes' %}btn-primary{% else %}btn-outline{% endif %}" href="?history=classes"{% if history == 'classes' %} aria-current="page"{% endif %}>Classes</a>
+  <a class="btn {% if history == 'exams' %}btn-primary{% else %}btn-outline{% endif %}" href="?history=exams"{% if history == 'exams' %} aria-current="page"{% endif %}>Exams</a>
+</nav>
+{% if history == 'exams' %}
+<div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Exam</th><th scope="col">Date</th><th scope="col">Marks</th></tr></thead>
+    <tbody>
+      {% for exam, marks in exam_rows %}
+      <tr>
+        <td><a href="{% url 'students:exam-result' exam.code %}">{{ exam.title }}</a></td>
+        <td>{{ exam.started_at|date:"j M Y" }}</td>
+        <td>{{ marks }}</td>
+      </tr>
+      {% empty %}<tr><td colspan="3">No exams to show.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<nav class="flex gap-1 mb-3" aria-label="Filter attendance">
+  <a class="btn btn-sm {% if attendance_filter == 'all' %}btn-primary{% else %}btn-outline{% endif %}" href="?attendance=all"{% if attendance_filter == 'all' %} aria-current="page"{% endif %}>All</a>
+  <a class="btn btn-sm {% if attendance_filter == 'attended' %}btn-primary{% else %}btn-outline{% endif %}" href="?attendance=attended"{% if attendance_filter == 'attended' %} aria-current="page"{% endif %}>Attended</a>
+  <a class="btn btn-sm {% if attendance_filter == 'missed' %}btn-primary{% else %}btn-outline{% endif %}" href="?attendance=missed"{% if attendance_filter == 'missed' %} aria-current="page"{% endif %}>Missed</a>
+</nav>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Class</th><th scope="col">Date</th><th scope="col">Attendance</th></tr></thead>
+    <tbody>
+      {% for room in past %}
+      <tr>
+        <td><a href="{% url 'students:class-history' room.code %}">{{ room.name }}</a></td>
+        <td>{{ room.started_at|date:"j M Y" }}</td>
+        <td>{% if room.attended %}Attended{% elif room.enrolled %}Missed{% else %}Unknown{% endif %}</td>
+      </tr>
+      {% empty %}<tr><td colspan="3">No classes to show.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+<nav class="flex gap-1 mt-3" aria-label="History pages">
+  {% if past.has_previous %}<a href="{% querystring page=past.previous_page_number %}">Previous page</a>{% endif %}
+  {% if past.has_next %}<a href="{% querystring page=past.next_page_number %}">Next page</a>{% endif %}
+</nav>

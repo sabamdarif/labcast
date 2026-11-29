@@ -287,6 +287,13 @@ def test_missed_class_practice_and_confirmed_submission_date(classroom):
     missed = student.get(dashboard, {"attendance": "missed"}).content
     assert b"Legacy class" not in missed
     assert b"Process Scheduling" in missed
+    partial = student.get(
+        dashboard, {"attendance": "missed"}, headers={"X-History-Partial": "1"},
+    )
+    assert partial.status_code == 200
+    assert "heatmap" not in partial.context
+    assert b"Process Scheduling" in partial.content
+    assert b"Learning progress" not in partial.content
 
     practice = reverse("students:practice-submit", args=[room.code, shown.pk])
     workspace = student.get(practice)
