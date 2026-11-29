@@ -317,6 +317,14 @@ def _class_group(room, student_key, origin, student, *, write=False):
     )
 
 
+def class_result_marks(room, student, origin):
+    group = _class_group(room, student.pk, origin, student)
+    return marks(
+        len(group.answers), group.pending, group.correct, len(group.questions),
+        visible=group.published,
+    )
+
+
 def _exam_group(exam, participant):
     questions = exam.questions.all()
     return ReviewGroup(
@@ -531,7 +539,7 @@ class StudentSubmissionResultView(View):
         )):
             raise Http404
         group = _class_group(room, student.pk, origin, student)
-        if not group.answers:
+        if not group.questions:
             raise Http404
         return _render_review(
             request, group, reverse("students:class-history", args=[code]), teacher=False,

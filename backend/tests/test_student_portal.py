@@ -280,8 +280,15 @@ def test_missed_class_practice_and_confirmed_submission_date(classroom):
     history = student_join(student, room, ada.roll_number, follow=True)
     assert history.context["attendance"] == "Missed"
     assert history.context["unanswered"] == 1
-    assert b"Private draft" not in history.content
-    assert b"Shown challenge" in history.content
+    assert b"Marks: Not submitted" in history.content
+    assert b"Open question" in history.content
+    assert b"Open challenge" not in history.content
+    assert b"Live results" not in history.content
+    live_result = student.get(reverse("students:class-result", args=[room.code, "live"]))
+    assert live_result.status_code == 200
+    assert live_result.context["marks"] == "Not submitted"
+    assert b"Private draft" not in live_result.content
+    assert b"Shown challenge" in live_result.content
     dashboard = reverse("students:dashboard")
     assert b"Legacy class" in student.get(dashboard).content
     missed = student.get(dashboard, {"attendance": "missed"}).content
@@ -346,8 +353,15 @@ def test_missed_class_practice_and_confirmed_submission_date(classroom):
     )
     result = reverse("students:class-result", args=[room.code, "after_class"])
     assert student.get(result).context["marks"] == "Pending"
+    history_url = reverse("students:class-history", args=[room.code])
+    history_page = student.get(history_url).content
+    assert b"Marks: Pending" in history_page
+    assert f'href="{result}"'.encode() in history_page
+    assert b"After-class results" not in history_page
+    assert b"Pending review" not in history_page
     assert save_review(operator, review, "publish").status_code == 302
     assert student.get(result).context["marks"] == "1 / 1"
+    assert b"Marks: 1 / 1" in student.get(history_url).content
     student.post(practice, payload, content_type="application/json")
     assert student.get(result).context["marks"] == "1 / 1"
     stale = operator.get(review).context["token"]
@@ -386,6 +400,17 @@ def test_class_queues_group_published_questions_without_mixing_origins(classroom
     filters = {"batch": batch.pk, "class": room.pk, "verdict": "reviewed"}
     assert [row["marks"] for row in operator.get(after_class, filters).context["rows"]] == ["1 / 2"]
     assert not operator.get(after_class, {**filters, "class": room.pk + 1}).context["rows"]
+    student_client = Client()
+    student_join(student_client, room, student.roll_number)
+    history = student_client.get(reverse("students:class-history", args=[room.code])).content
+    live_url = reverse("students:class-result", args=[room.code, "live"])
+    after_url = reverse("students:class-result", args=[room.code, "after_class"])
+    assert f'href="{live_url}"'.encode() in history
+    assert f'href="{after_url}"'.encode() in history
+    assert b"Live" in history
+    assert b"After class" in history
+    assert b"Live results" not in history
+    assert b"After-class results" not in history
     review = reverse("challenge-review", args=[live.pk])
     response = operator.get(review)
     assert [row["question"].title for row in response.context["rows"]] == ["Shown", "Withdrawn"]

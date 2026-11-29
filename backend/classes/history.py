@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """Student dashboards, class history, and after-class practice."""
 
-from collections import Counter, defaultdict
+from collections import Counter
 from datetime import timedelta
 
 from django.core.paginator import Paginator
@@ -25,7 +25,7 @@ from .admission import room_membership
 from .challenges import LANGUAGES, student_challenge
 from .feedback import Verdict
 from .models import ClassQuestionSubmission, ClassStatus, LabClass
-from .reviews import Origin, exam_marks_rows, marks, visible_class_feedback
+from .reviews import Origin, class_result_marks, exam_marks_rows, marks, visible_class_feedback
 from .submissions import record_attempt
 
 
@@ -166,24 +166,40 @@ class StudentClassHistoryView(View):
             response["Cross-Origin-Opener-Policy"] = "same-origin"
             response["Cross-Origin-Embedder-Policy"] = "require-corp"
             return response
-        grouped = defaultdict(list)
+        question_ids = set(questions.values_list("pk", flat=True))
+        attempted_ids = set()
+        solved_ids = set()
         origins = set()
-        for attempt in visible_class_feedback(attempts).defer("test_results", "line_comments"):
-            if not getattr(attempt, "feedback_visible", False):
-                attempt.verdict = Verdict.PENDING
-            grouped[attempt.question_id].append(attempt)
+        for attempt in visible_class_feedback(
+            attempts.filter(question_id__in=question_ids)
+        ).only("question_id", "origin", "verdict", "legacy_feedback", "code"):
+            attempted_ids.add(attempt.question_id)
             if attempt.code:
                 origins.add(attempt.origin)
-        rows = [(question, grouped[question.pk]) for question in questions]
-        attempted = sum(bool(items) for _, items in rows)
+            if getattr(attempt, "feedback_visible", False) and attempt.verdict == Verdict.CORRECT:
+                solved_ids.add(attempt.question_id)
+        if not question_ids:
+            result_cards = []
+        elif not origins:
+            result_cards = [{"origin": Origin.LIVE, "label": "", "marks": "Not submitted"}]
+        else:
+            ordered = [origin for origin in (Origin.LIVE, Origin.AFTER_CLASS) if origin in origins]
+            labeled = len(ordered) > 1
+            result_cards = [
+                {
+                    "origin": origin,
+                    "label": Origin(origin).label if labeled else "",
+                    "marks": class_result_marks(room, student, origin),
+                }
+                for origin in ordered
+            ]
+        assigned = len(question_ids)
+        attempted = len(attempted_ids)
         return render(request, "students/class_history.html", {
-            "student_profile": student, "lab_class": room, "rows": rows,
+            "student_profile": student, "lab_class": room, "result_cards": result_cards,
             "attendance": "Attended" if attended else "Missed" if enrolled else "Unknown",
-            "attempted": attempted, "unanswered": len(rows) - attempted,
-            "show_live_results": Origin.LIVE in origins,
-            "show_after_class_results": Origin.AFTER_CLASS in origins,
-            "solved": sum(any(item.verdict == Verdict.CORRECT for item in items)
-                          for _, items in rows),
+            "assigned": assigned, "attempted": attempted, "unanswered": assigned - attempted,
+            "solved": len(solved_ids),
         })
 
     @transaction.atomic
