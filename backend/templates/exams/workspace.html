@@ -13,6 +13,7 @@ Student workspace and its exam session controls.
 <link rel="stylesheet" href="{% static 'css/exam_authoring.css' %}">
 <link rel="stylesheet" href="{% static 'vendor/monaco/vs/editor/editor.main.css' %}">
 <link rel="stylesheet" href="{% static 'css/leetcode_drawer.css' %}">
+<link rel="stylesheet" href="{% static 'vendor/terminal/xterm/xterm.css' %}">
 <style>
   #exam-violation-indicator {
     position: fixed;
@@ -195,7 +196,7 @@ Student workspace and its exam session controls.
 
     
     <div id="console-drawer" class="console-drawer">
-      {% include "exams/_leetcode_drawer.html" %}
+      {% include "exams/_leetcode_drawer.html" with exam_terminal=True %}
 
       <!-- Compiler Download / Execution Progress Overlay -->
       <div id="compiler-download-overlay" class="compiler-download-overlay" hidden>
@@ -403,5 +404,6 @@ Student workspace and its exam session controls.
   };
 </script>
 <script src="{% static 'js/room_events.js' %}"></script>
+<script src="{% static 'js/browser_terminal.js' %}"></script>
 <script src="{% static 'js/exam_workspace.js' %}"></script>
 {% endblock %}

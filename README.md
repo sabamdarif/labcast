@@ -23,20 +23,32 @@ The public LabCast site is the usual entry point. Schools can also self-host
 LabCast, including on a LAN without internet access. Student code and visible
 tests run in the browser.
 
-### Python terminal input
+### Browser terminal
 
-In the classroom scratchpad, click **Run**. When Python calls `input()` or reads
-from `sys.stdin`, type in the terminal input field and press **Enter**. Programs
-can ask for multiple lines, including inside functions and loops. An empty line
-is valid input. **Ctrl+D** in an empty input field sends end-of-file; **Stop** or
-**Ctrl+C** cancels execution. **Clear** keeps a pending input field available.
-Waiting for input does not count toward the 25-second execution limit.
+LabCast boots Alpine Linux in your browser when the classroom scratchpad
+terminal or the **Console** tab of a simple-output challenge or exam becomes
+visible. Use shell commands, history, completion, pipes, and terminal editors
+such as `vi`. To clear the screen, press **Ctrl+L** in the terminal. Files and
+shell state last until the Linux session ends or the page reloads. The guest
+runs offline with the tools bundled in the image.
 
-Interactive input requires a trusted HTTPS connection and a browser with shared
-memory support. Use the LAN HTTPS URL with the local certificate trusted, or
-the public HTTPS URL. Caddy and Django supply the required isolation headers.
-Input and code stay in the browser. Interactive typing currently applies to
-Python scratchpad runs; challenge and exam tests still use their supplied input.
+Click **Run** to compile and run editor code with the browser's WebAssembly
+runner. Program output and diagnostics remain in the terminal when control
+returns to the Linux shell. Run status appears beside the **Run** button. For a
+simple-output challenge or exam, enter standard input in the **Input** tab
+before running. Exercises with tests use their configured inputs.
+
+For a Python scratchpad run, type when the program requests input and press
+**Enter**. An empty line is valid input. **Ctrl+D** in an empty input field
+sends end-of-file. **Stop** or **Ctrl+C** cancels the run. Waiting for input
+does not count toward the 25-second execution limit. Interactive Python input
+requires trusted HTTPS and browser shared memory support.
+
+Linux requires a browser with WebAssembly JSPI support. The WASM code runner
+also works in supported browsers without JSPI. LabCast ships its terminal
+assets and license notices locally. To update the assets, use
+`python scripts/helpers/download_terminal_assets.py` from the repository root.
+The Alpine image and kernel come from the [pinned Unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261130-3ef745b).
 
 ## Choose a deployment
 

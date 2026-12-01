@@ -13,6 +13,7 @@ Student class join and workspace view.
 {% if state == "joined" %}
 <link rel="stylesheet" href="{% static 'vendor/monaco/vs/editor/editor.main.css' %}">
 <link rel="stylesheet" href="{% static 'css/leetcode_drawer.css' %}">
+<link rel="stylesheet" href="{% static 'vendor/terminal/xterm/xterm.css' %}">
 {% endif %}
 {% endblock %}
 
@@ -159,7 +160,6 @@ Student class join and workspace view.
             <button type="button" id="btn-stop-execution" class="btn btn-danger btn-xs" title="Stop execution (Ctrl+C)" style="display: none;">
               <i class="fa-solid fa-stop"></i> Stop <kbd>Ctrl+C</kbd>
             </button>
-            <button type="button" id="btn-clear-console" class="btn btn-outline btn-xs" title="Clear terminal (Ctrl+L)">Clear <kbd>Ctrl+L</kbd></button>
             <button type="button" id="btn-toggle-console" class="btn btn-outline btn-xs" title="Toggle console height">
               <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round">
@@ -168,7 +168,7 @@ Student class join and workspace view.
             </button>
           </div>
         </div>
-        <pre id="console-output" class="console-output" tabindex="0"><div class="term-prompt-line"><span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cursor"></span></div></pre>
+        {% include "classes/_browser_terminal.html" %}
       </div>
 
       
@@ -283,6 +283,7 @@ Student class join and workspace view.
 <script src="{% static 'js/exam_results.js' %}"></script>
 {% if not practice %}<script src="{% static 'js/student.js' %}"></script>{% endif %}
 <script src="{% runtime_assets_url %}vendor/monaco/vs/loader.js"></script>
+<script src="{% static 'js/browser_terminal.js' %}"></script>
 <script src="{% static 'js/editor.js' %}"></script>
 {% endif %}
 {% endblock %}

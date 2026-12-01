@@ -14,12 +14,13 @@ from whitenoise.storage import CompressedManifestStaticFilesStorage
 WORKER = "js/workers/code_runner.js"
 RUNTIME_SCRIPTS = (
     WORKER,
+    "js/workers/linux_terminal.js",
     "js/workers/exam_sandbox.html",
     "js/workers/exam_worker.js",
     "js/workers/exam_harness.js",
     "js/exam_contract.js",
 )
-RUNTIME_DIRS = ("vendor/compilers", "vendor/runners", "vendor/monaco")
+RUNTIME_DIRS = ("vendor/compilers", "vendor/runners", "vendor/monaco", "vendor/terminal")
 
 
 def immutable_static_file(_path, url):

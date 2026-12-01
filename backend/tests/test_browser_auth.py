@@ -519,8 +519,10 @@ def test_class_practice_uses_exam_builder_and_runner(browser_teacher, browser_pa
             transfers[0].abort()
             student.unroute(asset)
         run.click()
-        student.locator("#result-case-detail", has_text="Case 1 · passed" if tested else "PRACTICE"
-                        ).wait_for()
+        if tested:
+            student.locator("#result-case-detail", has_text="Case 1 · passed").wait_for()
+        else:
+            student.locator("#console-output .xterm-rows", has_text="PRACTICE").wait_for()
         assert not student.locator("#runtime-progress").is_visible()
         student.locator("#btn-submit-solution").click()
         student.get_by_text("Submitted · Pending review", exact=True).wait_for()
@@ -541,6 +543,7 @@ def test_class_practice_uses_exam_builder_and_runner(browser_teacher, browser_pa
 
 def test_python_terminal_input_and_cancellation(browser_teacher, browser_page, monkeypatch):
     from django.contrib.auth.hashers import make_password
+    from playwright.sync_api import expect
 
     from accounts.models import StudentAccount
     from classes.models import Batch, LabClass
@@ -548,6 +551,7 @@ def test_python_terminal_input_and_cancellation(browser_teacher, browser_page, m
     monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
     page, _, origin = browser_page
     page.set_default_timeout(35_000)
+    page.add_init_script("localStorage.setItem('labcast_console_height', '320')")
     batch = Batch.objects.create(teacher=browser_teacher, name="Terminal input")
     account = StudentAccount.objects.create(
         email="terminal@example.test", password=make_password(PASSWORD),
@@ -566,12 +570,19 @@ def test_python_terminal_input_and_cancellation(browser_teacher, browser_page, m
         worker_response.headers
     )
     terminal = page.locator("#console-output")
+    rows = terminal.locator(".xterm-rows")
+    shell_input = page.get_by_role("textbox", name="Linux terminal input", exact=True)
     program_input = page.get_by_role("textbox", name="Program input", exact=True)
 
     def run(source):
-        page.locator("#btn-clear-console").click()
+        shell_input.press("Control+l")
         page.evaluate("source => window.monacoInstance.setValue(source)", source)
         page.locator("#btn-run-code").click()
+
+    expect(rows).to_contain_text("~ ⇒")
+    shell_input.press_sequentially("cd /tmp; echo retained > labcast-test; uname -s")
+    shell_input.press("Enter")
+    expect(rows).to_contain_text("Linux")
 
     run('''s = input("Enter the string: ")
 while "()" in s or "{}" in s or "[]" in s:
@@ -582,13 +593,17 @@ print("Valid" if not s else "Invalid")''')
     ).wait_for()
     assert program_input.count(), terminal.inner_text()
     program_input.wait_for()
-    assert "Enter the string: " in terminal.inner_text()
+    expect(rows).to_contain_text("Enter the string:")
     assert program_input.evaluate("input => input === document.activeElement")
     program_input.fill("([]){}")
     program_input.press("Enter")
     page.get_by_text(re.compile(r"^Completed in \d+ms$")).wait_for()
-    assert "Valid\n" in terminal.inner_text()
-    assert "exit code 0" in terminal.inner_text()
+    expect(rows).to_contain_text("Valid")
+    shell_input.press_sequentially("cat labcast-test")
+    shell_input.press("Enter")
+    expect(rows).to_contain_text("retained")
+    expect(rows).to_contain_text("Valid")
+    expect(rows).not_to_contain_text(re.compile(r"with WebAssembly|Process completed"))
 
     run('''def read_values():
     return [input(label) for label in ("First: ", "Second: ")]
@@ -599,13 +614,13 @@ print(repr(read_values()))''')
     assert page.locator("#run-status").inner_text() == "Waiting for input…"
     program_input.fill("héllo 🐍 <b>")
     program_input.press("Enter")
-    terminal.filter(has_text="Second: ").wait_for()
+    expect(rows).to_contain_text("Second:")
     program_input.wait_for()
-    page.locator("#btn-clear-console").click()
+    program_input.press("Control+l")
     assert program_input.is_visible()
     program_input.press("Enter")
     page.get_by_text(re.compile(r"^Completed in \d+ms$")).wait_for()
-    assert "['héllo 🐍 <b>', '']" in terminal.inner_text()
+    expect(rows).to_contain_text("['héllo 🐍 <b>', '']")
     assert terminal.locator("b").count() == 0
 
     run('''import sys
@@ -615,12 +630,11 @@ print(repr(sys.stdin.read()))''')
     program_input.wait_for()
     program_input.fill("line")
     program_input.press("Enter")
-    terminal.filter(has_text="'line\\n'").wait_for()
+    expect(rows).to_contain_text("'line\\n'")
     program_input.wait_for()
     program_input.press("Control+d")
     page.get_by_text(re.compile(r"^Completed in \d+ms$")).wait_for()
-    assert "''" in terminal.inner_text()
-    assert "exit code 0" in terminal.inner_text()
+    expect(rows).to_contain_text("''")
 
     for stop in ("button", "keyboard"):
         run('input("Wait: ")')
@@ -633,7 +647,7 @@ print(repr(sys.stdin.read()))''')
         assert page.locator("#run-status").inner_text() == "Stopped (SIGINT)"
     run('print("Restarted")')
     page.get_by_text(re.compile(r"^Completed in \d+ms$")).wait_for()
-    assert "Restarted\n" in terminal.inner_text()
+    expect(rows).to_contain_text("Restarted")
 
     results = page.evaluate("""async () => {
       const worker = new Worker(window.RUNTIME_ASSETS_URL + 'js/workers/code_runner.js');
@@ -673,6 +687,56 @@ print(repr(sys.stdin.read()))''')
     page.clock.fast_forward(26_000)
     assert page.locator("#run-status").inner_text() == "Timed out"
     assert program_input.count() == 0
+
+
+def test_exam_console_runs_wasm_and_returns_to_linux(browser_teacher, browser_page, monkeypatch):
+    from django.contrib.auth.hashers import make_password
+    from playwright.sync_api import expect
+
+    from accounts.models import StudentAccount
+    from classes.models import Batch
+    from exams.contracts import VERSION, empty_definition
+    from exams.models import Exam, ExamStatus
+
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    page, _, origin = browser_page
+    page.set_default_timeout(35_000)
+    batch = Batch.objects.create(teacher=browser_teacher, name="Terminal exam")
+    account = StudentAccount.objects.create(
+        email="exam-console@example.test", password=make_password(PASSWORD),
+    )
+    batch.students.create(roll_number="R01", name="Ada", email=account.email, account=account)
+    exam = Exam.objects.create(
+        teacher=browser_teacher, batch=batch, status=ExamStatus.ACTIVE,
+        authoring_version=VERSION, allowed_languages=["python"],
+    )
+    exam.questions.create(
+        title="Test the console", definition={**empty_definition(), "mode": "simple"},
+    )
+    page.goto(origin + reverse("exams:workspace", args=[exam.code]))
+    page.locator("#student-email").fill(account.email)
+    page.locator("#student-password").fill(PASSWORD)
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    page.locator(".monaco-editor").wait_for()
+    fullscreen = page.locator("#btn-enter-fullscreen")
+    if fullscreen.is_visible():
+        fullscreen.click()
+
+    page.get_by_label("Standard input (optional)").fill("offline")
+    rows = page.locator("#console-output .xterm-rows")
+    assert rows.count() == 0
+    page.get_by_role("tab", name="Console").click()
+    expect(rows).to_contain_text("~ ⇒")
+    page.evaluate("window.monacoInstance.setValue('print(input().upper(), end=\"\")')")
+    shell = page.get_by_role("textbox", name="Linux terminal input", exact=True)
+    shell.press("Control+Enter")
+    expect(rows).to_contain_text("OFFLINE", timeout=35_000)
+    shell.press_sequentially("uname -s")
+    shell.press("Enter")
+    expect(rows).to_contain_text("Linux")
+    output_line = rows.locator(":scope > div").filter(has_text=re.compile(r"^OFFLINE\s*$"))
+    expect(output_line).to_have_count(1)
+    expect(rows).not_to_contain_text(re.compile(r"with WebAssembly|Run complete"))
 
 
 def test_exam_turn_in_checks_unsent_autosaved_answers(browser_teacher, browser_page, monkeypatch):

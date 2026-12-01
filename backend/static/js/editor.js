@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
-// Student editor, challenge tests, and browser execution with Python terminal input.
+// Student editor, challenge tests, and WASM runs in the browser terminal.
 
 /* global require, monaco */
 
@@ -15,7 +15,8 @@
   const runBtn = document.getElementById("btn-run-code");
   const runStatus = document.getElementById("run-status");
   const consoleOutput = document.getElementById("console-output");
-  const clearConsoleBtn = document.getElementById("btn-clear-console");
+  const terminalPanel = document.getElementById("browser-terminal");
+  const terminal = window.BrowserTerminal.create(terminalPanel, window.RUNTIME_ASSETS_URL);
   const btnStopExecution = document.getElementById("btn-stop-execution");
   let isExecuting = false;
 
@@ -132,6 +133,7 @@
   const tabResultsBtn = document.getElementById("tab-btn-test-results");
   const drawerTestcase = document.getElementById("drawer-tab-testcase");
   const drawerResults = document.getElementById("drawer-tab-results");
+  const terminalDrawer = document.querySelector("[data-terminal-drawer]");
   const testcaseTabsContainer = document.getElementById(
     "testcase-tabs-container",
   );
@@ -478,204 +480,12 @@
       return true;
     } catch (err) {
       hideExecutionProgress();
-      appendOutput(
+      terminal.output(
         `Download note: ${err.message || String(err)}\nUsing fallback runtime.\n`,
         true,
       );
       return false;
     }
-  }
-
-  function getCommandLineForLanguage(lang) {
-    switch (lang) {
-      case "python":
-        return "python3 main.py";
-      case "c":
-        return "gcc main.c -o main && ./main";
-      case "cpp":
-        return "g++ main.cpp -o main && ./main";
-      case "java":
-        return "javac Main.java && java Main";
-      default:
-        return "run";
-    }
-  }
-
-  function removeTerminalCursor() {
-    if (!consoleOutput) return;
-    const cursors = consoleOutput.querySelectorAll(".term-cursor");
-    cursors.forEach((c) => c.remove());
-  }
-
-  function appendTerminalPrompt(cmd) {
-    if (!consoleOutput) return;
-    removeTerminalCursor();
-
-    const promptLines = consoleOutput.querySelectorAll(".term-prompt-line");
-    const lastPrompt =
-      promptLines.length > 0 ? promptLines[promptLines.length - 1] : null;
-
-    if (lastPrompt && !lastPrompt.querySelector(".term-cmd")) {
-      lastPrompt.innerHTML = `<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cmd">${escapeHtml(cmd)}</span>`;
-    } else {
-      const promptLine = document.createElement("div");
-      promptLine.className = "term-prompt-line";
-      promptLine.innerHTML = `<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cmd">${escapeHtml(cmd)}</span>`;
-      consoleOutput.appendChild(promptLine);
-    }
-    consoleOutput.appendChild(document.createTextNode("\n"));
-    consoleOutput.scrollTop = consoleOutput.scrollHeight;
-  }
-
-  function appendTerminalDone(durationMs, exitCode) {
-    if (!consoleOutput) return;
-    removeTerminalCursor();
-    const meta = document.createElement("div");
-    meta.className = "term-meta";
-    meta.textContent = `[Process completed in ${durationMs}ms with exit code ${exitCode}]`;
-    consoleOutput.appendChild(meta);
-
-    const nextPrompt = document.createElement("div");
-    nextPrompt.className = "term-prompt-line";
-    nextPrompt.innerHTML =
-      '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cursor"></span>';
-    consoleOutput.appendChild(nextPrompt);
-    consoleOutput.scrollTop = consoleOutput.scrollHeight;
-  }
-
-  function appendTerminalInterrupt() {
-    if (!consoleOutput) return;
-    removeTerminalCursor();
-    const interrupt = document.createElement("div");
-    interrupt.className = "term-interrupt";
-    interrupt.innerHTML = "^C<br>KeyboardInterrupt: Program stopped by user (SIGINT)";
-    consoleOutput.appendChild(interrupt);
-
-    const nextPrompt = document.createElement("div");
-    nextPrompt.className = "term-prompt-line";
-    nextPrompt.innerHTML =
-      '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cursor"></span>';
-    consoleOutput.appendChild(nextPrompt);
-    consoleOutput.scrollTop = consoleOutput.scrollHeight;
-  }
-
-  function appendTerminalCancelPrompt() {
-    if (!consoleOutput) return;
-    removeTerminalCursor();
-
-    const promptLines = consoleOutput.querySelectorAll(".term-prompt-line");
-    const lastPrompt =
-      promptLines.length > 0 ? promptLines[promptLines.length - 1] : null;
-
-    if (lastPrompt && !lastPrompt.querySelector(".term-cmd")) {
-      lastPrompt.innerHTML =
-        '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-interrupt">^C</span>';
-    } else {
-      const cancelLine = document.createElement("div");
-      cancelLine.className = "term-prompt-line";
-      cancelLine.innerHTML =
-        '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-interrupt">^C</span>';
-      consoleOutput.appendChild(cancelLine);
-    }
-    consoleOutput.appendChild(document.createTextNode("\n"));
-
-    const nextPrompt = document.createElement("div");
-    nextPrompt.className = "term-prompt-line";
-    nextPrompt.innerHTML =
-      '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cursor"></span>';
-    consoleOutput.appendChild(nextPrompt);
-    consoleOutput.scrollTop = consoleOutput.scrollHeight;
-  }
-
-  function clearTerminal() {
-    if (!consoleOutput) return;
-    consoleOutput.innerHTML = "";
-    if (terminalInputForm) {
-      consoleOutput.appendChild(terminalInputForm);
-      terminalInputForm.querySelector("input").focus();
-      return;
-    }
-    const prompt = document.createElement("div");
-    prompt.className = "term-prompt-line";
-    prompt.innerHTML =
-      '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cursor"></span>';
-    consoleOutput.appendChild(prompt);
-    if (runStatus) runStatus.textContent = "";
-  }
-
-  function parseAnsi(text) {
-    const escaped = escapeHtml(text);
-    const ansiRegex = /\x1b\[([0-9;]*)m/g;
-    let result = "";
-    let lastIndex = 0;
-    let openSpan = false;
-    let match;
-
-    while ((match = ansiRegex.exec(escaped)) !== null) {
-      result += escaped.substring(lastIndex, match.index);
-      lastIndex = ansiRegex.lastIndex;
-      const codes = match[1].split(";").map((c) => parseInt(c, 10) || 0);
-
-      if (openSpan) {
-        result += "</span>";
-        openSpan = false;
-      }
-
-      const classes = [];
-      for (const code of codes) {
-        if (code === 0) {
-          // Reset
-        } else if (code === 1) {
-          classes.push("term-ansi-bold");
-        } else if (code === 2) {
-          classes.push("term-ansi-dim");
-        } else if (code === 31) {
-          classes.push("term-ansi-red");
-        } else if (code === 32) {
-          classes.push("term-ansi-green");
-        } else if (code === 33) {
-          classes.push("term-ansi-yellow");
-        } else if (code === 34) {
-          classes.push("term-ansi-blue");
-        } else if (code === 35) {
-          classes.push("term-ansi-magenta");
-        } else if (code === 36) {
-          classes.push("term-ansi-cyan");
-        } else if (code === 37) {
-          classes.push("term-ansi-white");
-        }
-      }
-
-      if (classes.length > 0) {
-        result += `<span class="${classes.join(" ")}">`;
-        openSpan = true;
-      }
-    }
-
-    result += escaped.substring(lastIndex);
-    if (openSpan) {
-      result += "</span>";
-    }
-    return result.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "");
-  }
-
-  function appendOutput(text, isErr) {
-    if (!consoleOutput) return;
-    removeTerminalCursor();
-
-    const span = document.createElement("span");
-    if (isErr) {
-      span.className = "text-danger";
-    }
-    span.innerHTML = parseAnsi(text);
-    consoleOutput.appendChild(span);
-
-    if (consoleOutput.childNodes.length > 3000) {
-      while (consoleOutput.childNodes.length > 2000) {
-        consoleOutput.removeChild(consoleOutput.firstChild);
-      }
-    }
-    consoleOutput.scrollTop = consoleOutput.scrollHeight;
   }
 
   function stopExecution(reason) {
@@ -685,6 +495,8 @@
     if (versionedRun) {
       versionedRun.cancel();
       versionedRun = null;
+      if (reason === "user-click" || reason === "interrupted") terminal.output("^C\n");
+      terminal.end();
       setChallengeRunButton();
       btnSubmitSolution.disabled = submittingChallenge;
       resultStatusBanner.textContent = runStatus.textContent = "Run stopped.";
@@ -717,7 +529,8 @@
       }
       if (btnSubmitSolution) btnSubmitSolution.disabled = false;
     } else {
-      appendTerminalInterrupt();
+      if (reason !== "download-error") terminal.output("^C\n");
+      terminal.end();
     }
 
     if (runBtn) {
@@ -756,7 +569,7 @@
       hideExecutionProgress();
       isExecuting = false;
       removeTerminalInput();
-      appendOutput("\n[Execution timed out: 25 second limit exceeded.]\n", true);
+      terminal.output("\n[Execution timed out: 25 second limit exceeded.]\n", true);
       initWorker();
       if (runBtn) {
         runBtn.classList.remove("btn-danger");
@@ -765,7 +578,7 @@
       }
       if (btnStopExecution) btnStopExecution.style.display = "none";
       if (runStatus) runStatus.textContent = "Timed out";
-      appendTerminalDone(25000, 1);
+      terminal.end();
     }, executionTimeRemaining);
   }
 
@@ -774,7 +587,6 @@
     clearTimeout(executionTimeoutTimer);
     executionTimeRemaining -= performance.now() - executionTimerStarted;
     hideExecutionProgress();
-    removeTerminalCursor();
     if (runStatus) runStatus.textContent = "Waiting for input…";
 
     const currentId = activeExecutionId;
@@ -784,13 +596,15 @@
     input.className = "term-input";
     input.setAttribute("aria-label", "Program input");
     input.autocomplete = "off";
+    input.autocapitalize = "off";
+    input.inputMode = "text";
+    input.enterKeyHint = "send";
     input.spellcheck = false;
     input.placeholder = "Type input, then press Enter";
     form.appendChild(input);
     terminalInputForm = form;
-    consoleOutput.appendChild(form);
+    consoleOutput.after(form);
     input.focus();
-    consoleOutput.scrollTop = consoleOutput.scrollHeight;
 
     function submitInput(eof = false) {
       if (!isExecuting || activeExecutionId !== currentId || terminalInputForm !== form) return;
@@ -806,7 +620,8 @@
       Atomics.store(control, 1, eof ? 0 : bytes.length);
       form.remove();
       terminalInputForm = null;
-      appendOutput(eof ? "^D\n" : input.value + "\n", false);
+      terminal.output(eof ? "^D\n" : input.value + "\n", false);
+      terminal.focus();
       if (runStatus) runStatus.textContent = "Running…";
       startExecutionTimeout();
       Atomics.store(control, 0, eof ? -1 : 1);
@@ -850,10 +665,10 @@
         }
       } else if (msg.type === "stdout") {
         hideExecutionProgress();
-        appendOutput(msg.text, false);
+        terminal.output(msg.text, false);
       } else if (msg.type === "stderr") {
         hideExecutionProgress();
-        appendOutput(msg.text, true);
+        terminal.output(msg.text, true);
       } else if (msg.type === "stdin") {
         requestTerminalInput();
       } else if (msg.type === "done") {
@@ -874,7 +689,7 @@
         if (runStatus) {
           runStatus.textContent = `Completed in ${msg.durationMs}ms`;
         }
-        appendTerminalDone(msg.durationMs, msg.exitCode ?? 0);
+        terminal.end();
       }
     };
 
@@ -883,7 +698,7 @@
       clearTimeout(executionTimeoutTimer);
       isExecuting = false;
       removeTerminalInput();
-      appendOutput(`Worker error: ${err.message || String(err)}\n`, true);
+      terminal.output(`Worker error: ${err.message || String(err)}\n`, true);
       if (runBtn) {
         runBtn.disabled = false;
         runBtn.classList.remove("btn-danger");
@@ -895,11 +710,7 @@
         btnStopExecution.style.display = "none";
       }
       if (runStatus) runStatus.textContent = "Error";
-      const nextPrompt = document.createElement("div");
-      nextPrompt.className = "term-prompt-line";
-      nextPrompt.innerHTML =
-        '<span class="term-prompt-text">student@labcast</span>:<span class="term-prompt-path">~</span><span class="term-prompt-char">$</span> <span class="term-cursor"></span>';
-      consoleOutput.appendChild(nextPrompt);
+      terminal.end();
     };
   }
 
@@ -930,7 +741,8 @@
       btnStopExecution.style.display = "inline-flex";
     }
 
-    appendTerminalPrompt(getCommandLineForLanguage(lang));
+    terminal.begin(() => stopExecution("interrupted"));
+    terminal.focus();
 
     const cached = await isCompilerCached(spec);
     if (!cached && spec) {
@@ -1004,17 +816,13 @@
   }
 
   window.switchDrawerTab = function (tab) {
-    if (tab === "testcase") {
-      if (tabTestcaseBtn) tabTestcaseBtn.classList.add("active");
-      if (tabResultsBtn) tabResultsBtn.classList.remove("active");
-      if (drawerTestcase) drawerTestcase.style.display = "block";
-      if (drawerResults) drawerResults.style.display = "none";
-    } else {
-      if (tabResultsBtn) tabResultsBtn.classList.add("active");
-      if (tabTestcaseBtn) tabTestcaseBtn.classList.remove("active");
-      if (drawerResults) drawerResults.style.display = "block";
-      if (drawerTestcase) drawerTestcase.style.display = "none";
-    }
+    const testcase = tab === "testcase";
+    const showTerminal = !testcase && terminalPanel.parentElement === terminalDrawer;
+    tabTestcaseBtn.classList.toggle("active", testcase);
+    tabResultsBtn.classList.toggle("active", !testcase);
+    drawerTestcase.style.display = testcase ? "block" : "none";
+    drawerResults.style.display = !testcase && !showTerminal ? "block" : "none";
+    terminalDrawer.hidden = !showTerminal;
   };
 
   function switchLeftPane(view) {
@@ -1211,8 +1019,12 @@
       if (scratchpadConsoleView) scratchpadConsoleView.style.display = "none";
       const tested = definition && results.tested(activeQuestion);
       leetcodeDrawerHost.classList.toggle("exam-typed-drawer", Boolean(tested));
-      leetcodeDrawerHost.style.display = tested ? "flex" : "block";
-      leetcodeDrawerHost.style.flexDirection = tested ? "column" : "";
+      const showTerminal = definition && !tested;
+      leetcodeDrawerHost.style.display = tested || showTerminal ? "flex" : "block";
+      leetcodeDrawerHost.style.flexDirection = tested || showTerminal ? "column" : "";
+      const terminalSlot = showTerminal ? terminalDrawer : scratchpadConsoleView;
+      if (terminalPanel.parentElement !== terminalSlot) terminalSlot.append(terminalPanel);
+      window.switchDrawerTab(tabResultsBtn.classList.contains("active") ? "results" : "testcase");
       tabTestcaseBtn.lastChild.textContent = !definition || tested ? " Testcase" : " Input";
       tabResultsBtn.lastChild.textContent = !definition || tested ? " Test Result" : " Console";
       renderDrawerTestcases();
@@ -1226,7 +1038,12 @@
           '<i class="fa-solid fa-play"></i> Run <kbd>Ctrl+Enter</kbd>';
       }
       if (leetcodeDrawerHost) leetcodeDrawerHost.style.display = "none";
-      if (scratchpadConsoleView) scratchpadConsoleView.style.display = "flex";
+      if (scratchpadConsoleView) {
+        if (terminalPanel.parentElement !== scratchpadConsoleView) {
+          scratchpadConsoleView.append(terminalPanel);
+        }
+        scratchpadConsoleView.style.display = "flex";
+      }
 
     }
     loadEditorCode();
@@ -1244,6 +1061,10 @@
     runBtn.innerHTML = '<i class="fa-solid fa-stop"></i> Stop <kbd>Ctrl+C</kbd>';
     btnSubmitSolution.disabled = true;
     isExecuting = true;
+    if (!config) {
+      terminal.begin(() => stopExecution("interrupted"));
+      terminal.focus();
+    }
     const job = window.ExamRunner.run(window.RUNTIME_ASSETS_URL, {
       language, source, config, stdin: standardInput.get(question.id) || "",
     }, (phase, transfer) => {
@@ -1258,7 +1079,8 @@
     setChallengeRunButton();
     btnSubmitSolution.disabled = false;
     resultStatusBanner.textContent = runStatus.textContent = results.summary(result, config);
-    results.show(resultCaseTabsContainer, resultCaseDetail, result, config);
+    if (config) results.show(resultCaseTabsContainer, resultCaseDetail, result, config);
+    else terminal.result(result);
     if (monacoInstance.getValue() === source) {
       results.markers(monacoInstance.getModel(), result.diagnostics);
     }
@@ -1516,6 +1338,7 @@
   }
 
   window.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || (consoleOutput.contains(e.target) && e.key !== "Enter")) return;
     if ((e.ctrlKey || e.metaKey) && (e.key === "c" || e.key === "C")) {
       const isMonaco = monacoInstance && monacoInstance.hasTextFocus();
       const hasMonacoSel = isMonaco && !monacoInstance.getSelection().isEmpty();
@@ -1534,22 +1357,6 @@
         stopExecution("interrupted");
         return;
       }
-
-      const activeEl = document.activeElement;
-      if (
-        activeEl === consoleOutput ||
-        (consoleOutput && consoleOutput.contains(activeEl))
-      ) {
-        e.preventDefault();
-        appendTerminalCancelPrompt();
-        return;
-      }
-    }
-
-    if ((e.ctrlKey || e.metaKey) && (e.key === "l" || e.key === "L")) {
-      e.preventDefault();
-      clearTerminal();
-      return;
     }
 
     if (e.key === "Escape" && isExecuting) {
@@ -1588,12 +1395,6 @@
     if (activeQuestion?.id !== question.id) handleQuestionPublished(question, false);
   };
   window.onLiveQuestionWithdrawn = (qId) => handleQuestionWithdrawn(qId);
-
-  if (clearConsoleBtn && consoleOutput) {
-    clearConsoleBtn.addEventListener("click", () => {
-      clearTerminal();
-    });
-  }
 
   let isDraggingCol = false;
 

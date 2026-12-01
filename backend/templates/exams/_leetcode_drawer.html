@@ -1,4 +1,8 @@
-
+{% comment %}
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Test case, result, and terminal panels in the workspace drawer.
+{% endcomment %}
 <div class="console-header leetcode-console-header">
   <div class="drawer-tabs-nav">
     <button
@@ -26,6 +30,9 @@
       </svg>
     </button>
   </div>
+</div>
+<div id="drawer-tab-terminal" class="terminal-drawer" data-terminal-drawer hidden>
+  {% if exam_terminal %}{% include "classes/_browser_terminal.html" %}{% endif %}
 </div>
 
 

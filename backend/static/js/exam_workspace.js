@@ -31,15 +31,15 @@
 
   function versionedLabel() {
     const question = questions[activeQIndex];
-    if (!question?.definition) {
-      runBtn.textContent = "Run Sample";
-      return;
-    }
-    const tested = window.ExamResults.tested(question);
-    runBtn.textContent = tested ? "Run tests" : "Run";
-    document.getElementById("console-drawer").classList.toggle("exam-typed-drawer", tested);
-    if (tabTestcaseBtn) tabTestcaseBtn.lastChild.textContent = tested ? " Testcase" : " Input";
-    if (tabResultsBtn) tabResultsBtn.lastChild.textContent = tested ? " Test Result" : " Console";
+    const consoleMode = question?.definition && !window.ExamResults.tested(question);
+    runBtn.textContent = !question?.definition ? "Run Sample" : consoleMode ? "Run" : "Run tests";
+    document.getElementById("console-drawer").classList.toggle(
+      "exam-typed-drawer", Boolean(question?.definition && !consoleMode),
+    );
+    tabTestcaseBtn.lastChild.textContent = consoleMode ? " Input" : " Testcase";
+    tabResultsBtn.lastChild.textContent = consoleMode ? " Console" : " Test Result";
+    tabResultsBtn.setAttribute("aria-controls", consoleMode ? terminalDrawer.id : drawerResults.id);
+    window.switchDrawerTab(tabResultsBtn.classList.contains("active") ? "results" : "testcase");
   }
 
   async function runVersioned(question, language, source) {
@@ -54,6 +54,10 @@
     window.ExamResults.showProgress("starting");
     runBtn.textContent = "Stop";
     submitBtn.disabled = true;
+    if (!config) {
+      terminal.begin(() => stopExecution("interrupted"));
+      terminal.focus();
+    }
     versionedRun = window.ExamRunner.run(window.RUNTIME_ASSETS_URL, {
       language, source, config, stdin: standardInput.get(question.id) || "",
     }, (phase, transfer) => {
@@ -68,7 +72,8 @@
     submitBtn.disabled = isSessionLocked;
     runStatus.textContent = window.ExamResults.summary(result, config);
     resultStatusBanner.textContent = runStatus.textContent;
-    window.ExamResults.show(resultCaseTabsContainer, resultCaseDetail, result, config);
+    if (config) window.ExamResults.show(resultCaseTabsContainer, resultCaseDetail, result, config);
+    else terminal.result(result);
     markers(result.diagnostics);
     if (!config || result.status === "cancelled" || !source.trim()) return;
     const browserCheck = window.ExamResults.browserCheck(result);
@@ -101,6 +106,10 @@
   const tabResultsBtn = document.getElementById("tab-btn-test-results");
   const drawerTestcase = document.getElementById("drawer-tab-testcase");
   const drawerResults = document.getElementById("drawer-tab-results");
+  const terminalDrawer = document.querySelector("[data-terminal-drawer]");
+  const terminal = window.BrowserTerminal.create(
+    document.getElementById("browser-terminal"), window.RUNTIME_ASSETS_URL,
+  );
 
   const testcaseTabsContainer = document.getElementById(
     "testcase-tabs-container",
@@ -171,8 +180,11 @@
 
   window.switchDrawerTab = (tab) => {
     const results = tab === "results";
+    const question = questions[activeQIndex];
+    const showTerminal = results && question?.definition && !window.ExamResults.tested(question);
     drawerTestcase.style.display = results ? "none" : "block";
-    drawerResults.style.display = results ? "block" : "none";
+    drawerResults.style.display = results && !showTerminal ? "block" : "none";
+    terminalDrawer.hidden = !showTerminal;
     tabTestcaseBtn.classList.toggle("active", !results);
     tabResultsBtn.classList.toggle("active", results);
     [tabTestcaseBtn, tabResultsBtn].forEach((button, index) => {
@@ -184,6 +196,8 @@
 
   tabTestcaseBtn.parentElement.setAttribute("role", "tablist");
   tabTestcaseBtn.parentElement.setAttribute("aria-label", "Test panel");
+  terminalDrawer.setAttribute("role", "tabpanel");
+  terminalDrawer.setAttribute("aria-labelledby", tabResultsBtn.id);
   [tabTestcaseBtn, tabResultsBtn].forEach((button, index) => {
     const panel = index === 0 ? drawerTestcase : drawerResults;
     button.setAttribute("role", "tab");
@@ -409,6 +423,7 @@
       if (reason === "user-click" || reason === "interrupted") return;
       versionedRun = null;
       window.ExamResults.hideProgress();
+      terminal.end();
     }
     activeExecutionId++;
     isExecuting = false;
@@ -1700,6 +1715,7 @@
   });
 
   window.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || (terminalDrawer.contains(e.target) && e.key !== "Enter")) return;
     if (
       (e.ctrlKey || e.metaKey) &&
       e.shiftKey &&
@@ -1750,6 +1766,7 @@
 
   function showLock(locked, reason) {
     isSessionLocked = locked;
+    terminalDrawer.inert = locked;
     const modal = document.getElementById("exam-locked-modal");
     document.getElementById("locked-modal-reason").textContent = reason || "";
     modal.style.display = locked ? "flex" : "none";

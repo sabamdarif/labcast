@@ -276,6 +276,7 @@ inspect_starter()
     const answer = py.runPython(`
 import json
 import marshal
+import sys
 
 def labcast_run():
     spec = json.loads(labcast_contract)
@@ -334,7 +335,14 @@ def labcast_run():
     except ValueError as error:
         return contract_error(error)
 
-labcast_run()
+try:
+    labcast_answer = labcast_run()
+finally:
+    for stream in (sys.__stdout__, sys.__stderr__):
+        if stream is not None and not stream.closed:
+            stream.flush()
+
+labcast_answer
 `);
     const result = JSON.parse(answer);
     if (result?.contract_error) {
