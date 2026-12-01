@@ -8,6 +8,7 @@ let shell;
 let size;
 let acknowledge;
 
+// The read-only distro has an in-memory writable layer for this session.
 async function boot() {
   const vm = await createKernel({
     distro: new URL("../../vendor/terminal/unkernel/alpine.erofs", import.meta.url),

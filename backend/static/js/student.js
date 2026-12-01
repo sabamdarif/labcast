@@ -13,29 +13,30 @@ let _activeRoom = null;
 let _isBlocked = false;
 let _blockedReason = null;
 let _isLeaving = false;
-let stopBlockedEvents;
 
-function watchBlockedStatus() {
-  if (stopBlockedEvents) return;
-  stopBlockedEvents = window.watchRoom(window.CLASS_EVENTS_URL, async () => {
-    const response = await fetch(STATUS_URL, { cache: "no-store" });
-    if ([403, 404].includes(response.status)) {
-      stopBlockedEvents?.();
-      _isLeaving = true;
-      location.reload();
-      return;
-    }
-    if (!response.ok) return;
-    const state = await response.json();
-    if (state.status === "ENDED") {
-      _isLeaving = true;
-      location.reload();
-    } else if (state.student_status === "banned") {
-      handleStudentBlocked("banned");
-    } else if (state.student_status === "active") {
-      handleStudentUnbanned();
-    }
-  });
+function closeClassPage() {
+  if (_isLeaving) return;
+  _isLeaving = true;
+  stopClassEvents();
+  window.dispatchEvent(new Event("labcast:class-closed"));
+  location.reload();
+}
+
+async function refreshClassStatus() {
+  const response = await fetch(STATUS_URL, { cache: "no-store" });
+  if ([403, 404].includes(response.status)) {
+    closeClassPage();
+    return;
+  }
+  if (!response.ok || _isLeaving) return;
+  const state = await response.json();
+  if (state.status === "ENDED" || state.student_status === "removed") {
+    closeClassPage();
+  } else if (state.student_status === "banned") {
+    handleStudentBlocked("banned");
+  } else if (state.student_status === "active") {
+    handleStudentUnbanned();
+  }
 }
 
 function handleStudentBlocked(reasonType) {
@@ -44,8 +45,6 @@ function handleStudentBlocked(reasonType) {
   _isBlocked = true;
   _blockedReason = reasonType;
   window._isBlocked = true;
-
-  watchBlockedStatus();
 
   const modal = document.getElementById("student-blocked-modal");
   const title = document.getElementById("blocked-modal-title");
@@ -89,8 +88,6 @@ window.handleStudentBlocked = handleStudentBlocked;
 
 function handleStudentUnbanned() {
   if (!_isBlocked) return;
-  stopBlockedEvents?.();
-  stopBlockedEvents = null;
   _isBlocked = false;
   _blockedReason = null;
   window._isBlocked = false;
@@ -112,8 +109,7 @@ function handleStudentUnbanned() {
       '<p class="text-success" style="text-align: center; padding: 2rem;">Ban lifted. Reloading...</p>';
   }
   setTimeout(() => {
-    _isLeaving = true;
-    location.reload();
+    closeClassPage();
   }, 1000);
 }
 window.handleStudentUnbanned = handleStudentUnbanned;
@@ -349,8 +345,7 @@ async function connectViewer() {
         (reason === LivekitClient.DisconnectReason.ROOM_DELETED ||
           reason === LivekitClient.DisconnectReason.ROOM_CLOSED));
     if (isRoomDeleted) {
-      _isLeaving = true;
-      location.reload();
+      closeClassPage();
       return;
     }
     const isRemoved =
@@ -385,4 +380,5 @@ async function connectViewer() {
   }
 }
 
+const stopClassEvents = window.watchRoom(window.CLASS_EVENTS_URL, refreshClassStatus);
 document.addEventListener("DOMContentLoaded", connectViewer);

@@ -689,6 +689,61 @@ print(repr(sys.stdin.read()))''')
     assert program_input.count() == 0
 
 
+def test_class_end_discards_terminal_without_video(browser_teacher, browser_page, monkeypatch):
+    from django.contrib.auth.hashers import make_password
+    from playwright.sync_api import expect
+
+    from accounts.models import StudentAccount
+    from classes.models import Batch, LabClass
+
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    page, _, origin = browser_page
+    batch = Batch.objects.create(teacher=browser_teacher, name="Terminal sessions")
+    account = StudentAccount.objects.create(
+        email="terminal-lifecycle@example.test", password=make_password(PASSWORD),
+    )
+    batch.students.create(name="Ada", roll_number="R01", account=account)
+    room = LabClass.objects.create(teacher=browser_teacher, batch=batch)
+    room.start()
+    page.route("**/livekit/**", lambda route: route.abort())
+    page.add_init_script("""
+      window.EventSource = class extends EventTarget {
+        constructor() { super(); window.classStateEvents = this; }
+        close() {}
+      };
+    """)
+    page.goto(origin + reverse("classes:join", args=[room.code]))
+    page.locator("#student-email").fill(account.email)
+    page.locator("#student-password").fill(PASSWORD)
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    shell = page.get_by_role("textbox", name="Linux terminal input", exact=True)
+    rows = page.locator("#console-output .xterm-rows")
+    expect(rows).to_contain_text("~ ⇒")
+    shell.press_sequentially("touch /tmp/labcast-session; ls /tmp/labcast-session")
+    shell.press("Enter")
+    path_line = rows.locator(":scope > div").filter(
+        has_text=re.compile(r"^/tmp/labcast-session\s*$"),
+    )
+    expect(path_line).to_have_count(1)
+    page.evaluate("""window.addEventListener('labcast:class-closed', () => {
+      const terminal = document.querySelector('#console-output .xterm');
+      sessionStorage.setItem('terminalDisposed', String(!terminal));
+    })""")
+
+    room.end()
+    page.evaluate("window.classStateEvents.dispatchEvent(new Event('change'))")
+    page.wait_for_url(origin + reverse("students:class-history", args=[room.code]))
+    assert page.evaluate("sessionStorage.getItem('terminalDisposed')") == "true"
+
+    next_room = LabClass.objects.create(teacher=browser_teacher, batch=batch)
+    next_room.start()
+    page.goto(origin + reverse("classes:join", args=[next_room.code]))
+    expect(rows).to_contain_text("~ ⇒")
+    shell.press_sequentially("ls /tmp/labcast-session")
+    shell.press("Enter")
+    expect(rows).to_contain_text("No such file or directory")
+
+
 def test_exam_console_runs_wasm_and_returns_to_linux(browser_teacher, browser_page, monkeypatch):
     from django.contrib.auth.hashers import make_password
     from playwright.sync_api import expect
@@ -921,6 +976,10 @@ def test_live_challenge_updates_open_student_panel(browser_teacher, browser_page
     page.get_by_role("button", name="Sign in", exact=True).click()
     page.locator(".monaco-editor").wait_for()
     page.wait_for_function("() => typeof window.receiveRoomState === 'function'")
+    page.wait_for_function("""() => performance.getEntriesByType('resource').some(
+      entry => new URL(entry.name).search === '?member=1'
+    )""")
+    events.clear()
     page.evaluate("window.samePageMarker = true")
 
     csrf = teacher.evaluate("window.CSRF")

@@ -14,11 +14,15 @@
     const status = panel.querySelector("[data-linux-status]");
     let terminal;
     let fitAddon;
+    let resizeObserver;
+    let themeObserver;
     let loading;
     let worker;
     let starting = false;
+    let disposed = false;
     let shellReady = false;
     let pendingOutput;
+    let finishPaint;
     let queue = Promise.resolve();
     let foreground;
 
@@ -28,7 +32,7 @@
     }
 
     function fit() {
-      if (host.clientWidth && host.clientHeight) fitAddon.fit();
+      if (host.clientWidth && host.clientHeight) fitAddon?.fit();
     }
 
     function load() {
@@ -36,6 +40,7 @@
         import(`${base}vendor/terminal/xterm/xterm.mjs`),
         import(`${base}vendor/terminal/xterm/addon-fit.mjs`),
       ]).then(([{Terminal}, {FitAddon}]) => {
+        if (disposed) return;
         terminal = new Terminal({
           fontFamily: getComputedStyle(host).getPropertyValue("--font-mono").trim(),
           fontSize: 13,
@@ -64,10 +69,12 @@
           }
         });
         terminal.onResize((size) => worker?.postMessage({type: "resize", size}));
-        new ResizeObserver(fit).observe(host);
-        new MutationObserver(() => { terminal.options.theme = theme(); }).observe(
-          document.documentElement, {attributeFilter: ["data-theme"]},
-        );
+        resizeObserver = new ResizeObserver(fit);
+        resizeObserver.observe(host);
+        themeObserver = new MutationObserver(() => {
+          if (terminal) terminal.options.theme = theme();
+        });
+        themeObserver.observe(document.documentElement, {attributeFilter: ["data-theme"]});
         document.fonts.ready.then(fit);
         fit();
       });
@@ -75,20 +82,31 @@
     }
 
     function schedule(action) {
-      queue = queue.then(load).then(action).catch(() => {
-        status.textContent = "Terminal display could not load. Reload to try again.";
+      queue = queue.then(async () => {
+        if (disposed) return;
+        await load();
+        if (!disposed) await action();
+      }).catch(() => {
+        if (!disposed) status.textContent = "Terminal display could not load. Reload to try again.";
       });
     }
 
     function paint(data) {
-      return new Promise((resolve) => terminal.write(data, resolve));
+      if (disposed) return Promise.resolve();
+      return new Promise((resolve) => {
+        finishPaint = () => {
+          finishPaint = undefined;
+          resolve();
+        };
+        terminal.write(data, finishPaint);
+      });
     }
 
     function paintShell(source, bytes) {
       schedule(async () => {
         if (source !== worker) return;
         await paint(bytes);
-        source.postMessage({type: "painted"});
+        if (source === worker) source.postMessage({type: "painted"});
       });
     }
 
@@ -105,7 +123,7 @@
     }
 
     async function startShell() {
-      if (worker || starting) return;
+      if (disposed || worker || starting) return;
       if (typeof WebAssembly.Suspending !== "function" || typeof WebAssembly.promising !== "function") {
         status.textContent = "Linux requires a browser with WebAssembly JSPI support.";
         return;
@@ -114,6 +132,7 @@
       status.textContent = "Starting Alpine…";
       try {
         await load();
+        if (disposed) return;
         const source = new Worker(`${base}js/workers/linux_terminal.js`, {type: "module"});
         worker = source;
         source.onmessage = ({data}) => {
@@ -133,14 +152,14 @@
         source.onerror = () => stopShell(source, "Could not load the Linux worker.");
         source.postMessage({type: "start", size: {cols: terminal.cols, rows: terminal.rows}});
       } catch (error) {
-        status.textContent = `Linux could not start: ${error.message}`;
+        if (!disposed) status.textContent = `Linux could not start: ${error.message}`;
       } finally {
         starting = false;
       }
     }
 
     function focus() {
-      load().then(() => terminal.focus()).catch(() => {});
+      if (!disposed) load().then(() => terminal?.focus()).catch(() => {});
     }
 
     function clear() {
@@ -156,13 +175,14 @@
     });
 
     function begin(stop) {
-      foreground = {stop, hasOutput: false};
+      if (!disposed) foreground = {stop, hasOutput: false};
     }
 
     function prepareOutput(run) {
       schedule(async () => {
         run.fullscreen = terminal.buffer.active.type === "alternate";
         if (run.fullscreen) await paint("\x1b[?1049l");
+        if (disposed) return;
         const buffer = terminal.buffer.active;
         const cursorLine = buffer.baseY + buffer.cursorY;
         let first = cursorLine;
@@ -240,10 +260,34 @@
       end();
     }
 
-    new IntersectionObserver((entries) => {
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      visibilityObserver.disconnect();
+      resizeObserver?.disconnect();
+      themeObserver?.disconnect();
+      worker?.terminate();
+      worker = undefined;
+      shellReady = false;
+      pendingOutput = undefined;
+      foreground = undefined;
+      finishPaint?.();
+      terminal?.dispose();
+      terminal = undefined;
+      fitAddon = undefined;
+      status.textContent = "";
+      host.replaceChildren();
+    }
+
+    const visibilityObserver = new IntersectionObserver((entries) => {
       if (entries.at(-1).intersectionRatio > 0) startShell();
-    }, {threshold: 0.01}).observe(host);
-    return {begin, output, end, result, focus};
+    }, {threshold: 0.01});
+    visibilityObserver.observe(host);
+    window.addEventListener("pagehide", dispose, {once: true});
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) location.reload();
+    });
+    return {begin, output, end, result, focus, dispose};
   }
 
   window.BrowserTerminal = {create};

@@ -1777,19 +1777,15 @@
 
   async function refreshSession() {
     const response = await fetch(data.sessionStatusUrl, { cache: "no-store" });
-    if ([401, 403, 404].includes(response.status)) {
+    const result = response.ok ? await response.json() : null;
+    if ([401, 403, 404].includes(response.status) || result?.status === "SUBMITTED"
+        || result?.exam_status === "ENDED") {
+      terminal.dispose();
       stopSessionEvents();
       location.reload();
       return;
     }
-    if (!response.ok) return;
-    const result = await response.json();
-    if (result.status === "SUBMITTED" || result.exam_status === "ENDED") {
-      stopSessionEvents();
-      location.reload();
-      return;
-    }
-    showLock(result.is_locked, result.lock_reason);
+    if (result) showLock(result.is_locked, result.lock_reason);
   }
 
   document.addEventListener("visibilitychange", () => {

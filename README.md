@@ -28,9 +28,14 @@ tests run in the browser.
 LabCast boots Alpine Linux in your browser when the classroom scratchpad
 terminal or the **Console** tab of a simple-output challenge or exam becomes
 visible. Use shell commands, history, completion, pipes, and terminal editors
-such as `vi`. To clear the screen, press **Ctrl+L** in the terminal. Files and
-shell state last until the Linux session ends or the page reloads. The guest
-runs offline with the tools bundled in the image.
+such as `vi`. To clear the screen, press **Ctrl+L** in the terminal. The guest
+runs offline with the tools bundled in the image. Its files, history, and
+scrollback live in browser memory. Ending the class or exam, closing the page,
+or reloading discards them. Each class or exam starts with a fresh shell.
+
+The guest has one virtual CPU and 128 MiB of allocated RAM. `nproc` reports
+the guest's CPU count. `free -h` shows the RAM Linux can use after reserving
+space for the kernel.
 
 Click **Run** to compile and run editor code with the browser's WebAssembly
 runner. Program output and diagnostics remain in the terminal when control

@@ -17,6 +17,7 @@
   const consoleOutput = document.getElementById("console-output");
   const terminalPanel = document.getElementById("browser-terminal");
   const terminal = window.BrowserTerminal.create(terminalPanel, window.RUNTIME_ASSETS_URL);
+  window.addEventListener("labcast:class-closed", terminal.dispose, {once: true});
   const btnStopExecution = document.getElementById("btn-stop-execution");
   let isExecuting = false;
 
