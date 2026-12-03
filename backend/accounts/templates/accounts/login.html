@@ -30,7 +30,7 @@ Student and teacher sign-in with feedback when a room link requires login.
   {% if messages %}
     <div class="toast-container" id="toast-container">
       {% for message in messages %}
-        <div class="toast toast--{{ message.tags|default:'info' }}" role="alert">
+        <div class="toast toast-{{ message.tags|default:'info' }}" role="alert">
           <span class="toast__icon">
             {% if message.tags == 'success' %}<i class="fa-solid fa-circle-check"></i>
             {% elif message.tags == 'error' %}<i class="fa-solid fa-circle-xmark"></i>

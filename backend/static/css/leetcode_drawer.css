@@ -86,14 +86,6 @@
   color: var(--on-surface);
 }
 
-.testcase-result-card.passed {
-  border-left: 4px solid var(--success);
-}
-
-.testcase-result-card.failed {
-  border-left: 4px solid var(--error);
-}
-
 .leetcode-case-row {
   display: flex;
   flex-wrap: wrap;

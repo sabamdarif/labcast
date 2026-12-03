@@ -286,7 +286,6 @@
 
     const zones = new Set();
     const commentZones = [];
-    const commentDecorations = editor.createDecorationsCollection([]);
     let composerZone = null;
 
     function syncCardOffsets() {
@@ -455,11 +454,6 @@
         if (!grouped.has(line)) grouped.set(line, []);
         grouped.get(line).push({index, text: item.text});
       });
-
-      commentDecorations.set(Array.from(grouped.keys()).map((line) => ({
-        range: new monaco.Range(line, 1, line, 1),
-        options: {isWholeLine: true, linesDecorationsClassName: "review-editor-comment"},
-      })));
 
       for (const [line, items] of grouped.entries()) {
         const card = document.createElement("div");

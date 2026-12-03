@@ -1,3 +1,9 @@
+<!--
+SPDX-License-Identifier: MIT
+SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
+Project requirements and contributor guidance for LabCast.
+-->
+
 # CLAUDE.md
 
 ## Project goal
@@ -356,6 +362,11 @@ Assign every region an emphasis level so primary actions stand out quickly:
 Never wrap routine content in frosted glass (`backdrop-filter: blur`),
 alpha-washed cards, decorative gradients, or hover-lift shadows. Use opaque
 semantic surface roles (`--surface` through `--surface-container-highest`).
+
+Never add a vertical accent stripe along a component's left or right edge,
+including active navigation, notices, and cards. This applies to borders,
+shadows, pseudo-elements, and any other way of drawing the stripe.
+
 Design for the available viewport, not a fixed mobile frame: constrain prose
 and form widths on wide screens, let grids and split panes reflow instead of
 stretching single columns, keep destination order stable across widths, and

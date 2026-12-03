@@ -3645,10 +3645,9 @@ body.is-resizing .console-output {
 .markdown-body blockquote {
   margin: 0.75rem 0;
   padding: 0.5rem 0.85rem;
-  border-left: 3px solid var(--primary);
   background: var(--surface-container-low);
   color: var(--text-muted);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  border-radius: var(--radius-sm);
 }
 
 .markdown-body blockquote > :last-child {
