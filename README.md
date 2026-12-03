@@ -170,9 +170,22 @@ In Docker, copy the public root certificate after Caddy has started.
 docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./labcast-local-root.crt
 ```
 
-Allow the browsers to reach LiveKit on TCP 7881 and UDP 7882. If the page
-opens but video fails, check the advertised `LIVEKIT_NODE_IP`, network
-isolation between clients, and the host firewall.
+To allow connections from any source IP, run the firewall command on the host.
+Choose the command for your deployment.
+
+| Deployment | Command | Ports opened by default |
+| ---------- | ------- | ----------------------- |
+| Docker LAN or production | `./labcast firewall` | TCP 80, 443, 7881 and UDP 7882 |
+| Native | `LOCAL_TESTING=1 ./labcast firewall` | TCP 8080, 8443, 7881 and UDP 7882 |
+
+Only this command adds firewall rules. It uses administrator privileges and
+requires active UFW or firewalld. With firewalld, it adds runtime and permanent
+rules to the default zone. If the lab interface uses another zone, pass its
+name, for example `./labcast firewall internal`. In native mode, pass the same
+port overrides you use for `up`.
+
+If the page opens but video fails, check the advertised `LIVEKIT_NODE_IP`,
+network isolation between clients, and the LiveKit media ports on the host firewall.
 
 ### Stop and troubleshoot
 
@@ -279,6 +292,8 @@ using an activated student account.
 | Caddy tunnel               | 8081    | `HOST_TUNNEL_PORT`  |
 | Django upstream            | 8000    | `HOST_DJANGO_PORT`  |
 | LiveKit signaling upstream | 7880    | `HOST_LIVEKIT_PORT` |
+| LiveKit media TCP          | 7881    | `HOST_RTC_TCP_PORT` |
+| LiveKit media UDP          | 7882    | `HOST_RTC_UDP_PORT` |
 
 Native mode keeps its tools, logs, configuration, and Python environment in
 `.labcast/`. It stores SQLite in `backend/data/labcast.db`. The Docker and

@@ -75,6 +75,7 @@ Commands:
   restart     Stop then start (down followed by up)
   logs        Follow live service logs
   check       Run pre-flight checks and sync LiveKit node_ip to this host
+  firewall [ZONE]  Allow any source IP to reach LabCast through UFW or firewalld
   urls        Print all accessible URLs
   manage      Run a Django management command in the selected mode
   production  Run Docker Compose for the verified deployment
@@ -176,6 +177,50 @@ _as_root() {
         "$@"
     else
         sudo -- "$@"
+    fi
+}
+
+cmd_firewall() {
+    if [ "$#" -gt 1 ] || [[ "${1:-}" == -* ]]; then
+        _err "Usage: ./labcast firewall [firewalld-zone]"
+        return 1
+    fi
+
+    local ports=(80/tcp 443/tcp 7881/tcp 7882/udp)
+    if [ "$LOCAL_TESTING" = 1 ]; then
+        ports=("$HOST_HTTP_PORT/tcp" "$HOST_HTTPS_PORT/tcp"
+               "$HOST_RTC_TCP_PORT/tcp" "$HOST_RTC_UDP_PORT/udp")
+    fi
+    local port number zone
+    for port in "${ports[@]}"; do
+        number="${port%/*}"
+        if ! [[ "$number" =~ ^[1-9][0-9]{0,4}$ ]] || (( number > 65535 )); then
+            _err "Invalid listener port: $number. Use a port from 1 to 65535."
+            return 1
+        fi
+    done
+
+    if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
+        zone="${1:-$(firewall-cmd --get-default-zone)}" || return 1
+        _info "Allowing ${ports[*]} from any source in firewalld zone $zone."
+        for port in "${ports[@]}"; do
+            _as_root firewall-cmd --zone="$zone" --add-port="$port" || return 1
+            _as_root firewall-cmd --permanent --zone="$zone" --add-port="$port" || return 1
+        done
+    elif [ "$#" -eq 0 ] && command -v ufw >/dev/null; then
+        local status
+        status="$(_as_root env LC_ALL=C ufw status)" || return 1
+        if ! grep -Fxq 'Status: active' <<< "$status"; then
+            _err "UFW is inactive. No rules were added."
+            return 1
+        fi
+        _info "Allowing ${ports[*]} from any source through UFW."
+        for port in "${ports[@]}"; do
+            _as_root ufw allow "$port" || return 1
+        done
+    else
+        _err "An active UFW or firewalld firewall is required. A zone requires firewalld."
+        return 1
     fi
 }
 
@@ -1283,6 +1328,7 @@ restart)
 logs) cmd_logs ;;
 manage) shift; _manage "$@" ;;
 check) cmd_check ;;
+firewall) shift; cmd_firewall "$@" ;;
 urls) cmd_urls ;;
 add-teacher)
     shift
