@@ -61,7 +61,8 @@ Linux requires a browser with WebAssembly JSPI support. The WASM code runner
 also works in supported browsers without JSPI. LabCast ships its terminal
 assets and license notices locally. To update the assets, use
 `python scripts/helpers/download_terminal_assets.py` from the repository root.
-The Alpine image and kernel come from the [pinned Unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7).
+The helper selects the latest published Unkernel release and verifies that
+the SDK and Alpine image come from that release.
 
 Caddy exposes the relay on the LabCast HTTPS origin. It needs outbound access
 to public web servers on TCP ports 80 and 443, and never needs a public listen

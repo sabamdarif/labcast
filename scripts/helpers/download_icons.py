@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """
 Download Symbols Nerd Font and subset it to only the icons used by the templates.
@@ -12,13 +13,12 @@ static files. Add new glyphs to UNICODES (look them up in the Symbols Nerd Font
 cmap) and add the matching class to backend/static/css/icons.css.
 """
 
-import json
-import shutil
 import subprocess
 import tempfile
-import urllib.request
 import zipfile
 from pathlib import Path
+
+from asset_downloads import fetch_file, latest_github
 
 UNICODES = (
     "U+F26C,"
@@ -66,64 +66,26 @@ DEST = (
 )
 
 
-def fetch_latest_release() -> tuple[str, str]:
-    print("Fetching latest Nerd Fonts version...")
-    api_url = "https://api.github.com/repos/ryanoasis/nerd-fonts/releases/latest"
-    try:
-        req = urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            data = json.loads(resp.read().decode())
-        tag = str(data["tag_name"])
-        print(f"Latest Nerd Fonts version: {tag}")
-        for asset in data.get("assets", []):
-            if asset.get("name") == "NerdFontsSymbolsOnly.zip":
-                return tag, str(asset.get("url"))
-        return tag, f"https://github.com/ryanoasis/nerd-fonts/releases/download/{tag}/NerdFontsSymbolsOnly.zip"
-    except Exception:
-        res = subprocess.run(
-            [
-                "curl",
-                "-sIL",
-                "-o",
-                "/dev/null",
-                "-w",
-                "%{url_effective}",
-                "https://github.com/ryanoasis/nerd-fonts/releases/latest",
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        tag = res.stdout.strip().rstrip("/").split("/")[-1]
-        if not tag or not tag.startswith("v"):
-            tag = "v3.5.1"
-        print(f"Latest Nerd Fonts version: {tag}")
-        return tag, f"https://github.com/ryanoasis/nerd-fonts/releases/download/{tag}/NerdFontsSymbolsOnly.zip"
-
-
-def download_zip(url: str, dest: Path) -> None:
-    req = urllib.request.Request(
-        url,
-        headers={"Accept": "application/octet-stream", "User-Agent": "Mozilla/5.0"},
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp, open(dest, "wb") as f:
-            shutil.copyfileobj(resp, f)
-    except Exception:
-        cmd = ["curl", "-sSL", "--fail", "--retry", "3", "-o", str(dest), url]
-        subprocess.run(cmd, check=True)
-
-
 def main() -> None:
     DEST.parent.mkdir(parents=True, exist_ok=True)
-    tag, download_url = fetch_latest_release()
-    with tempfile.TemporaryDirectory() as tmp:
+    release = latest_github("ryanoasis/nerd-fonts")
+    url = next(
+        (
+            asset["browser_download_url"]
+            for asset in release["assets"]
+            if asset["name"] == "NerdFontsSymbolsOnly.zip"
+        ),
+        None,
+    )
+    if not url:
+        raise RuntimeError("The latest Nerd Fonts release has no Symbols Only archive.")
+    with tempfile.TemporaryDirectory(dir=DEST.parent) as tmp:
         zip_path = Path(tmp) / "symbols.zip"
-        print(f"Downloading Nerd Fonts {tag} assets...")
-        download_zip(download_url, zip_path)
+        fetch_file(url, zip_path)
         with zipfile.ZipFile(zip_path) as zf:
             zf.extract(SOURCE_TTF, tmp)
         ttf = Path(tmp) / SOURCE_TTF
+        font = Path(tmp) / DEST.name
         print(f"Subsetting {SOURCE_TTF} to {UNICODES}")
         subprocess.run(
             [
@@ -135,11 +97,12 @@ def main() -> None:
                 "pyftsubset",
                 str(ttf),
                 f"--unicodes={UNICODES}",
-                f"--output-file={DEST}",
+                f"--output-file={font}",
                 "--flavor=woff2",
             ],
             check=True,
         )
+        font.replace(DEST)
     print(f"Saved {DEST.stat().st_size // 1024} KB → {DEST}")
 
 

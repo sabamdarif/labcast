@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 """
 Run all asset download helpers, verify outputs, and optionally commit updates.
@@ -20,6 +21,7 @@ SCRIPTS = [
     HELPERS_DIR / "download_livekit_client.py",
     HELPERS_DIR / "download_icons.py",
     HELPERS_DIR / "download_editor_assets.py",
+    HELPERS_DIR / "download_terminal_assets.py",
 ]
 
 VERIFIED_FILES = [
@@ -42,12 +44,20 @@ VERIFIED_FILES = [
     STATIC_DIR / "vendor" / "compilers" / "pyodide" / "pyodide.asm.js",
     STATIC_DIR / "vendor" / "compilers" / "pyodide" / "pyodide.asm.wasm",
     STATIC_DIR / "vendor" / "compilers" / "pyodide" / "python_stdlib.zip",
+    STATIC_DIR / "vendor" / "compilers" / "pyodide" / "pyodide-lock.json",
     STATIC_DIR / "vendor" / "compilers" / "clang" / "memfs",
     STATIC_DIR / "vendor" / "compilers" / "clang" / "sysroot.tar",
     STATIC_DIR / "vendor" / "compilers" / "clang" / "clang",
     STATIC_DIR / "vendor" / "compilers" / "clang" / "lld",
     STATIC_DIR / "vendor" / "compilers" / "clang" / "clang_runner.js",
     STATIC_DIR / "vendor" / "marked" / "marked.min.js",
+    STATIC_DIR / "vendor" / "terminal" / "unkernel" / "web.mjs",
+    STATIC_DIR / "vendor" / "terminal" / "unkernel" / "_chunks" / "core.mjs",
+    STATIC_DIR / "vendor" / "terminal" / "unkernel" / "unkernel.wasm",
+    STATIC_DIR / "vendor" / "terminal" / "unkernel" / "alpine.erofs",
+    STATIC_DIR / "vendor" / "terminal" / "xterm" / "xterm.mjs",
+    STATIC_DIR / "vendor" / "terminal" / "xterm" / "xterm.css",
+    STATIC_DIR / "vendor" / "terminal" / "xterm" / "addon-fit.mjs",
 ]
 
 
