@@ -60,8 +60,11 @@ _sync_allowed_hosts
     )
     assert result.returncode == 0, result.stdout + result.stderr
     values = read_env(env_file)
+    nip_host = expected.replace(".", "-") + ".nip.io"
     assert values["LIVEKIT_NODE_IP"] == expected
-    assert values["ALLOWED_HOSTS"] == f"localhost,127.0.0.1,labcast.local,{expected}"
+    assert values["ALLOWED_HOSTS"] == (
+        f"localhost,127.0.0.1,labcast.local,{expected},{nip_host}"
+    )
     assert values["CSRF_TRUSTED_ORIGINS"] == (
-        f"https://localhost:8443,https://{expected}:8443"
+        f"https://localhost:8443,https://{expected}:8443,https://{nip_host}:8443"
     )

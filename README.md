@@ -105,10 +105,11 @@ secrets and settings to `.env` with owner-only permissions.
 Rerun setup to configure an existing checkout. Setup keeps its existing secrets.
 
 The launcher checks prerequisites, syncs LiveKit's advertised LAN address, adds
-the current address to `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`, applies
-migrations, prints the site URLs, and follows the logs. Press `Ctrl+C` to leave
-the log view. Docker keeps the services running. Use
-`NODE_IP=192.168.1.100 ./labcast up` to pin the media address when needed.
+the current address and its `<dashed-ip>.nip.io` hostname to `ALLOWED_HOSTS`
+and `CSRF_TRUSTED_ORIGINS`, applies migrations, prints the site URLs, and
+follows the logs. Press `Ctrl+C` to leave the log view. Docker keeps the
+services running. Use `NODE_IP=192.168.1.100 ./labcast up` to pin the media
+address when needed.
 
 The LiveKit browser bundle and Monaco editor are included in the checkout.
 See the [asset instructions](scripts/README.md) if you need to refresh them.
@@ -152,6 +153,12 @@ Use a hostname that resolves to the server on the LAN, such as
 the Caddy root CA certificate on each classroom device and use the same HTTPS
 origin when generating and opening batch setup links. Use `https://localhost` for
 Docker testing on the server itself.
+
+The launcher also registers `<dashed-ip>.nip.io` (for example
+`192-168-0-140.nip.io`), which resolves to the LAN address through public DNS.
+Use that hostname when signing in with Google, because Google rejects bare IP
+redirect origins. It needs internet DNS to resolve, so local DNS is still the
+better choice for offline exams.
 
 [Caddy local HTTPS](https://caddyserver.com/docs/automatic-https#local-https) ·
 [Screen Capture specification](https://www.w3.org/TR/screen-capture/#dom-mediadevices-getdisplaymedia)
@@ -214,9 +221,12 @@ the web client matching `GOOGLE_CLIENT_ID`, and add these **Authorized redirect 
 ```text
 https://localhost:8443/accounts/auth/google/login/callback/
 https://127.0.0.1:8443/accounts/auth/google/login/callback/
+https://<dashed-ip>.nip.io:8443/accounts/auth/google/login/callback/
 ```
 
 Use the portal hostname and HTTPS port you actually open if they differ.
+Google rejects bare IP origins, so a LAN address needs the nip.io hostname or
+a local DNS name registered in the client.
 The scheme, hostname, port, path, and trailing slash must match exactly.
 The Django upstream on port 8000 is not the browser callback. Changing the
 downloaded client JSON does not update the redirect URIs registered with Google.

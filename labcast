@@ -211,6 +211,11 @@ _is_ipv4() {
         END { exit !ok }'
 }
 
+# Dashed-IP nip.io hostname; Google OAuth rejects bare IP redirect origins.
+_nip_host() {
+    printf '%s.nip.io\n' "$(printf '%s' "$1" | tr '.' '-')"
+}
+
 _detect_lan_ip() {
     local address
     address="$(ip -4 route get 1 2>/dev/null | awk '
@@ -322,7 +327,7 @@ _env_set_allowed_hosts() {
 }
 
 _sync_allowed_hosts() {
-    local ip current hosts origins updated host https_port=443
+    local ip nip_host current hosts origins updated host https_port=443
     [ -f "$ENV_FILE" ] || return 0
     current="$(_env_get ALLOWED_HOSTS)"
     if [ -z "$current" ]; then
@@ -334,7 +339,8 @@ _sync_allowed_hosts() {
         _err "Cannot determine the site IPv4 address. Set NODE_IP to its reachable LAN address."
         return 1
     fi
-    hosts="$(printf '%s\n' "$current" "$ip" "$DOMAIN" | tr ',' '\n' | awk -v ip="$ip" '
+    nip_host="$(_nip_host "$ip")"
+    hosts="$(printf '%s\n' "$current" "$ip" "$nip_host" "$DOMAIN" | tr ',' '\n' | awk -v ip="$ip" '
         { gsub(/[[:space:]]/, ""); sub(/:[0-9]+$/, "") }
         !NF { next }
         /^[0-9.]+$/ && $0 != ip && $0 != "127.0.0.1" { next }
@@ -347,7 +353,7 @@ _sync_allowed_hosts() {
     [ "$LOCAL_TESTING" != 1 ] || https_port="$HOST_HTTPS_PORT"
     origins="$(_env_get CSRF_TRUSTED_ORIGINS)"
     updated="$origins"
-    for host in "$ip" "$DOMAIN"; do
+    for host in "$ip" "$nip_host" "$DOMAIN"; do
         [ -n "$host" ] || continue
         if [ "$https_port" = 443 ]; then
             updated="${updated:+$updated,}https://${host}"
@@ -793,10 +799,13 @@ cmd_urls() {
         sp=":${HOST_HTTPS_PORT}"
     fi
 
-    local domain_http="" domain_https=""
+    local domain_http="" domain_https="" nip_https=""
     if [ -n "$DOMAIN" ]; then
         domain_http="  http://${DOMAIN}${hp}"$'\n'
         domain_https="  https://${DOMAIN}${sp}"$'\n'
+    fi
+    if _is_ipv4 "$IP"; then
+        nip_https="  https://$(_nip_host "$IP")${sp}"$'\n'
     fi
 
     cat <<EOF
@@ -817,7 +826,7 @@ ${domain_http}
   https://127.0.0.1${sp}
   https://localhost${sp}
   https://${IP}${sp}
-${domain_https}
+${nip_https}${domain_https}
 EOF
 }
 
