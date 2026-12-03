@@ -3,7 +3,8 @@ SPDX-License-Identifier: MIT
 SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.com>
 Terminal status and mount point shared by browser workspaces.
 {% endcomment %}
-<div id="browser-terminal" class="browser-terminal">
+<div id="browser-terminal" class="browser-terminal"
+     {% if lab_class and not exam_terminal %}data-network-path="/wisp/?class={{ lab_class.code }}{% if practice %}&amp;question={{ practice_question_id }}{% endif %}"{% endif %}>
   <div class="terminal-screen">
     <div class="terminal-status" role="status" data-linux-status></div>
     <div id="console-output" class="console-output"></div>

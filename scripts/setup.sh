@@ -129,6 +129,9 @@ _setup_native() {
     if ! command -v redis-server >/dev/null || ! command -v redis-cli >/dev/null; then
         _setup_packages redis-server:redis || return 1
     fi
+    if ! command -v node >/dev/null || ! command -v npm >/dev/null; then
+        _setup_packages nodejs npm || return 1
+    fi
     local tool downloads=()
     export PATH="$NATIVE_BIN_DIR:$PATH"
     for tool in uv caddy livekit-server; do
@@ -147,8 +150,7 @@ _setup_native() {
         _clear_screen
         _native_deps || return 1
     fi
-    _native_check_deps || return 1
-    _native_python_env
+    _native_check_deps && _native_relay_deps && _native_python_env
 }
 
 _setup_input() {

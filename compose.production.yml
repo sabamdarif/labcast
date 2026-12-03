@@ -120,11 +120,26 @@ services:
     ports:
       - "80:80"
       - "443:443"
+    networks:
+      - default
+      - terminal
     depends_on:
       django:
         condition: service_healthy
+
+  relay:
+    build: ./relay
+    environment:
+      LABCAST_WISP_BIND: "0.0.0.0"
+      LABCAST_WISP_PORT: "8765"
+    networks:
+      - terminal
+    restart: unless-stopped
 
 volumes:
   postgres:
   redis:
   caddy:
+
+networks:
+  terminal:

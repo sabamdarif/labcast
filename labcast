@@ -455,13 +455,29 @@ _native_deps() {
 _native_check_deps() {
     export PATH="$NATIVE_BIN_DIR:$PATH"
     local tool missing=()
-    for tool in uv caddy livekit-server redis-server redis-cli ip curl timeout setsid; do
+    for tool in uv caddy livekit-server redis-server redis-cli ip curl timeout setsid node npm; do
         command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
     done
     if [ "${#missing[@]}" -gt 0 ]; then
         _err "Missing programs: ${missing[*]}. Run LOCAL_TESTING=1 ./labcast setup."
         return 1
     fi
+}
+
+_native_relay_deps() {
+    local relay="$SCRIPT_DIR/relay" stamp digest
+    if ! node -e 'const [major, minor] = process.versions.node.split(".").map(Number);
+                  process.exit(major > 22 || (major === 22 && minor >= 12) ? 0 : 1)'; then
+        _err "The terminal relay requires Node.js 22.12 or newer."
+        return 1
+    fi
+    stamp="$relay/node_modules/.labcast-lock"
+    digest="$(sha256sum "$relay/package-lock.json")" || return 1
+    if [ -s "$stamp" ] && [ "$(cat "$stamp")" = "${digest%% *}" ]; then
+        return 0
+    fi
+    npm --prefix "$relay" ci --omit=dev --ignore-scripts --no-audit --no-fund || return 1
+    printf '%s\n' "${digest%% *}" >"$stamp"
 }
 
 _native_python_env() {
@@ -512,6 +528,7 @@ _caddy_env() {
     fi
     export LABCAST_DJANGO_UPSTREAM="${django_bind}:${HOST_DJANGO_PORT}"
     export LABCAST_LIVEKIT_UPSTREAM="${livekit_bind}:${HOST_LIVEKIT_PORT}"
+    export LABCAST_WISP_UPSTREAM="unix/$LABCAST_WISP_SOCKET"
 }
 
 _write_native_livekit_config() {
@@ -556,7 +573,7 @@ _native_django_env() {
 # Wait for each service's session; LiveKit forces room close on a second SIGTERM.
 _native_stop() {
     local svc pid_file pid n
-    for svc in caddy django worker livekit redis postgres; do
+    for svc in caddy relay django worker livekit redis postgres; do
         pid_file="${NATIVE_RUN_DIR}/${svc}.pid"
         [ -f "$pid_file" ] || continue
         pid="$(cat "$pid_file" 2>/dev/null || true)"
@@ -599,13 +616,14 @@ _native_launch() {
 _native_wait_http() {
     local name="$1" url="$2" tries="${3:-30}" i=0
     local code
-    local headers=()
+    local options=()
     case "$name" in
-        django) headers=(-H "X-Forwarded-Proto: https") ;;
-        caddy) headers=(--cacert "$LABCAST_STATE_DIR/caddy-data/caddy/pki/authorities/local/root.crt") ;;
+        django) options=(-H "X-Forwarded-Proto: https") ;;
+        caddy) options=(--cacert "$LABCAST_STATE_DIR/caddy-data/caddy/pki/authorities/local/root.crt") ;;
+        relay) options=(--unix-socket "$LABCAST_WISP_SOCKET") ;;
     esac
     while [ "$i" -lt "$tries" ]; do
-        code="$(curl -fsS -o /dev/null -w '%{http_code}' -m 7 "${headers[@]}" "$url" 2>/dev/null || true)"
+        code="$(curl -fsS -o /dev/null -w '%{http_code}' -m 7 "${options[@]}" "$url" 2>/dev/null || true)"
         if [[ "$code" == 2?? ]]; then
             _ok "${name} is up"
             return 0
@@ -1073,6 +1091,7 @@ cmd_up_native() {
         return 1
     fi
     _native_python_env || return 1
+    _native_relay_deps || return 1
 
     _sync_node_ip || return 1
     _sync_allowed_hosts || return 1
@@ -1092,6 +1111,8 @@ cmd_up_native() {
     fi
     _write_native_caddyfile
     _write_native_livekit_config
+    LABCAST_WISP_SOCKET="$(realpath -m -- "$NATIVE_RUN_DIR/wisp.sock")" || return 1
+    export LABCAST_WISP_SOCKET
     _caddy_env
     _native_stop || return 1
     _native_django_env || return 1
@@ -1167,6 +1188,14 @@ cmd_up_native() {
         --bind "${django_bind}:${HOST_DJANGO_PORT}" --workers 2 --worker-class uvicorn_worker.UvicornWorker --keep-alive 125 --timeout 30 \
         config.asgi:application
     _native_wait_http django "http://${django_bind}:${HOST_DJANGO_PORT}/ready/" || {
+        _native_stop
+        return 1
+    }
+    if [ -S "$LABCAST_WISP_SOCKET" ]; then
+        rm -f -- "$LABCAST_WISP_SOCKET" || { _native_stop; return 1; }
+    fi
+    _native_launch relay node "$SCRIPT_DIR/relay/server.mjs"
+    _native_wait_http relay "http://localhost/ready/" 10 || {
         _native_stop
         return 1
     }

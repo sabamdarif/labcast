@@ -719,6 +719,10 @@ def test_class_end_discards_terminal_without_video(browser_teacher, browser_page
     shell = page.get_by_role("textbox", name="Linux terminal input", exact=True)
     rows = page.locator("#console-output .xterm-rows")
     expect(rows).to_contain_text("~ ⇒")
+    shell.press_sequentially("seq 1 15000")
+    shell.press("Enter")
+    expect(rows).to_contain_text("149981499915000")
+
     shell.press_sequentially("touch /tmp/labcast-session; ls /tmp/labcast-session")
     shell.press("Enter")
     path_line = rows.locator(":scope > div").filter(
@@ -781,6 +785,7 @@ def test_exam_console_runs_wasm_and_returns_to_linux(browser_teacher, browser_pa
     rows = page.locator("#console-output .xterm-rows")
     assert rows.count() == 0
     page.get_by_role("tab", name="Console").click()
+    assert page.locator("#browser-terminal").get_attribute("data-network-path") is None
     expect(rows).to_contain_text("~ ⇒")
     page.evaluate("window.monacoInstance.setValue('print(input().upper(), end=\"\")')")
     shell = page.get_by_role("textbox", name="Linux terminal input", exact=True)

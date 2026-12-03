@@ -9,6 +9,20 @@
 			request>headers delete
 		}
 	}
+	handle /wisp/ {
+		route {
+			forward_auth django:8000 {
+				uri /terminal/authorize/?{query}
+				header_up -Connection
+				header_up -Upgrade
+				header_up X-Forwarded-Proto https
+				copy_headers X-LabCast-Student
+			}
+			reverse_proxy relay:8765 {
+				header_up -Cookie
+			}
+		}
+	}
 	@signal path /livekit /livekit/*
 	handle @signal {
 		route {

@@ -1,0 +1,14 @@
+{
+  "name": "labcast-terminal-relay",
+  "private": true,
+  "description": "Private Wisp relay for classroom Linux terminals",
+  "license": "MIT",
+  "dependencies": {
+    "@mercuryworkshop/wisp-js": "0.5.4",
+    "ws": "8.23.1",
+    "ipaddr.js": "2.5.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

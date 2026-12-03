@@ -150,7 +150,10 @@
           }
         };
         source.onerror = () => stopShell(source, "Could not load the Linux worker.");
-        source.postMessage({type: "start", size: {cols: terminal.cols, rows: terminal.rows}});
+        source.postMessage({
+          type: "start", size: {cols: terminal.cols, rows: terminal.rows},
+          networkPath: panel.dataset.networkPath,
+        });
       } catch (error) {
         if (!disposed) status.textContent = `Linux could not start: ${error.message}`;
       } finally {

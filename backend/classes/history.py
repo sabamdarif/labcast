@@ -21,7 +21,7 @@ from attendance.models import Attendance
 from exams.models import Exam, ExamParticipant, ExamQuestion, ExamStatus, ParticipantStatus
 from security.models import BannedRoll
 
-from .admission import room_membership
+from .admission import practice_membership, room_membership
 from .challenges import LANGUAGES, student_challenge
 from .feedback import Verdict
 from .models import ClassQuestionSubmission, ClassStatus, LabClass
@@ -161,6 +161,7 @@ class StudentClassHistoryView(View):
             response = render(request, "classes/join.html", {
                 "state": "joined", "practice": True, "lab_class": room,
                 "student_profile": student, "active_question_data": data,
+                "practice_question_id": question.pk,
                 "allowed_languages": LANGUAGES,
             })
             response["Cross-Origin-Opener-Policy"] = "same-origin"
@@ -209,11 +210,8 @@ class StudentClassHistoryView(View):
         room = get_object_or_404(
             LabClass.objects.select_for_update(), code=code, status=ClassStatus.ENDED,
         )
-        student = room_membership(request, room)
-        if student is None or (
-            room.roster_recorded and not room.enrolled_students.filter(pk=student.pk).exists()
-            and not room.attendance.filter(student=student).exists()
-        ):
+        student = practice_membership(request, room)
+        if student is None:
             return JsonResponse({"error": "This challenge is unavailable."}, status=403)
         question = get_object_or_404(room.questions, pk=question_id, published_at__isnull=False)
         return record_attempt(request, question, student)

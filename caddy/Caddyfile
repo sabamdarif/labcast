@@ -7,6 +7,23 @@
 	tls_automate_names {$LABCAST_TLS_HOSTS}
 }
 
+(terminal_relay) {
+	handle /wisp/ {
+		route {
+			forward_auth {$LABCAST_DJANGO_UPSTREAM} {
+				uri /terminal/authorize/?{query}
+				header_up -Connection
+				header_up -Upgrade
+				header_up X-Forwarded-Proto https
+				copy_headers X-LabCast-Student
+			}
+			reverse_proxy "{$LABCAST_WISP_UPSTREAM}" {
+				header_up -Cookie
+			}
+		}
+	}
+}
+
 http://:{$LABCAST_HTTP_PORT} {
 	@health path /health/ /ready/
 	handle @health {
@@ -22,6 +39,7 @@ http://:{$LABCAST_HTTP_PORT} {
 
 https://:{$LABCAST_HTTPS_PORT} {
 	tls internal
+	import terminal_relay
 	@signaling path /livekit /livekit/*
 	handle @signaling {
 		route {
@@ -44,6 +62,7 @@ https://:{$LABCAST_HTTPS_PORT} {
 
 http://:{$LABCAST_TUNNEL_PORT} {
 	bind {$LABCAST_TUNNEL_BIND}
+	import terminal_relay
 	@signaling path /livekit /livekit/*
 	handle @signaling {
 		route {

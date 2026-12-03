@@ -29,13 +29,21 @@ LabCast boots Alpine Linux in your browser when the classroom scratchpad
 terminal or the **Console** tab of a simple-output challenge or exam becomes
 visible. Use shell commands, history, completion, pipes, and terminal editors
 such as `vi`. To clear the screen, press **Ctrl+L** in the terminal. The guest
-runs offline with the tools bundled in the image. Its files, history, and
-scrollback live in browser memory. Ending the class or exam, closing the page,
-or reloading discards them. Each class or exam starts with a fresh shell.
+includes tools that work offline. In classrooms and after-class practice, use
+public HTTP and HTTPS, including Alpine package mirrors, through the LabCast
+relay when the server has internet access. Graded exam terminals run offline.
+The terminal keeps files, history, and scrollback in browser memory. Ending
+the class or exam, closing the page, or reloading discards them.
 
-The guest has one virtual CPU and 128 MiB of allocated RAM. `nproc` reports
-the guest's CPU count. `free -h` shows the RAM Linux can use after reserving
-space for the kernel.
+The guest has 128 MiB of allocated RAM. It uses two virtual CPUs on
+cross-origin isolated browsers with at least four logical processors and the
+required worker support. Otherwise it uses one. `nproc` shows the actual
+count. These CPUs run on the student's device. In a Chromium comparison, two
+CPUs finished two concurrent sorts in 0.98 s versus 1.60 s on the previous
+release with one CPU, and added about 0.3 s to startup. The single shell loop
+took 1.52 s versus 1.33 s. Batching terminal output cut the time to display
+15,000 lines from about 0.80 s to 0.32 s in a one-CPU classroom test.
+`free -h` shows usable guest RAM.
 
 Click **Run** to compile and run editor code with the browser's WebAssembly
 runner. Program output and diagnostics remain in the terminal when control
@@ -53,7 +61,13 @@ Linux requires a browser with WebAssembly JSPI support. The WASM code runner
 also works in supported browsers without JSPI. LabCast ships its terminal
 assets and license notices locally. To update the assets, use
 `python scripts/helpers/download_terminal_assets.py` from the repository root.
-The Alpine image and kernel come from the [pinned Unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261130-3ef745b).
+The Alpine image and kernel come from the [pinned Unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7).
+
+Caddy exposes the relay on the LabCast HTTPS origin. It needs outbound access
+to public web servers on TCP ports 80 and 443, and never needs a public listen
+port of its own. Native setup needs Node.js 22.12 or newer and npm to install
+the relay's locked dependencies. Prepare dependencies and Docker images before
+moving the server to an offline LAN.
 
 ## Choose a deployment
 

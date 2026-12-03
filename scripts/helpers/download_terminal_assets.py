@@ -11,14 +11,14 @@ from tempfile import TemporaryDirectory
 
 from download_editor_assets import STATIC_VENDOR, fetch_file
 
-UNKERNEL = "0.3.0-261130-3ef745b"
+UNKERNEL = "0.3.0-261202-b033dc7"
 REGISTRY = "https://registry.npmjs.org"
 RELEASE = f"https://github.com/pithings/unkernel/releases/download/v{UNKERNEL}"
 DEST = STATIC_VENDOR / "terminal"
 ASSETS = {
     "unkernel.tgz": (
         f"{REGISTRY}/unkernel/-/unkernel-{UNKERNEL}.tgz",
-        "5c1c7de2663a6ef5a66ac527c8e5eb6cbc2b815f0f5d8d08a0f6275dab77ee90",
+        "8d080d9446794c444e5a86704781d23e7ce33638c795d2293338a728977a91c3",
         "unkernel",
         {
             "LICENSE": "LICENSE",
@@ -43,7 +43,7 @@ ASSETS = {
     ),
     "alpine.erofs": (
         f"{RELEASE}/alpine.erofs",
-        "b7f5c84d35dbcb999a8b59e57928fc3411e5f153d7cbf8422dd8efee60da15af",
+        "2826402c876e22d1ac0fa07d9324eb66273234aaaf8e81b8b8521db517e3c395",
         "unkernel",
         {},
     ),

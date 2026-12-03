@@ -19,13 +19,25 @@ def test_classroom_and_practice_enable_shared_memory(client):
     batch = Batch.objects.create(teacher=teacher, name="Terminal")
     batch.students.create(roll_number="R01", name="Ada")
     room = LabClass.objects.create(teacher=teacher, batch=batch)
+    authorize = reverse("classes:authorize-terminal")
+    query = {"class": room.code}
+    origin = {"HTTP_ORIGIN": "https://testserver"}
+    assert client.get(authorize, query, **origin).status_code == 403
     pending = student_join(client, room, "R01")
     assert "Cross-Origin-Embedder-Policy" not in pending
+    assert client.get(authorize, query, **origin).status_code == 403
     room.start()
     joined = client.get(reverse("classes:join", args=[room.code]))
     assert joined.status_code == 200
     assert joined["Cross-Origin-Opener-Policy"] == "same-origin"
     assert joined["Cross-Origin-Embedder-Policy"] == "require-corp"
+    assert f'/wisp/?class={room.code}'.encode() in joined.content
+    assert client.get(authorize, query).status_code == 403
+    assert client.get(authorize, query, HTTP_ORIGIN="https://another.test").status_code == 403
+    response = client.get(authorize, query, **origin)
+    assert response.status_code == 204
+    assert response["X-LabCast-Student"].isdecimal()
+    assert "no-store" in response["Cache-Control"]
 
     question = room.questions.create(title="Read input", published_at=timezone.now())
     room.end()
@@ -33,6 +45,11 @@ def test_classroom_and_practice_enable_shared_memory(client):
     assert practice.status_code == 200
     assert practice["Cross-Origin-Opener-Policy"] == "same-origin"
     assert practice["Cross-Origin-Embedder-Policy"] == "require-corp"
+    assert f'/wisp/?class={room.code}&amp;question={question.pk}'.encode() in practice.content
+    assert client.get(authorize, query, **origin).status_code == 403
+    assert client.get(authorize, {**query, "question": question.pk}, **origin).status_code == 204
+    private = room.questions.create(title="Private")
+    assert client.get(authorize, {**query, "question": private.pk}, **origin).status_code == 403
     dashboard = client.get(reverse("students:dashboard"))
     assert "Cross-Origin-Embedder-Policy" not in dashboard
 

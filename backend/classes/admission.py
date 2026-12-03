@@ -9,9 +9,12 @@ from django.core.cache import cache
 from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.views import View
+from django.views.decorators.cache import never_cache
 
 from accounts.student_auth import current_account, student_memberships
 from security.models import BannedRoll
+
+from .models import ClassStatus, LabClass
 
 CLASS_SESSION = "labcast_student"
 EXAM_SESSION = "labcast_exam"
@@ -36,6 +39,49 @@ def room_membership(request, room):
     return student_memberships(request).filter(batch_id=room.batch_id).exclude(
         roll_number__in=BannedRoll.objects.filter(batch_id=room.batch_id).values("roll_number"),
     ).first()
+
+
+def practice_membership(request, room):
+    student = room_membership(request, room)
+    if student is not None and room.roster_recorded and not (
+        room.enrolled_students.filter(pk=student.pk).exists()
+        or room.attendance.filter(student=student).exists()
+    ):
+        return None
+    return student
+
+
+@never_cache
+def authorize_terminal(request):
+    if request.method != "GET" or request.headers.get("Origin") != f"https://{request.get_host()}":
+        return HttpResponse(status=403)
+    code = request.GET.get("class", "")
+    if len(code) != 6 or not code.isascii() or not code.isdecimal():
+        return HttpResponse(status=403)
+    question = request.GET.get("question")
+    if question is None:
+        grant = request.session.get(CLASS_SESSION, {})
+        if grant.get("class") != code:
+            return HttpResponse(status=403)
+        room = LabClass.objects.filter(code=code, status=ClassStatus.ACTIVE).first()
+        student = room_membership(request, room) if room else None
+        allowed = room and student and room.attendance.filter(
+            pk=grant.get("attendance_id"), student=student, left_at__isnull=True, is_kicked=False,
+        ).exclude(
+            roll_number__in=BannedRoll.objects.filter(batch_id=room.batch_id).values("roll_number"),
+        ).exists()
+    else:
+        if not (question.isascii() and question.isdecimal() and len(question) <= 18):
+            return HttpResponse(status=403)
+        room = LabClass.objects.filter(
+            code=code, status=ClassStatus.ENDED,
+            questions__pk=int(question), questions__published_at__isnull=False,
+        ).first()
+        student = practice_membership(request, room) if room else None
+        allowed = student is not None
+    if not allowed or student is None:
+        return HttpResponse(status=403)
+    return HttpResponse(status=204, headers={"X-LabCast-Student": str(student.account_id)})
 
 
 def remember_room(request, key, room_code, record_id):

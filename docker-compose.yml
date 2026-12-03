@@ -65,12 +65,16 @@ services:
       LABCAST_TUNNEL_BIND: "0.0.0.0"
       LABCAST_DJANGO_UPSTREAM: django:8000
       LABCAST_LIVEKIT_UPSTREAM: livekit:7880
+      LABCAST_WISP_UPSTREAM: relay:8765
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:?Set ALLOWED_HOSTS}
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
         export LABCAST_TLS_HOSTS="$$(printf '%s' "$$ALLOWED_HOSTS" | tr ',' ' ')"
         exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    networks:
+      - default
+      - terminal
     depends_on:
       django:
         condition: service_healthy
@@ -99,6 +103,15 @@ services:
       timeout: 5s
       retries: 3
 
+  relay:
+    build: ./relay
+    environment:
+      LABCAST_WISP_BIND: "0.0.0.0"
+      LABCAST_WISP_PORT: "8765"
+    networks:
+      - terminal
+    restart: unless-stopped
+
 volumes:
   data:
   redis:
@@ -110,3 +123,4 @@ networks:
     ipam:
       config:
         - subnet: 172.28.0.0/24
+  terminal:

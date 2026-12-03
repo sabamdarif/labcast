@@ -5,11 +5,12 @@
 from django.urls import path, re_path
 
 from . import authoring, views
-from .admission import JoinByCodeView
+from .admission import JoinByCodeView, authorize_terminal
 
 app_name = "classes"
 
 urlpatterns = [
+    path("terminal/authorize/", authorize_terminal, name="authorize-terminal"),
     path("join/", JoinByCodeView.as_view(), name="join-by-code"),
     path("classes/<code>/", views.ClassDetailView.as_view(), name="detail"),
     path("classes/<code>/start/", views.ClassStartView.as_view(), name="start"),
