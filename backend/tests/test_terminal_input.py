@@ -9,6 +9,8 @@ from django.utils import timezone
 from accounts.models import User
 from classes.models import Batch, LabClass
 from config.staticfiles import runtime_headers
+from exams.models import Exam, ParticipantStatus
+from security.models import BannedRoll
 
 from .conftest import student_join
 
@@ -52,6 +54,47 @@ def test_classroom_and_practice_enable_shared_memory(client):
     assert client.get(authorize, {**query, "question": private.pk}, **origin).status_code == 403
     dashboard = client.get(reverse("students:dashboard"))
     assert "Cross-Origin-Embedder-Policy" not in dashboard
+
+
+@pytest.mark.django_db
+def test_exam_terminal_relay_requires_an_active_participant(client):
+    teacher = User.objects.create_user("exam-terminal-teacher", is_teacher=True)
+    batch = Batch.objects.create(teacher=teacher, name="Exam terminal")
+    student = batch.students.create(roll_number="R01", name="Ada")
+    exam = Exam.objects.create(teacher=teacher, batch=batch, code="512309")
+    path = reverse("classes:authorize-terminal")
+    query = {"exam": exam.code}
+    origin = {"HTTP_ORIGIN": "https://testserver"}
+
+    assert client.get(path, query, **origin).status_code == 403
+    student_join(client, exam, student.roll_number)
+    assert client.get(path, query, **origin).status_code == 403
+    exam.publish_and_start()
+    assert client.get(path, query, **origin).status_code == 403
+
+    workspace = client.get(reverse("exams:workspace", args=[exam.code]))
+    assert f'data-network-path="/wisp/?exam={exam.code}"'.encode() in workspace.content
+    assert client.get(path, query).status_code == 403
+    assert client.get(path, {**query, "class": exam.code}, **origin).status_code == 403
+    response = client.get(path, query, **origin)
+    student.refresh_from_db()
+    assert response.status_code == 204
+    assert response["X-LabCast-Student"] == str(student.account_id)
+
+    exam.participants.update(is_locked=True)
+    assert client.get(path, query, **origin).status_code == 403
+    exam.participants.update(is_locked=False, left_at=timezone.now())
+    assert client.get(path, query, **origin).status_code == 403
+    exam.participants.update(left_at=None)
+    BannedRoll.objects.create(batch=batch, roll_number=student.roll_number)
+    assert client.get(path, query, **origin).status_code == 403
+    batch.bans.all().delete()
+
+    exam.participants.update(status=ParticipantStatus.SUBMITTED)
+    assert client.get(path, query, **origin).status_code == 403
+    exam.participants.update(status=ParticipantStatus.IN_PROGRESS)
+    exam.end()
+    assert client.get(path, query, **origin).status_code == 403
 
 
 def test_worker_static_response_enables_shared_memory(client):

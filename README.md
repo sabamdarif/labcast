@@ -29,9 +29,10 @@ LabCast boots Alpine Linux in your browser when the classroom scratchpad
 terminal or the **Console** tab of a simple-output challenge or exam becomes
 visible. Use shell commands, history, completion, pipes, and terminal editors
 such as `vi`. To clear the screen, press **Ctrl+L** in the terminal. The guest
-includes tools that work offline. In classrooms and after-class practice, use
-public HTTP and HTTPS, including Alpine package mirrors, through the LabCast
-relay when the server has internet access. Graded exam terminals run offline.
+includes tools that work offline. The Linux console in classrooms,
+after-class practice, and exams can reach public HTTP and HTTPS sites,
+including Alpine package mirrors, when the server has internet access.
+Graded code runs in an offline browser worker.
 The terminal keeps files, history, and scrollback in browser memory. Ending
 the class or exam, closing the page, or reloading discards them.
 

@@ -6,12 +6,13 @@ import hashlib
 import secrets
 
 from django.core.cache import cache
-from django.http import HttpResponse
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
 from django.views import View
 from django.views.decorators.cache import never_cache
 
 from accounts.student_auth import current_account, student_memberships
+from exams.models import Exam, ExamParticipant, ExamStatus, ParticipantStatus
 from security.models import BannedRoll
 
 from .models import ClassStatus, LabClass
@@ -51,21 +52,58 @@ def practice_membership(request, room):
     return student
 
 
+def current_exam_participant(request: HttpRequest, exam: Exam) -> ExamParticipant | None:
+    session = request.session.get(EXAM_SESSION) or {}
+    if session.get("exam") != exam.code:
+        return None
+    participant_id = session.get("participant_id")
+    if not participant_id:
+        return None
+    banned = BannedRoll.objects.filter(batch_id=exam.batch_id).values("roll_number")
+    return exam.participants.filter(
+        pk=participant_id, student__in=student_memberships(request),
+    ).exclude(roll_number__in=banned).first()
+
+
+def _exam_terminal_student(request, code):
+    if (request.session.get(EXAM_SESSION) or {}).get("exam") != code:
+        return None
+    exam = Exam.objects.filter(code=code, status=ExamStatus.ACTIVE).first()
+    participant = current_exam_participant(request, exam) if exam is not None else None
+    if (
+        exam is None or participant is None or participant.is_locked
+        or participant.left_at is not None or participant.status != ParticipantStatus.IN_PROGRESS
+    ):
+        return None
+    student = participant.student
+    if student and student.roll_number != participant.roll_number and BannedRoll.is_banned(
+        exam.batch_id, student.roll_number,
+    ):
+        return None
+    return student
+
+
 @never_cache
 def authorize_terminal(request):
     if request.method != "GET" or request.headers.get("Origin") != f"https://{request.get_host()}":
         return HttpResponse(status=403)
-    code = request.GET.get("class", "")
+    exam_code = request.GET.get("exam")
+    code = exam_code if exam_code is not None else request.GET.get("class", "")
     if len(code) != 6 or not code.isascii() or not code.isdecimal():
         return HttpResponse(status=403)
     question = request.GET.get("question")
-    if question is None:
+    if exam_code is not None:
+        if "class" in request.GET or question is not None:
+            return HttpResponse(status=403)
+        student = _exam_terminal_student(request, code)
+        allowed = student is not None
+    elif question is None:
         grant = request.session.get(CLASS_SESSION, {})
         if grant.get("class") != code:
             return HttpResponse(status=403)
         room = LabClass.objects.filter(code=code, status=ClassStatus.ACTIVE).first()
         student = room_membership(request, room) if room else None
-        allowed = room and student and room.attendance.filter(
+        allowed = room is not None and student is not None and room.attendance.filter(
             pk=grant.get("attendance_id"), student=student, left_at__isnull=True, is_kicked=False,
         ).exclude(
             roll_number__in=BannedRoll.objects.filter(batch_id=room.batch_id).values("roll_number"),

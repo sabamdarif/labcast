@@ -4,7 +4,9 @@ SPDX-FileCopyrightText: 2026 Md Arif <111168803+sabamdarif@users.noreply.github.
 Terminal status and mount point shared by browser workspaces.
 {% endcomment %}
 <div id="browser-terminal" class="browser-terminal"
-     {% if lab_class and not exam_terminal %}data-network-path="/wisp/?class={{ lab_class.code }}{% if practice %}&amp;question={{ practice_question_id }}{% endif %}"{% endif %}>
+     {% if exam_terminal and exam.status == "ACTIVE" %}
+     data-network-path="/wisp/?exam={{ exam.code }}"
+     {% elif lab_class and not exam_terminal %}data-network-path="/wisp/?class={{ lab_class.code }}{% if practice %}&amp;question={{ practice_question_id }}{% endif %}"{% endif %}>
   <div class="terminal-screen">
     <div class="terminal-status" role="status" data-linux-status></div>
     <div id="console-output" class="console-output"></div>

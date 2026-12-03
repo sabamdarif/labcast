@@ -785,7 +785,9 @@ def test_exam_console_runs_wasm_and_returns_to_linux(browser_teacher, browser_pa
     rows = page.locator("#console-output .xterm-rows")
     assert rows.count() == 0
     page.get_by_role("tab", name="Console").click()
-    assert page.locator("#browser-terminal").get_attribute("data-network-path") is None
+    assert page.locator("#browser-terminal").get_attribute("data-network-path") == (
+        f"/wisp/?exam={exam.code}"
+    )
     expect(rows).to_contain_text("~ ⇒")
     page.evaluate("window.monacoInstance.setValue('print(input().upper(), end=\"\")')")
     shell = page.get_by_role("textbox", name="Linux terminal input", exact=True)

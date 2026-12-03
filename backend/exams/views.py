@@ -22,9 +22,15 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.generic import DetailView, View
 
-from accounts.student_auth import current_account, student_login_redirect, student_memberships
+from accounts.student_auth import current_account, student_login_redirect
 from accounts.views import TeacherRequiredMixin
-from classes.admission import remember_room, request_limited, room_membership
+from classes.admission import (
+    EXAM_SESSION,
+    current_exam_participant,
+    remember_room,
+    request_limited,
+    room_membership,
+)
 from classes.feedback import BrowserCheck, Verdict
 from classes.models import Batch
 from classes.views import format_away_duration
@@ -47,8 +53,6 @@ from .models import (
     ParticipantStatus,
     QuestionTestCase,
 )
-
-EXAM_SESSION_KEY = "labcast_exam"
 
 
 def finalize(participants: list[ExamParticipant], *, notify_students: bool = True) -> None:
@@ -110,19 +114,6 @@ def valid_case_value(value, field_type):
 
 def _teacher_exam(request: HttpRequest, pk: int) -> Exam:
     return get_object_or_404(Exam, pk=pk, teacher=request.user)
-
-
-def _current_participant(request: HttpRequest, exam: Exam) -> ExamParticipant | None:
-    session = request.session.get(EXAM_SESSION_KEY) or {}
-    if session.get("exam") != exam.code:
-        return None
-    participant_id = session.get("participant_id")
-    if not participant_id:
-        return None
-    banned = BannedRoll.objects.filter(batch_id=exam.batch_id).values("roll_number")
-    return exam.participants.filter(
-        pk=participant_id, student__in=student_memberships(request),
-    ).exclude(roll_number__in=banned).first()
 
 
 class ExamCreateView(TeacherRequiredMixin, View):
@@ -713,8 +704,8 @@ class ExamWorkspaceView(View):
             if participant.left_at is not None and not participant.is_locked:
                 participant.mark_rejoined()
 
-        remember_room(request, EXAM_SESSION_KEY, exam.code, participant.pk)
-        join_token = request.session[EXAM_SESSION_KEY]["join_token"]
+        remember_room(request, EXAM_SESSION, exam.code, participant.pk)
+        join_token = request.session[EXAM_SESSION]["join_token"]
 
         if participant.status == ParticipantStatus.SUBMITTED:
             if exam.status == ExamStatus.ENDED:
@@ -811,7 +802,7 @@ class ExamInfractionLogAPI(View):
         if exam.status != ExamStatus.ACTIVE:
             return JsonResponse({"error": "Exam is not active."}, status=400)
 
-        participant = _current_participant(request, exam)
+        participant = current_exam_participant(request, exam)
         if not participant:
             return JsonResponse({"error": "Unauthorized session."}, status=401)
 
@@ -868,7 +859,7 @@ class ExamSubmitQuestionAPI(View):
         if request_limited(request, "exam-source", 6000):
             return JsonResponse({"error": "Try again shortly."}, status=429)
         exam = get_object_or_404(Exam, code=code)
-        participant = _current_participant(request, exam)
+        participant = current_exam_participant(request, exam)
         if not participant:
             return JsonResponse({"error": "Unauthorized session."}, status=401)
         participant = exam.participants.select_for_update().get(pk=participant.pk)
@@ -950,7 +941,7 @@ class ExamFinishView(View):
     @transaction.atomic
     def post(self, request: HttpRequest, code: str) -> HttpResponse:
         exam = get_object_or_404(Exam, code=code)
-        participant = _current_participant(request, exam)
+        participant = current_exam_participant(request, exam)
         if not participant:
             return student_login_redirect(request)
         participant = exam.participants.select_for_update().get(pk=participant.pk)
@@ -968,18 +959,18 @@ class ExamLeaveView(View):
     """POST: leave the exam session."""
 
     def post(self, request: HttpRequest, code: str) -> HttpResponse:
-        session = request.session.get(EXAM_SESSION_KEY) or {}
+        session = request.session.get(EXAM_SESSION) or {}
         if session.get("exam") == code:
             exam = Exam.objects.filter(code=code).first()
             if exam:
-                participant = _current_participant(request, exam)
+                participant = current_exam_participant(request, exam)
                 if (
                     participant
                     and participant.left_at is None
                     and participant.status != ParticipantStatus.SUBMITTED
                 ):
                     participant.mark_left()
-            del request.session[EXAM_SESSION_KEY]
+            del request.session[EXAM_SESSION]
         return redirect("accounts:login")
 
 
@@ -990,13 +981,13 @@ class ExamBeaconLeaveView(View):
         exam = Exam.objects.filter(code=code).first()
         if not exam or exam.status == ExamStatus.ENDED:
             return HttpResponse(status=204)
-        session = request.session.get(EXAM_SESSION_KEY) or {}
+        session = request.session.get(EXAM_SESSION) or {}
         if session.get("exam") != exam.code:
             return HttpResponse(status=204)
         token = request.POST.get("join_token") or request.headers.get("X-Join-Token")
         if not token or token != session.get("join_token"):
             return HttpResponse(status=204)
-        participant = _current_participant(request, exam)
+        participant = current_exam_participant(request, exam)
         if (
             participant
             and participant.left_at is None
@@ -1020,7 +1011,7 @@ class ExamStudentEvents(View):
             event_channel("account", student.account_id),
             session_event(request.session.session_key),
         ]
-        participant = _current_participant(request, exam)
+        participant = current_exam_participant(request, exam)
         if participant:
             channels.append(event_channel("exam", exam.pk, f"student-{participant.pk}"))
         elif exam.status != ExamStatus.DRAFT:
@@ -1051,7 +1042,7 @@ class ExamStudentSessionStatusAPI(View):
 
     def get(self, request: HttpRequest, code: str) -> JsonResponse:
         exam = get_object_or_404(Exam, code=code)
-        participant = _current_participant(request, exam)
+        participant = current_exam_participant(request, exam)
         if not participant:
             return JsonResponse({"error": "Unauthorized session."}, status=401)
 
