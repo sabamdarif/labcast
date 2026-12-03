@@ -145,7 +145,6 @@ body.is-scrolled .portal-nav {
 }
 
 .signin-notice {
-  border-left: 3px solid var(--primary);
   border-radius: var(--shape-sm);
   background: var(--surface-container-high);
   color: var(--on-surface);
@@ -474,12 +473,12 @@ body.is-scrolled .portal-nav {
   animation: fade-up var(--md-spring-default-spatial);
 }
 
-.toast--error {
-  border-left: 4px solid var(--error);
+.toast-error .toast__icon {
+  color: var(--error);
 }
 
-.toast--success {
-  border-left: 4px solid var(--success);
+.toast-success .toast__icon {
+  color: var(--success);
 }
 
 .toast__icon {

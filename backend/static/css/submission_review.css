@@ -408,10 +408,6 @@ body.review-workspace-active main.container {
   line-height: 1;
 }
 
-.review-editor-comment {
-  border-inline-start: 3px solid var(--primary);
-}
-
 .review-inline-zone-layer {
   position: absolute;
   inset: 0;

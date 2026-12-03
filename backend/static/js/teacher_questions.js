@@ -1114,8 +1114,7 @@
       } else {
         results.forEach((r, idx) => {
           const div = document.createElement("div");
-          div.className =
-            "testcase-result-card " + (r.passed ? "passed" : "failed");
+          div.className = "testcase-result-card";
           div.style.marginBottom = "0.4rem";
           div.style.padding = "0.5rem 0.75rem";
           div.innerHTML = `
