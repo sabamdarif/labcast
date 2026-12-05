@@ -964,12 +964,14 @@ class ExamLeaveView(View):
             exam = Exam.objects.filter(code=code).first()
             if exam:
                 participant = current_exam_participant(request, exam)
-                if (
-                    participant
-                    and participant.left_at is None
-                    and participant.status != ParticipantStatus.SUBMITTED
-                ):
-                    participant.mark_left()
+                if participant:
+                    participant.exam = exam
+                    participant.record_logout("Exited exam without submitting")
+                    if (
+                        participant.left_at is None
+                        and participant.status != ParticipantStatus.SUBMITTED
+                    ):
+                        participant.mark_left()
             del request.session[EXAM_SESSION]
         return redirect("accounts:login")
 

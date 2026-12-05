@@ -16,6 +16,7 @@ from exams.models import (
     ExamQuestion,
     ExamStatus,
     ExamSubmission,
+    InfractionType,
     ParticipantStatus,
     QuestionTestCase,
 )
@@ -658,5 +659,98 @@ def test_exam_workspace_ui_elements(client, teacher, batch):
     assert 'id="compiler-download-overlay"' in content
     assert "js/leetcode_drawer.js" in content
     assert "js/test_evaluator.js" in content
+
+
+@pytest.mark.django_db
+def test_student_logout_during_active_exam_records_flag(client, teacher, batch):
+    exam = Exam.objects.create(
+        teacher=teacher,
+        batch=batch,
+        title="Logout Flag Exam",
+        status=ExamStatus.ACTIVE,
+        code="556677",
+    )
+    student = batch.students.first()
+    assert student is not None
+    assert student_join(client, exam, student.roll_number).status_code == 200
+    participant = ExamParticipant.objects.get(exam=exam, student=student)
+
+    resp = client.post(reverse("students:logout"))
+    assert resp.status_code == 302
+
+    participant.refresh_from_db()
+    assert participant.left_at is not None
+    infraction = participant.infractions.get()
+    assert infraction.event_type == InfractionType.LOGOUT
+
+    client.force_login(teacher)
+    submissions_resp = client.get(reverse("exams:api-submissions", kwargs={"pk": exam.pk}))
+    assert submissions_resp.status_code == 200
+    row = submissions_resp.json()["participants"][0]
+    assert row["infraction_count"] == 1
+    assert row["is_left"] is True
+
+    infractions_resp = client.get(
+        reverse(
+            "exams:api-student-infractions",
+            kwargs={"pk": exam.pk, "participant_id": participant.pk},
+        )
+    )
+    assert infractions_resp.status_code == 200
+    assert infractions_resp.json()["infractions"][0]["event_type"] == InfractionType.LOGOUT
+
+    monitor_resp = client.get(reverse("exams:monitor", kwargs={"pk": exam.pk}))
+    assert monitor_resp.status_code == 200
+    assert "1 Flag" in monitor_resp.content.decode("utf-8")
+
+
+@pytest.mark.django_db
+def test_student_logout_after_submit_or_exam_end_does_not_flag(client, teacher, batch):
+    exam = Exam.objects.create(
+        teacher=teacher,
+        batch=batch,
+        title="Submitted Logout Exam",
+        status=ExamStatus.ACTIVE,
+        code="445566",
+    )
+    student1, student2 = list(batch.students.order_by("roll_number")[:2])
+
+    assert student_join(client, exam, student1.roll_number).status_code == 200
+    p1 = ExamParticipant.objects.get(exam=exam, student=student1)
+    p1.mark_submitted()
+    assert client.post(reverse("students:logout")).status_code == 302
+    assert not p1.infractions.exists()
+
+    assert student_join(client, exam, student2.roll_number).status_code == 200
+    p2 = ExamParticipant.objects.get(exam=exam, student=student2)
+    exam.end()
+    assert client.post(reverse("students:logout")).status_code == 302
+    assert not p2.infractions.exists()
+
+
+@pytest.mark.django_db
+def test_monitor_clean_flag_alignment_markup(client, teacher, batch):
+    exam = Exam.objects.create(
+        teacher=teacher,
+        batch=batch,
+        title="Monitor Clean Flag Exam",
+        status=ExamStatus.ACTIVE,
+        code="334455",
+    )
+    student = batch.students.first()
+    assert student is not None
+    ExamParticipant.objects.create(
+        exam=exam,
+        student=student,
+        roll_number=student.roll_number,
+        name=student.name,
+    )
+    client.force_login(teacher)
+    resp = client.get(reverse("exams:monitor", kwargs={"pk": exam.pk}))
+    assert resp.status_code == 200
+    html = resp.content.decode("utf-8")
+    assert '<span class="flag-clean text-xs text-muted">' in html
+    assert "btn-lock-student" in html
+
 
 

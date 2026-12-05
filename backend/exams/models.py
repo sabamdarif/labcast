@@ -310,6 +310,20 @@ class ExamParticipant(models.Model):
         self.save(update_fields=["is_locked", "lock_reason", "locked_at"])
         self.notify_state()
 
+    def record_logout(self, detail: str = "Logged out during exam") -> None:
+        """Flag an in-progress participant who logged out or exited an active exam."""
+        if self.status != ParticipantStatus.IN_PROGRESS or self.exam.status != ExamStatus.ACTIVE:
+            return
+        ExamInfraction.objects.create(
+            participant=self,
+            event_type=InfractionType.LOGOUT,
+            detail=detail,
+        )
+        if self.left_at is None:
+            self.mark_left()
+        else:
+            notify(event_channel("exam", self.exam_id, "teacher"))
+
 
 
 class ExamSubmission(models.Model):
@@ -353,6 +367,7 @@ class InfractionType(models.TextChoices):
     FOCUS_LOST = "FOCUS_LOST", "Window lost focus"
     DEVTOOLS_ATTEMPT = "DEVTOOLS_ATTEMPT", "Attempted developer tools shortcut"
     RIGHT_CLICK_ATTEMPT = "RIGHT_CLICK_ATTEMPT", "Attempted right-click context menu"
+    LOGOUT = "LOGOUT", "Logged out during exam"
 
 
 class ExamInfraction(models.Model):

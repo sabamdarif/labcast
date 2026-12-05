@@ -191,6 +191,16 @@ def student_logout(request):
         ).first()
         if attendance:
             attendance.mark_left()
+    if exam_grant := request.session.get("labcast_exam"):
+        from exams.models import ExamParticipant
+
+        participant = ExamParticipant.objects.select_related("exam").filter(
+            pk=exam_grant.get("participant_id"),
+            exam__code=exam_grant.get("exam"),
+            student__in=student_memberships(request),
+        ).first()
+        if participant:
+            participant.record_logout()
     for key in (SESSION_KEY, "labcast_student", "labcast_exam", "student_setup"):
         request.session.pop(key, None)
     request.session.cycle_key()

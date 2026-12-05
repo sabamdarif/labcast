@@ -39,6 +39,23 @@ Teacher attendance, status, and infractions for one exam.
     color: var(--on-error) !important;
   }
 
+  .flag-clean {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    line-height: 1.4;
+    vertical-align: middle;
+  }
+
+  .flag-clean i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    line-height: 1;
+    margin-right: 0;
+  }
+
   #modal-infraction-student-title {
     display: inline-flex;
     align-items: center;
@@ -174,7 +191,7 @@ Teacher attendance, status, and infractions for one exam.
       </thead>
       <tbody id="participants-table-body">
         {% for p in participants %}
-        <tr>
+        <tr data-id="{{ p.pk }}">
           <td class="mono font-semibold">{{ p.roll_number }}</td>
           <td>{{ p.name }}</td>
           <td>
@@ -186,7 +203,7 @@ Teacher attendance, status, and infractions for one exam.
               <span>{{ p.infraction_count }} Flag{{ p.infraction_count|pluralize }}</span>
             </button>
             {% else %}
-            <span class="text-xs text-muted"><i class="fa-solid fa-circle-check text-success"></i> Clean</span>
+            <span class="flag-clean text-xs text-muted"><i class="fa-solid fa-circle-check text-success"></i><span>Clean</span></span>
             {% endif %}
           </td>
           <td>
@@ -227,6 +244,9 @@ Teacher attendance, status, and infractions for one exam.
                 title="Allow student to resume exam">
                 <i class="fa-solid fa-lock-open"></i> Unlock
               </button>
+              {% elif p.status == "IN_PROGRESS" and not p.is_locked %}
+              <button type="button" class="btn btn-xs btn-outline btn-lock-student"
+                data-id="{{ p.pk }}">Lock</button>
               {% endif %}
             </div>
           </td>
@@ -319,16 +339,15 @@ Teacher attendance, status, and infractions for one exam.
             statusBadge += ' <span class="badge badge-warning" style="margin-left: 0.35rem; font-size: 0.7rem; padding: 0.15rem 0.4rem;"><i class="fa-solid fa-rotate"></i> Left for ' + escapeHtml(p.away_display) + '</span>';
           }
 
-          var lockButton = p.status === 'IN_PROGRESS' && !p.is_locked
-            ? '<button type="button" class="btn btn-xs btn-outline btn-lock-student" data-id="' + p.id + '">Lock</button>'
-            : '';
           var flagHtml = p.infraction_count > 0
             ? '<button type="button" class="btn btn-xs btn-flag-danger btn-open-infractions" title="Rule violations recorded. Click to inspect." data-id="' + p.id + '" data-roll="' + escapeHtml(p.roll_number) + '" data-name="' + escapeHtml(p.name) + '"><i class="fa-solid fa-flag text-danger"></i> <span>' + p.infraction_count + ' Flag' + (p.infraction_count > 1 ? 's' : '') + '</span></button>'
-            : '<span class="text-xs text-muted"><i class="fa-solid fa-circle-check text-success"></i> Clean</span>';
+            : '<span class="flag-clean text-xs text-muted"><i class="fa-solid fa-circle-check text-success"></i><span>Clean</span></span>';
 
           var actionsHtml = '<div class="flex items-center gap-1">';
           if (p.is_locked && p.status !== 'SUBMITTED') {
             actionsHtml += '<button type="button" class="btn btn-xs btn-outline btn-outline-success btn-unlock-student" data-id="' + p.id + '" data-roll="' + escapeHtml(p.roll_number) + '" data-name="' + escapeHtml(p.name) + '" title="Allow student to resume exam"><i class="fa-solid fa-lock-open"></i> Unlock</button>';
+          } else if (p.status === 'IN_PROGRESS' && !p.is_locked) {
+            actionsHtml += '<button type="button" class="btn btn-xs btn-outline btn-lock-student" data-id="' + p.id + '">Lock</button>';
           }
           actionsHtml += '</div>';
 
@@ -341,7 +360,7 @@ Teacher attendance, status, and infractions for one exam.
             '<td>' + p.correct_count + '</td>' +
             '<td class="text-sm text-muted">' + p.joined_at + '</td>' +
             '<td class="text-sm text-muted">' + p.submitted_at + '</td>' +
-            '<td>' + actionsHtml + lockButton + '</td>' +
+            '<td>' + actionsHtml + '</td>' +
             '</tr>';
         });
         const rows = document.createElement('tbody');
