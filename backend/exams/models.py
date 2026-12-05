@@ -4,7 +4,10 @@
 Exam models for teacher coding assessments, questions, test cases, and student submissions.
 """
 
+import logging
+import math
 import random
+from datetime import datetime, timedelta
 from typing import Any
 
 from django.conf import settings
@@ -14,6 +17,9 @@ from django.utils import timezone
 from classes.feedback import BrowserCheck, Verdict
 from classes.models import Batch, BatchStudent, LabClass
 from config.room_events import event_channel, notify
+
+logger = logging.getLogger(__name__)
+LOCK_TIMEOUT_SECONDS = 60
 
 
 class ExamStatus(models.TextChoices):
@@ -221,6 +227,7 @@ class ExamParticipant(models.Model):
     is_locked = models.BooleanField(default=False, db_index=True)
     lock_reason = models.CharField(max_length=255, blank=True)
     locked_at = models.DateTimeField(null=True, blank=True)
+    lock_expires_at = models.DateTimeField(null=True, blank=True, db_index=True)
     left_at = models.DateTimeField(null=True, blank=True)
     total_away_seconds = models.PositiveIntegerField(
         default=0,
@@ -296,18 +303,40 @@ class ExamParticipant(models.Model):
             event_channel("exam", self.exam_id, "teacher"),
         )
 
-    def lock_session(self, reason: str = "") -> None:
+    def lock_remaining_seconds(self, now: datetime | None = None) -> int | None:
+        if not self.is_locked or self.lock_expires_at is None:
+            return None
+        current = now or timezone.now()
+        return max(math.ceil((self.lock_expires_at - current).total_seconds()), 0)
+
+    def lock_session(
+        self,
+        reason: str = "",
+        *,
+        expires_in: timedelta | None = timedelta(seconds=LOCK_TIMEOUT_SECONDS),
+    ) -> None:
+        if self.is_locked:
+            return
+        now = timezone.now()
         self.is_locked = True
         self.lock_reason = reason[:255]
-        self.locked_at = timezone.now()
-        self.save(update_fields=["is_locked", "lock_reason", "locked_at"])
+        self.locked_at = now
+        self.lock_expires_at = now + expires_in if expires_in is not None else None
+        self.save(update_fields=["is_locked", "lock_reason", "locked_at", "lock_expires_at"])
         self.notify_state()
+        if self.lock_expires_at is not None and expires_in is not None:
+            expected_locked_at = now.isoformat()
+            participant_id = self.pk
+            transaction.on_commit(
+                lambda: _schedule_lock_expiry(participant_id, expected_locked_at, expires_in)
+            )
 
     def unlock_session(self) -> None:
         self.is_locked = False
         self.lock_reason = ""
         self.locked_at = None
-        self.save(update_fields=["is_locked", "lock_reason", "locked_at"])
+        self.lock_expires_at = None
+        self.save(update_fields=["is_locked", "lock_reason", "locked_at", "lock_expires_at"])
         self.notify_state()
 
     def record_logout(self, detail: str = "Logged out during exam") -> None:
@@ -319,9 +348,12 @@ class ExamParticipant(models.Model):
             event_type=InfractionType.LOGOUT,
             detail=detail,
         )
+        was_locked = self.is_locked
+        if not was_locked:
+            self.lock_session(detail)
         if self.left_at is None:
             self.mark_left()
-        else:
+        elif was_locked:
             notify(event_channel("exam", self.exam_id, "teacher"))
 
 
@@ -414,4 +446,120 @@ class ExamDraft(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["participant", "question"], name="unique_exam_draft")
         ]
+
+
+def _schedule_lock_expiry(participant_id: int, expected_locked_at: str, delay: timedelta) -> None:
+    from django_rq import get_queue
+
+    from exams.tasks import finalize_expired_lock
+
+    try:
+        get_queue("maintenance").enqueue_in(
+            delay, finalize_expired_lock, participant_id, expected_locked_at,
+        )
+    except Exception:
+        logger.warning(
+            "Unable to schedule lock expiry for participant %s", participant_id, exc_info=True,
+        )
+
+
+def _upsert_submissions(submissions: list[ExamSubmission]) -> None:
+    ExamSubmission.objects.bulk_create(
+        submissions,
+        update_conflicts=True,
+        unique_fields=["participant", "question"],
+        update_fields=["language", "code", "browser_check", "submitted_at"],
+    )
+
+
+def finalize_participants(
+    participants: list[ExamParticipant], *, notify_students: bool = True,
+) -> None:
+    """Commit drafts for locked or ending participants in batches."""
+    if not participants:
+        return
+    ids = [participant.pk for participant in participants]
+    drafts = ExamDraft.objects.filter(participant_id__in=ids).order_by("pk")
+    batch = []
+    for draft in drafts.iterator(chunk_size=250):
+        batch.append(
+            ExamSubmission(
+                participant_id=draft.participant_id,
+                question_id=draft.question_id,
+                language=draft.language,
+                code=draft.code,
+                browser_check=draft.browser_check,
+            )
+        )
+        if len(batch) == 250:
+            _upsert_submissions(batch)
+            batch.clear()
+    if batch:
+        _upsert_submissions(batch)
+    now = timezone.now()
+    for participant in participants:
+        participant.status = ParticipantStatus.SUBMITTED
+        participant.submitted_at = now
+    ExamParticipant.objects.bulk_update(participants, ["status", "submitted_at"], batch_size=250)
+    if notify_students:
+        for participant in participants:
+            participant.notify_state()
+
+
+def expire_lock_if_due(participant: ExamParticipant) -> bool:
+    """Finalize one locked participant whose unlock timer has elapsed."""
+    if (
+        not participant.is_locked
+        or participant.lock_expires_at is None
+        or participant.status != ParticipantStatus.IN_PROGRESS
+        or timezone.now() < participant.lock_expires_at
+    ):
+        return False
+    with transaction.atomic():
+        locked = (
+            ExamParticipant.objects.select_related("exam")
+            .select_for_update()
+            .filter(pk=participant.pk)
+            .first()
+        )
+        if (
+            locked is None
+            or not locked.is_locked
+            or locked.lock_expires_at is None
+            or locked.status != ParticipantStatus.IN_PROGRESS
+            or locked.exam.status != ExamStatus.ACTIVE
+            or timezone.now() < locked.lock_expires_at
+        ):
+            return False
+        finalize_participants([locked])
+    participant.refresh_from_db()
+    return True
+
+
+def finalize_due_locks(exam: Exam) -> None:
+    """Finalize all locked participants in an active exam whose unlock timer elapsed."""
+    if exam.status != ExamStatus.ACTIVE:
+        return
+    now = timezone.now()
+    if not exam.participants.filter(
+        status=ParticipantStatus.IN_PROGRESS,
+        is_locked=True,
+        lock_expires_at__lte=now,
+    ).exists():
+        return
+    with transaction.atomic():
+        locked_exam = Exam.objects.select_for_update().filter(pk=exam.pk).first()
+        if locked_exam is None or locked_exam.status != ExamStatus.ACTIVE:
+            return
+        due = list(
+            locked_exam.participants.select_for_update()
+            .filter(
+                status=ParticipantStatus.IN_PROGRESS,
+                is_locked=True,
+                lock_expires_at__lte=timezone.now(),
+            )
+            .order_by("pk")
+        )
+        if due:
+            finalize_participants(due)
 
