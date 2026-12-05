@@ -1753,26 +1753,99 @@
     }
   });
 
-  function reportEvent(event_type, detail) {
+  let lockCountdownTimer = null;
+  let lockExpiryCheckTimer = null;
+  let lockDeadlineMs = null;
+
+  function formatLockTimer(seconds) {
+    const clamped = Math.max(0, Math.ceil(seconds));
+    const mins = String(Math.floor(clamped / 60)).padStart(2, "0");
+    const secs = String(clamped % 60).padStart(2, "0");
+    return `${mins}:${secs}`;
+  }
+
+  function clearLockTimers() {
+    if (lockCountdownTimer) {
+      clearInterval(lockCountdownTimer);
+      lockCountdownTimer = null;
+    }
+    if (lockExpiryCheckTimer) {
+      clearTimeout(lockExpiryCheckTimer);
+      lockExpiryCheckTimer = null;
+    }
+    lockDeadlineMs = null;
+  }
+
+  async function reportEvent(event_type, detail) {
+    if (isSessionLocked) return;
     const now = Date.now();
     if (now - (integrityEvents.get(event_type) || 0) < 5000) return;
     integrityEvents.set(event_type, now);
-    fetch(data.infractionApiUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-CSRFToken": data.csrfToken },
-      body: JSON.stringify({ event_type, detail }),
-    }).catch(() => {});
+    if (event_type !== "RIGHT_CLICK_ATTEMPT" && dirty.size > 0) {
+      await flushDrafts().catch(() => {});
+    }
+    try {
+      const response = await fetch(data.infractionApiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": data.csrfToken },
+        body: JSON.stringify({ event_type, detail }),
+      });
+      if (!response.ok) return;
+      const result = await response.json();
+      if (result.infraction_count > 0) {
+        document.body.classList.add("exam-infraction-active");
+      }
+      if (result.is_locked) {
+        showLock(true, result.lock_reason, result.lock_remaining_seconds);
+      }
+    } catch (_) {}
   }
 
-  function showLock(locked, reason) {
+  function showLock(locked, reason, remainingSeconds) {
+    const wasLocked = isSessionLocked;
     isSessionLocked = locked;
     terminalDrawer.inert = locked;
     const modal = document.getElementById("exam-locked-modal");
+    const countdownWrap = document.getElementById("locked-countdown-wrap");
+    const countdownTimer = document.getElementById("locked-countdown-timer");
     document.getElementById("locked-modal-reason").textContent = reason || "";
     modal.style.display = locked ? "flex" : "none";
     if (locked && fsModal) fsModal.style.display = "none";
     if (!locked && !isFullscreen() && fsModal) fsModal.style.display = "flex";
     monacoInstance?.updateOptions({ readOnly: locked });
+
+    if (!locked) {
+      clearLockTimers();
+      if (countdownWrap) countdownWrap.style.display = "none";
+      return;
+    }
+
+    if (typeof remainingSeconds === "number" && Number.isFinite(remainingSeconds)) {
+      const nextDeadlineMs = Date.now() + Math.max(0, remainingSeconds) * 1000;
+      if (!wasLocked || lockDeadlineMs === null || Math.abs(nextDeadlineMs - lockDeadlineMs) > 2000) {
+        clearLockTimers();
+        lockDeadlineMs = nextDeadlineMs;
+        const updateClock = () => {
+          const secsLeft = Math.max(0, Math.ceil((lockDeadlineMs - Date.now()) / 1000));
+          if (countdownTimer) countdownTimer.textContent = formatLockTimer(secsLeft);
+          if (secsLeft <= 0 && !lockExpiryCheckTimer) {
+            clearInterval(lockCountdownTimer);
+            lockCountdownTimer = null;
+            lockExpiryCheckTimer = setTimeout(() => {
+              refreshSession().catch(() => {});
+            }, 800);
+          }
+        };
+        if (countdownWrap) countdownWrap.style.display = "block";
+        updateClock();
+        if (lockDeadlineMs > Date.now()) {
+          lockCountdownTimer = setInterval(updateClock, 250);
+        }
+      }
+    } else {
+      clearLockTimers();
+      if (countdownWrap) countdownWrap.style.display = "none";
+    }
   }
 
   async function refreshSession() {
@@ -1780,12 +1853,13 @@
     const result = response.ok ? await response.json() : null;
     if ([401, 403, 404].includes(response.status) || result?.status === "SUBMITTED"
         || result?.exam_status === "ENDED") {
+      clearLockTimers();
       terminal.dispose();
       stopSessionEvents();
       location.reload();
       return;
     }
-    if (result) showLock(result.is_locked, result.lock_reason);
+    if (result) showLock(result.is_locked, result.lock_reason, result.lock_remaining_seconds);
   }
 
   document.addEventListener("visibilitychange", () => {
@@ -1876,8 +1950,8 @@
   renderNavigationPills();
   loadActiveQuestionDetails();
   renderTestcaseDrawer();
-  showLock(Boolean(data.isLocked), data.lockReason);
-  ensureFullscreen();
+  showLock(Boolean(data.isLocked), data.lockReason, data.lockRemainingSeconds);
+  if (!isSessionLocked) ensureFullscreen();
   if (typeof require === "function") {
     setupMonaco();
   } else {

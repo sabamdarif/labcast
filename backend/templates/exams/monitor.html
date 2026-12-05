@@ -210,8 +210,11 @@ Teacher attendance, status, and infractions for one exam.
             {% if p.status == "SUBMITTED" %}
             <span class="badge badge-success"><i class="fa-solid fa-check"></i> Submitted</span>
             {% elif p.is_locked %}
-            <span class="badge badge-danger" title="{{ p.lock_reason|default:'Locked due to rule violation' }}">
-              <i class="fa-solid fa-lock"></i> Locked
+            <span class="badge badge-danger lock-countdown-badge"
+              style="font-variant-numeric: tabular-nums;"
+              {% if p.lock_remaining is not None %}data-lock-remaining="{{ p.lock_remaining }}"{% endif %}
+              title="{{ p.lock_reason|default:'Locked due to rule violation' }}">
+              <i class="fa-solid fa-lock"></i> Locked{% if p.lock_remaining is not None %} ({{ p.lock_remaining }}s){% endif %}
             </span>
             {% elif p.is_left %}
             <span class="badge badge-danger">
@@ -329,7 +332,13 @@ Teacher attendance, status, and infractions for one exam.
           if (p.status === 'SUBMITTED') {
             statusBadge = '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Submitted</span>';
           } else if (p.is_locked) {
-            statusBadge = '<span class="badge badge-danger" title="' + escapeHtml(p.lock_reason || 'Locked due to rule violation') + '"><i class="fa-solid fa-lock"></i> Locked</span>';
+            var remAttr = typeof p.lock_remaining_seconds === 'number'
+              ? ' data-lock-remaining="' + p.lock_remaining_seconds + '"'
+              : '';
+            var remLabel = typeof p.lock_remaining_seconds === 'number'
+              ? ' (' + p.lock_remaining_seconds + 's)'
+              : '';
+            statusBadge = '<span class="badge badge-danger lock-countdown-badge" style="font-variant-numeric: tabular-nums;"' + remAttr + ' title="' + escapeHtml(p.lock_reason || 'Locked due to rule violation') + '"><i class="fa-solid fa-lock"></i> Locked' + remLabel + '</span>';
           } else if (p.is_left) {
             statusBadge = '<span class="badge badge-danger"><i class="fa-solid fa-right-from-bracket"></i> Left</span>';
           } else {
@@ -376,9 +385,61 @@ Teacher attendance, status, and infractions for one exam.
           }
         }
         existing.forEach((row) => row.remove());
+        syncLockCountdowns();
       })
       .catch(function (_) { });
   }
+
+  var lockTickInterval = null;
+  var lockRefreshScheduled = false;
+
+  function syncLockCountdowns() {
+    var badges = document.querySelectorAll('.lock-countdown-badge[data-lock-remaining]');
+    var now = Date.now();
+    badges.forEach(function (badge) {
+      if (!badge.dataset.lockDeadline) {
+        var rem = parseInt(badge.dataset.lockRemaining, 10);
+        if (!isNaN(rem)) {
+          badge.dataset.lockDeadline = String(now + rem * 1000);
+        }
+      }
+    });
+    if (badges.length === 0) {
+      if (lockTickInterval) {
+        clearInterval(lockTickInterval);
+        lockTickInterval = null;
+      }
+      lockRefreshScheduled = false;
+      return;
+    }
+    if (!lockTickInterval) {
+      lockTickInterval = setInterval(function () {
+        var activeBadges = document.querySelectorAll('.lock-countdown-badge[data-lock-deadline]');
+        if (activeBadges.length === 0) {
+          clearInterval(lockTickInterval);
+          lockTickInterval = null;
+          return;
+        }
+        var currentNow = Date.now();
+        var anyExpired = false;
+        activeBadges.forEach(function (badge) {
+          var deadline = parseInt(badge.dataset.lockDeadline, 10);
+          var secs = Math.max(0, Math.ceil((deadline - currentNow) / 1000));
+          badge.innerHTML = '<i class="fa-solid fa-lock"></i> Locked (' + secs + 's)';
+          if (secs <= 0) anyExpired = true;
+        });
+        if (anyExpired && !lockRefreshScheduled && isExamActive) {
+          lockRefreshScheduled = true;
+          setTimeout(function () {
+            lockRefreshScheduled = false;
+            refreshSubmissions();
+          }, 800);
+        }
+      }, 500);
+    }
+  }
+
+  syncLockCountdowns();
 
   function unlockStudent(participantId) {
     fetch('/dashboard/exams/' + examId + '/api/unlock-student/' + participantId + '/', {

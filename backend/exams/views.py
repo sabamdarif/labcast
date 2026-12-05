@@ -52,41 +52,18 @@ from .models import (
     InfractionType,
     ParticipantStatus,
     QuestionTestCase,
+    expire_lock_if_due,
+    finalize_due_locks,
 )
+from .models import finalize_participants as finalize
 
-
-def finalize(participants: list[ExamParticipant], *, notify_students: bool = True) -> None:
-    """Commit drafts for locked, in-progress participants in batches."""
-    if not participants:
-        return
-    ids = [participant.pk for participant in participants]
-    drafts = ExamDraft.objects.filter(participant_id__in=ids).order_by("pk")
-    batch = []
-    for draft in drafts.iterator(chunk_size=250):
-        batch.append(ExamSubmission(
-            participant_id=draft.participant_id, question_id=draft.question_id,
-            language=draft.language, code=draft.code, browser_check=draft.browser_check,
-        ))
-        if len(batch) == 250:
-            _upsert_submissions(batch)
-            batch.clear()
-    if batch:
-        _upsert_submissions(batch)
-    now = timezone.now()
-    for participant in participants:
-        participant.status = ParticipantStatus.SUBMITTED
-        participant.submitted_at = now
-    ExamParticipant.objects.bulk_update(participants, ["status", "submitted_at"], batch_size=250)
-    if notify_students:
-        for participant in participants:
-            participant.notify_state()
-
-
-def _upsert_submissions(submissions: list[ExamSubmission]) -> None:
-    ExamSubmission.objects.bulk_create(
-        submissions, update_conflicts=True, unique_fields=["participant", "question"],
-        update_fields=["language", "code", "browser_check", "submitted_at"],
-    )
+LOCK_REASONS = {
+    InfractionType.FULLSCREEN_EXIT: "Exited full screen mode.",
+    InfractionType.TAB_SWITCH: "Switched tab or minimized the exam window.",
+    InfractionType.FOCUS_LOST: "Exam window lost focus.",
+    InfractionType.DEVTOOLS_ATTEMPT: "Attempted developer tools shortcut.",
+    InfractionType.LOGOUT: "Logged out during exam.",
+}
 
 
 FUNCTION_TYPES = {"int", "float", "str", "bool", "list[int]", "list[str]", "list[list[int]]"}
@@ -459,6 +436,7 @@ class ExamMonitorView(TeacherRequiredMixin, DetailView):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ctx = super().get_context_data(**kwargs)
         exam = self.object
+        finalize_due_locks(exam)
         participants = list(_monitor_participants(exam))
         now = timezone.now()
         for p in participants:
@@ -468,6 +446,7 @@ class ExamMonitorView(TeacherRequiredMixin, DetailView):
                 away_sec += max(int((now - p.left_at).total_seconds()), 0)
             setattr(p, "is_left", is_left)
             setattr(p, "away_display", format_away_duration(away_sec) if away_sec > 0 else "")
+            setattr(p, "lock_remaining", p.lock_remaining_seconds(now))
         total_questions = exam.questions.count()
         ctx["total_questions"] = total_questions
         ctx["participants"] = participants
@@ -487,6 +466,7 @@ class ExamSubmissionsAPI(TeacherRequiredMixin, View):
 
     def get(self, request: HttpRequest, pk: int) -> JsonResponse:
         exam = _teacher_exam(request, pk)
+        finalize_due_locks(exam)
         participants = _monitor_participants(exam)
         total_questions = exam.questions.count()
         now = timezone.now()
@@ -506,6 +486,7 @@ class ExamSubmissionsAPI(TeacherRequiredMixin, View):
                     "status_display": p.get_status_display(),
                     "is_locked": p.is_locked,
                     "lock_reason": p.lock_reason,
+                    "lock_remaining_seconds": p.lock_remaining_seconds(now),
                     "is_left": is_left,
                     "total_away_seconds": away_sec,
                     "away_display": away_display,
@@ -706,6 +687,7 @@ class ExamWorkspaceView(View):
 
         remember_room(request, EXAM_SESSION, exam.code, participant.pk)
         join_token = request.session[EXAM_SESSION]["join_token"]
+        expire_lock_if_due(participant)
 
         if participant.status == ParticipantStatus.SUBMITTED:
             if exam.status == ExamStatus.ENDED:
@@ -788,6 +770,7 @@ class ExamWorkspaceView(View):
                 "infraction_count": infraction_count,
                 "is_locked": participant.is_locked,
                 "lock_reason": participant.lock_reason,
+                "lock_remaining_seconds": participant.lock_remaining_seconds(),
                 "join_token": join_token,
                 "student_profile": student,
             },
@@ -806,9 +789,6 @@ class ExamInfractionLogAPI(View):
         if not participant:
             return JsonResponse({"error": "Unauthorized session."}, status=401)
 
-        if participant.status == ParticipantStatus.SUBMITTED:
-            return JsonResponse({"error": "Exam already submitted."}, status=400)
-
         try:
             data = json_object(request, limit=4096)
         except ValueError:
@@ -819,27 +799,49 @@ class ExamInfractionLogAPI(View):
             return JsonResponse({"error": "Invalid event."}, status=400)
         detail = detail.strip()[:255]
 
-        global_threshold = timezone.now() - timedelta(seconds=1)
-        if participant.infractions.filter(created_at__gte=global_threshold).exists():
-            return JsonResponse(
-                {
-                    "status": "ok",
-                    "infraction_count": participant.infractions.count(),
-                    "is_locked": participant.is_locked,
-                    "lock_reason": participant.lock_reason,
-                }
-            )
+        expire_lock_if_due(participant)
+        with transaction.atomic():
+            participant = exam.participants.select_for_update().get(pk=participant.pk)
+            exam.refresh_from_db(fields=["status"])
+            if exam.status != ExamStatus.ACTIVE:
+                return JsonResponse({"error": "Exam is not active."}, status=400)
+            if participant.status == ParticipantStatus.SUBMITTED:
+                return JsonResponse({"error": "Exam already submitted."}, status=400)
 
-        recent_threshold = timezone.now() - timedelta(seconds=3)
-        if not participant.infractions.filter(
-            event_type=event_type, created_at__gte=recent_threshold
-        ).exists():
-            ExamInfraction.objects.create(
-                participant=participant,
-                event_type=event_type,
-                detail=detail,
-            )
-            notify(event_channel("exam", exam.pk, "teacher"))
+            now = timezone.now()
+            global_threshold = now - timedelta(seconds=1)
+            throttled_qs = participant.infractions.filter(created_at__gte=global_threshold)
+            if event_type != InfractionType.RIGHT_CLICK_ATTEMPT:
+                throttled_qs = throttled_qs.exclude(event_type=InfractionType.RIGHT_CLICK_ATTEMPT)
+            if throttled_qs.exists():
+                return JsonResponse(
+                    {
+                        "status": "ok",
+                        "infraction_count": participant.infractions.count(),
+                        "is_locked": participant.is_locked,
+                        "lock_reason": participant.lock_reason,
+                        "lock_remaining_seconds": participant.lock_remaining_seconds(now),
+                    }
+                )
+
+            created = False
+            recent_threshold = now - timedelta(seconds=3)
+            if not participant.is_locked or not participant.infractions.filter(
+                event_type=event_type, created_at__gte=recent_threshold,
+            ).exists():
+                ExamInfraction.objects.create(
+                    participant=participant,
+                    event_type=event_type,
+                    detail=detail,
+                )
+                created = True
+
+            if event_type != InfractionType.RIGHT_CLICK_ATTEMPT and not participant.is_locked:
+                participant.lock_session(
+                    detail or LOCK_REASONS.get(event_type, "Rule violation detected."),
+                )
+            elif created:
+                notify(event_channel("exam", exam.pk, "teacher"))
 
         return JsonResponse(
             {
@@ -847,6 +849,7 @@ class ExamInfractionLogAPI(View):
                 "infraction_count": participant.infractions.count(),
                 "is_locked": participant.is_locked,
                 "lock_reason": participant.lock_reason,
+                "lock_remaining_seconds": participant.lock_remaining_seconds(),
             }
         )
 
@@ -1047,11 +1050,13 @@ class ExamStudentSessionStatusAPI(View):
         participant = current_exam_participant(request, exam)
         if not participant:
             return JsonResponse({"error": "Unauthorized session."}, status=401)
+        expire_lock_if_due(participant)
 
         return JsonResponse(
             {
                 "is_locked": participant.is_locked,
                 "lock_reason": participant.lock_reason,
+                "lock_remaining_seconds": participant.lock_remaining_seconds(),
                 "status": participant.status,
                 "exam_status": exam.status,
             }

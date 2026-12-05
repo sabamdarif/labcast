@@ -569,17 +569,26 @@ def test_exam_lockout_teacher_unlock_and_force_submit(client, teacher, batch):
     response = client.post(event, {"event_type": "FULLSCREEN_EXIT"},
                            content_type="application/json")
     assert response.status_code == 200
-    assert not response.json()["is_locked"]
+    payload = response.json()
+    assert payload["is_locked"] is True
+    assert 1 <= payload["lock_remaining_seconds"] <= 60
 
     operator = Client()
     operator.force_login(teacher)
     kwargs = {"pk": exam.pk, "participant_id": participant.pk}
-    assert operator.post(reverse("exams:api-lock-student", kwargs=kwargs)).status_code == 200
-    participant.refresh_from_db()
-    assert participant.is_locked
     assert operator.post(reverse("exams:api-unlock-student", kwargs=kwargs)).status_code == 200
     participant.refresh_from_db()
     assert not participant.is_locked
+    assert participant.lock_expires_at is None
+
+    assert operator.post(reverse("exams:api-lock-student", kwargs=kwargs)).status_code == 200
+    participant.refresh_from_db()
+    assert participant.is_locked
+    assert participant.lock_expires_at is not None
+    assert operator.post(reverse("exams:api-unlock-student", kwargs=kwargs)).status_code == 200
+    participant.refresh_from_db()
+    assert not participant.is_locked
+    assert participant.lock_expires_at is None
     assert operator.post(reverse("exams:api-force-submit", kwargs=kwargs)).status_code == 200
     participant.refresh_from_db()
     assert participant.status == ParticipantStatus.SUBMITTED
@@ -680,6 +689,8 @@ def test_student_logout_during_active_exam_records_flag(client, teacher, batch):
 
     participant.refresh_from_db()
     assert participant.left_at is not None
+    assert participant.is_locked is True
+    assert participant.lock_expires_at is not None
     infraction = participant.infractions.get()
     assert infraction.event_type == InfractionType.LOGOUT
 
@@ -751,6 +762,191 @@ def test_monitor_clean_flag_alignment_markup(client, teacher, batch):
     html = resp.content.decode("utf-8")
     assert '<span class="flag-clean text-xs text-muted">' in html
     assert "btn-lock-student" in html
+
+
+@pytest.mark.django_db
+def test_right_click_does_not_lock_and_allows_subsequent_violation(client, teacher, batch):
+    exam = Exam.objects.create(
+        teacher=teacher,
+        batch=batch,
+        title="Right Click Exemption Exam",
+        status=ExamStatus.ACTIVE,
+        code="223344",
+    )
+    student = batch.students.first()
+    assert student is not None
+    assert student_join(client, exam, student.roll_number).status_code == 200
+    participant = ExamParticipant.objects.get(exam=exam, student=student)
+
+    url = reverse("exams:infraction-api", kwargs={"code": exam.code})
+    r1 = client.post(
+        url,
+        data=json.dumps({"event_type": "RIGHT_CLICK_ATTEMPT", "detail": "Right click"}),
+        content_type="application/json",
+    )
+    assert r1.status_code == 200
+    assert r1.json()["is_locked"] is False
+    assert r1.json()["lock_remaining_seconds"] is None
+    participant.refresh_from_db()
+    assert not participant.is_locked
+    assert participant.lock_expires_at is None
+
+    r2 = client.post(
+        url,
+        data=json.dumps({"event_type": "TAB_SWITCH", "detail": "Switched tab"}),
+        content_type="application/json",
+    )
+    assert r2.status_code == 200
+    assert r2.json()["is_locked"] is True
+    assert 1 <= r2.json()["lock_remaining_seconds"] <= 60
+    participant.refresh_from_db()
+    assert participant.is_locked
+    assert participant.lock_expires_at is not None
+    assert participant.infractions.count() == 2
+
+
+@pytest.mark.django_db
+def test_violation_lock_auto_submits_drafts_after_one_minute(
+    client, teacher, batch, django_capture_on_commit_callbacks, monkeypatch,
+):
+    from datetime import timedelta
+    from unittest.mock import MagicMock
+
+    from django.utils import timezone
+
+    from exams.models import ExamDraft
+    from exams.tasks import finalize_expired_lock
+
+    mock_queue = MagicMock()
+    monkeypatch.setattr("django_rq.get_queue", lambda name: mock_queue)
+
+    exam = Exam.objects.create(
+        teacher=teacher,
+        batch=batch,
+        title="Auto Submit Timer Exam",
+        status=ExamStatus.ACTIVE,
+        code="112233",
+    )
+    q = ExamQuestion.objects.create(exam=exam, order=1, title="Sum")
+    student = batch.students.first()
+    assert student is not None
+    assert student_join(client, exam, student.roll_number).status_code == 200
+    participant = ExamParticipant.objects.get(exam=exam, student=student)
+    ExamDraft.objects.create(
+        participant=participant, question=q, language="python", code="print(42)",
+    )
+
+    url = reverse("exams:infraction-api", kwargs={"code": exam.code})
+    with django_capture_on_commit_callbacks(execute=True):
+        resp = client.post(
+            url,
+            data=json.dumps({"event_type": "FOCUS_LOST", "detail": "Window blurred"}),
+            content_type="application/json",
+        )
+    assert resp.status_code == 200
+    assert resp.json()["is_locked"] is True
+    participant.refresh_from_db()
+    assert participant.locked_at is not None
+    assert participant.lock_expires_at is not None
+    mock_queue.enqueue_in.assert_called_once_with(
+        timedelta(seconds=60),
+        finalize_expired_lock,
+        participant.pk,
+        participant.locked_at.isoformat(),
+    )
+
+    # Before 60s expires, job is a no-op
+    finalize_expired_lock(participant.pk, participant.locked_at.isoformat())
+    participant.refresh_from_db()
+    assert participant.status == ParticipantStatus.IN_PROGRESS
+
+    # Simulate 61s elapsed
+    past_locked = timezone.now() - timedelta(seconds=61)
+    ExamParticipant.objects.filter(pk=participant.pk).update(
+        locked_at=past_locked,
+        lock_expires_at=past_locked + timedelta(seconds=60),
+    )
+    finalize_expired_lock(participant.pk, past_locked.isoformat())
+    participant.refresh_from_db()
+    assert participant.status == ParticipantStatus.SUBMITTED
+    sub = ExamSubmission.objects.get(participant=participant, question=q)
+    assert sub.code == "print(42)"
+
+
+@pytest.mark.django_db
+def test_expired_lock_fallback_on_status_check_and_unlock_guards_stale_job(
+    client, teacher, batch,
+):
+    from datetime import timedelta
+
+    from django.test import Client
+    from django.utils import timezone
+
+    from exams.models import ExamDraft
+    from exams.tasks import finalize_expired_lock
+
+    exam = Exam.objects.create(
+        teacher=teacher,
+        batch=batch,
+        title="Fallback & Unlock Guard Exam",
+        status=ExamStatus.ACTIVE,
+        code="778899",
+    )
+    q = ExamQuestion.objects.create(exam=exam, order=1, title="Echo")
+    s1, s2 = list(batch.students.order_by("roll_number")[:2])
+
+    # Student 1: lock expires -> session status endpoint finalizes drafts
+    assert student_join(client, exam, s1.roll_number).status_code == 200
+    p1 = ExamParticipant.objects.get(exam=exam, student=s1)
+    ExamDraft.objects.create(participant=p1, question=q, language="python", code="print(1)")
+    client.post(
+        reverse("exams:infraction-api", kwargs={"code": exam.code}),
+        data=json.dumps({"event_type": "DEVTOOLS_ATTEMPT", "detail": "F12"}),
+        content_type="application/json",
+    )
+    p1.refresh_from_db()
+    ExamParticipant.objects.filter(pk=p1.pk).update(
+        lock_expires_at=timezone.now() - timedelta(seconds=1),
+    )
+    status_resp = client.get(reverse("exams:session-status-api", kwargs={"code": exam.code}))
+    assert status_resp.status_code == 200
+    assert status_resp.json()["status"] == ParticipantStatus.SUBMITTED
+    assert ExamSubmission.objects.get(participant=p1, question=q).code == "print(1)"
+
+    # Student 2: logout while locked does not extend deadline; unlock + re-lock ignores stale job
+    c2 = Client()
+    assert student_join(c2, exam, s2.roll_number).status_code == 200
+    p2 = ExamParticipant.objects.get(exam=exam, student=s2)
+    c2.post(
+        reverse("exams:infraction-api", kwargs={"code": exam.code}),
+        data=json.dumps({"event_type": "TAB_SWITCH", "detail": "Tab hidden"}),
+        content_type="application/json",
+    )
+    p2.refresh_from_db()
+    first_locked_at = p2.locked_at
+    first_expires_at = p2.lock_expires_at
+    assert first_locked_at is not None and first_expires_at is not None
+
+    assert c2.post(reverse("students:logout")).status_code == 302
+    p2.refresh_from_db()
+    assert p2.lock_expires_at == first_expires_at
+
+    teacher_client = Client()
+    teacher_client.force_login(teacher)
+    teacher_client.post(
+        reverse("exams:api-unlock-student", kwargs={"pk": exam.pk, "participant_id": p2.pk}),
+    )
+    p2.refresh_from_db()
+    assert not p2.is_locked
+    assert p2.lock_expires_at is None
+
+    # Re-lock later; stale job referencing first_locked_at must be a no-op
+    p2.lock_session("Second violation")
+    p2.refresh_from_db()
+    finalize_expired_lock(p2.pk, first_locked_at.isoformat())
+    p2.refresh_from_db()
+    assert p2.status == ParticipantStatus.IN_PROGRESS
+
 
 
 
