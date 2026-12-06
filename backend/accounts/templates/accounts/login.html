@@ -177,52 +177,6 @@ Student and teacher sign-in with feedback when a room link requires login.
     </div>
   </main>
 
-  <!-- Clean Bottom Footer -->
-  <footer class="portal-footer">
-    <div class="portal-footer__inner">
-      <div class="portal-footer__brand">
-        LabCast &bull; Real-Time Classroom Screen Broadcast
-      </div>
-      <div class="portal-footer__links">
-        <a href="#help" id="help-link">Help</a>
-        <a href="#report" id="report-link">Report Issue</a>
-      </div>
-    </div>
-  </footer>
-
-  <!-- Help Modal Dialog -->
-  <div id="help-modal" class="modal-overlay">
-    <div class="modal modal-sm">
-      <div class="modal-header">
-        <h3>Classroom Access Help</h3>
-        <button class="modal-close" data-action="closeHelpModal"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <div class="modal-body">
-        <p><strong>Students:</strong> Open your batch setup link to activate your account. Then sign in to join your classes and exams.</p>
-        <p class="mt-2"><strong>Teachers:</strong> Switch to Teacher Sign In and enter your credentials. Once signed in, you can start a session and share the numeric PIN or URL with your class.</p>
-        <p class="mt-2 text-sm text-muted">Zero internet connection is required; all video feeds are served directly through the high-speed local laboratory switch.</p>
-      </div>
-    </div>
-  </div>
-
-  <!-- Report Issue Modal Dialog -->
-  <div id="report-modal" class="modal-overlay">
-    <div class="modal modal-sm">
-      <div class="modal-header">
-        <h3>Report Technical Issue</h3>
-        <button class="modal-close" data-action="closeReportModal"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <div class="modal-body">
-        <p>If your screen is not loading or you cannot connect, check that:</p>
-        <ul style="margin: 0.75rem 0 1rem 1.25rem; font-size: 0.875rem; color: var(--foreground);">
-          <li>Your workstation Ethernet cable is securely connected to the lab wall port.</li>
-          <li>The 6-digit class PIN matches the current active class.</li>
-          <li>Your browser is Chrome, Firefox, or Edge.</li>
-        </ul>
-        <p class="text-sm text-muted">Please notify your laboratory assistant or course instructor if connectivity problems persist.</p>
-      </div>
-    </div>
-  </div>
 {% endblock %}
 
 {% block scripts %}

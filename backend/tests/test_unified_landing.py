@@ -275,3 +275,63 @@ def test_student_login_from_portal_fallback_redirects_to_portal(client):
     )
     assert response.status_code == 302
     assert response.url == reverse("accounts:login") + "?role=student"
+
+
+def _assert_global_footer_and_about_dialog(html):
+    assert 'class="site-footer"' in html
+    assert "LabCast &bull; Real-Time Classroom Screen Broadcast" in html
+    assert 'href="https://github.com/sabamdarif/labcast/issues/new"' in html
+    assert 'id="about-us-btn"' in html
+    assert 'id="about-dialog"' in html
+    for token in (
+        "Mohammad Arif",
+        "Main Developer",
+        "https://github.com/sabamdarif",
+        "https://www.linkedin.com/in/sabamdarif",
+        "Faizan Fatmi",
+        "Contributor",
+        "https://github.com/faizanfatmi",
+        "https://www.linkedin.com/in/faizan-fatmi/",
+        "MD Rayyan Akhtar",
+        "https://github.com/coder-ray-8055",
+        "https://www.linkedin.com/in/md-rayyan-akhtar-7869863b2/",
+        "Kinshuk Banerjee",
+        "Assisted by",
+        "https://www.linkedin.com/in/profkinshukbanerjee/",
+    ):
+        assert token in html
+
+
+@pytest.mark.django_db
+def test_global_footer_renders_on_portal_and_app_pages(client):
+    for url in (reverse("accounts:login"), reverse("accounts:signup")):
+        resp = client.get(url)
+        assert resp.status_code == 200
+        _assert_global_footer_and_about_dialog(resp.content.decode())
+
+    teacher = User.objects.create_user(
+        "footer_teacher", email="footer_teacher@example.com", password="secretpassword",
+        is_teacher=True,
+    )
+    client.force_login(teacher)
+    dash_resp = client.get(reverse("dashboard"))
+    assert dash_resp.status_code == 200
+    _assert_global_footer_and_about_dialog(dash_resp.content.decode())
+
+    client.logout()
+    student = StudentAccount.objects.create(
+        email="footer_student@example.test",
+        password=make_password("student-passphrase-2093"),
+    )
+    batch = Batch.objects.create(teacher=teacher, name="Footer Batch")
+    batch.students.create(
+        roll_number="F01", name="Footer Student", email=student.email, account=student
+    )
+    login_resp = client.post(
+        reverse("students:login"),
+        {"email": student.email, "password": "student-passphrase-2093"},
+    )
+    assert login_resp.status_code == 302
+    student_resp = client.get(reverse("students:dashboard"))
+    assert student_resp.status_code == 200
+    _assert_global_footer_and_about_dialog(student_resp.content.decode())

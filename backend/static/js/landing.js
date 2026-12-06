@@ -108,38 +108,6 @@ document.addEventListener("DOMContentLoaded", function () {
     }, 5000);
   });
 
-  var helpLink = document.getElementById("help-link");
-  var reportLink = document.getElementById("report-link");
-  var helpModal = document.getElementById("help-modal");
-  var reportModal = document.getElementById("report-modal");
-
-  if (helpLink && helpModal) {
-    helpLink.addEventListener("click", function (e) {
-      e.preventDefault();
-      helpModal.style.display = "flex";
-    });
-  }
-
-  if (reportLink && reportModal) {
-    reportLink.addEventListener("click", function (e) {
-      e.preventDefault();
-      reportModal.style.display = "flex";
-    });
-  }
-
-  window.closeHelpModal = function () {
-    if (helpModal) helpModal.style.display = "none";
-  };
-
-  window.closeReportModal = function () {
-    if (reportModal) reportModal.style.display = "none";
-  };
-
-  window.addEventListener("click", function (e) {
-    if (e.target === helpModal) closeHelpModal();
-    if (e.target === reportModal) closeReportModal();
-  });
-
   var studentForm = document.getElementById("student-form");
   var studentErrorBanner = document.getElementById("student-error-banner");
   var studentErrorText = document.getElementById("student-error-text");
