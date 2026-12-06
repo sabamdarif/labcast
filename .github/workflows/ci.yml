@@ -35,9 +35,8 @@ jobs:
       - run: uv run ruff check .
       - run: uv run pyright .
       - run: uv run mypy .
-      - run: uv run pytest
-      - run: uv run playwright install --with-deps chromium
-      - run: RUN_BROWSER_TESTS=1 uv run pytest tests/test_browser_auth.py
+      - run: uv run playwright install --with-deps chromium firefox
+      - run: RUN_BROWSER_TESTS=1 uv run pytest
 
   postgres:
     name: PostgreSQL account, concurrency, and queue tests
