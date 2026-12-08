@@ -275,10 +275,33 @@ inspect_starter()
     } : null));
     const answer = py.runPython(`
 import json
+import linecache
 import marshal
 import sys
+import traceback
+
+def labcast_format_error(error):
+    linecache.cache["student.py"] = (
+        len(labcast_source), None, labcast_source.splitlines(True), "student.py",
+    )
+    seen = set()
+    stack = [error]
+    while stack:
+        current = stack.pop()
+        if current is None or id(current) in seen:
+            continue
+        seen.add(id(current))
+        tb = current.__traceback__
+        while tb is not None and tb.tb_frame.f_code.co_filename != "student.py":
+            tb = tb.tb_next
+        current.__traceback__ = tb
+        stack.extend((current.__cause__, current.__context__))
+        if isinstance(getattr(current, "exceptions", None), tuple):
+            stack.extend(current.exceptions)
+    return "".join(traceback.format_exception(error)).rstrip()
 
 def labcast_run():
+  try:
     spec = json.loads(labcast_contract)
     student = {"__name__": "__main__"}
     exec(marshal.loads(bytes(labcast_bytes)), student)
@@ -334,6 +357,8 @@ def labcast_run():
         return result
     except ValueError as error:
         return contract_error(error)
+  except BaseException as error:
+    return json.dumps({"runtime_error": labcast_format_error(error)})
 
 try:
     labcast_answer = labcast_run()
@@ -349,6 +374,9 @@ labcast_answer
       const error = new Error(result.contract_error);
       error.contract = true;
       throw error;
+    }
+    if (result && "runtime_error" in result) {
+      throw new Error(result.runtime_error);
     }
     return result;
   };

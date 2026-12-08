@@ -230,7 +230,12 @@
     caseTabs(tabs, target, result.cases, (item) => {
       diagnostics();
       append(target, "p", "Case " + (item.index + 1) + " · " + item.status).className = "exam-case-status";
-      if (item.message) append(target, "p", item.message);
+      if (item.message) {
+        const group = append(target, "section", "");
+        group.className = "exam-value-group";
+        group.dataset.status = item.status;
+        append(group, "pre", item.message).className = "leetcode-box";
+      }
       if (config) {
         const cells = config.cases[item.index];
         values(target, "Constructor inputs", config.constructor, cells);

@@ -324,6 +324,18 @@ def test_browser_typed_case_panels(client, settings, browser_teacher, browser_pa
     second = page.locator("#testcase-tabs-container").get_by_role("tab", name="Case 2")
     assert second.get_attribute("aria-selected") == "true"
 
+    page.evaluate("source => window.monacoInstance.setValue(source)",
+                  "def solve(nums, target):\n    raise 1")
+    page.get_by_role("button", name="Run tests").click()
+    page.get_by_text("Case 1 · runtime", exact=True).wait_for()
+    traceback_text = page.locator("#result-case-detail pre.leetcode-box").first.inner_text()
+    assert 'File "student.py", line 2, in solve' in traceback_text
+    assert "raise 1" in traceback_text
+    assert "TypeError: exceptions must derive from BaseException" in traceback_text
+    assert "_pyodide" not in traceback_text
+    assert "labcast_run" not in traceback_text
+    assert "\n" in traceback_text
+
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.skipif(os.environ.get("RUN_BROWSER_TESTS") != "1", reason="Opt-in Chromium tests")

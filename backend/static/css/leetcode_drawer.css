@@ -445,9 +445,7 @@
   color: var(--success);
 }
 
-.exam-typed-drawer [data-status="failed"] > span,
-.exam-typed-drawer [data-status="error"] > span,
-.exam-typed-drawer [data-status="timeout"] > span {
+.exam-typed-drawer :is([data-status="failed"], [data-status="error"], [data-status="timeout"], [data-status="runtime"], [data-status="contract"]) > span {
   color: var(--error);
 }
 
@@ -483,8 +481,8 @@
   border-color: var(--success);
 }
 
-.exam-typed-drawer .leetcode-case-btn:is([data-status="failed"], [data-status="error"], [data-status="timeout"]),
-.exam-typed-drawer .exam-value-group:is([data-status="failed"], [data-status="error"], [data-status="timeout"]) .leetcode-box {
+.exam-typed-drawer .leetcode-case-btn:is([data-status="failed"], [data-status="error"], [data-status="timeout"], [data-status="runtime"], [data-status="contract"]),
+.exam-typed-drawer .exam-value-group:is([data-status="failed"], [data-status="error"], [data-status="timeout"], [data-status="runtime"], [data-status="contract"]) .leetcode-box {
   border-color: var(--error);
 }
 
