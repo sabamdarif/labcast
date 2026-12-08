@@ -3036,14 +3036,21 @@ body.student-workspace-active:not(.exam-workspace-active) .workspace-split {
 
 .editor-toolbar {
   background: var(--bg-surface);
+  align-items: flex-start;
 }
 
 .toolbar-left {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  flex-wrap: nowrap;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   min-width: 0;
+}
+
+.editor-toolbar .toolbar-left .btn,
+.editor-toolbar .toolbar-left .btn-group {
+  flex-shrink: 0;
 }
 
 .toolbar-right {
@@ -3051,6 +3058,7 @@ body.student-workspace-active:not(.exam-workspace-active) .workspace-split {
   align-items: center;
   gap: 0.5rem;
   flex-shrink: 0;
+  min-height: 2.25rem;
 }
 
 select.form-select-sm,
