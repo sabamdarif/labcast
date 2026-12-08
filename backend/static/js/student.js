@@ -354,6 +354,7 @@ async function connectViewer() {
         reason === LivekitClient.DisconnectReason.PARTICIPANT_REMOVED);
     if (isRemoved) {
       handleStudentBlocked("kicked");
+      refreshClassStatus().catch(() => {});
       return;
     }
     if (statusEl) statusEl.textContent = "Disconnected (refresh to reconnect).";
