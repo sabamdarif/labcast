@@ -132,6 +132,20 @@
 }
 
 .exam-markdown-box {
+  display: grid;
+  gap: 0.35rem;
+  min-inline-size: 0;
+}
+
+.exam-markdown-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.exam-markdown-surface {
   min-inline-size: 0;
   overflow: hidden;
   border: 1px solid var(--outline);
@@ -140,35 +154,32 @@
   color: var(--on-surface);
 }
 
-.exam-markdown-box:focus-within {
+.exam-markdown-surface:focus-within {
   border-color: var(--primary);
 }
 
-.exam-markdown-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  padding: 0.375rem;
-  border-block-end: 1px solid var(--outline-variant);
-  background: var(--surface-container);
-}
-
 .exam-markdown-toolbar .btn {
-  min-height: 44px;
-  min-width: 5rem;
-  border-radius: 0.5rem;
-  transition: border-radius var(--md-spring-default-spatial),
-    background-color var(--md-spring-fast-effects), color var(--md-spring-fast-effects);
+  height: auto;
+  min-height: 1.75rem;
+  padding: 0.3rem 0.7rem;
 }
 
-.exam-markdown-toolbar [aria-selected="true"] {
-  border-radius: 1.375rem;
+.exam-markdown-toolbar [aria-selected="true"],
+.exam-markdown-toolbar [aria-selected="true"]:hover {
+  border-radius: 0.875rem;
+  padding: 0.3rem 0.875rem;
   background: var(--secondary-container);
   color: var(--on-secondary-container);
+  font-weight: 600;
 }
 
-.exam-markdown-box textarea,
-.exam-markdown-box textarea:focus {
+.exam-markdown-toolbar .btn:active,
+.exam-markdown-toolbar .btn.m3-press-active {
+  border-radius: var(--shape-sm);
+}
+
+.exam-markdown-surface textarea,
+.exam-markdown-surface textarea:focus {
   display: block;
   min-height: 10rem;
   margin: 0;
@@ -179,7 +190,7 @@
   resize: vertical;
 }
 
-.exam-markdown-box textarea:focus-visible,
+.exam-markdown-surface textarea:focus-visible,
 .exam-markdown-preview:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -2px;

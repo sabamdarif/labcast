@@ -447,10 +447,14 @@
       "aria-labelledby": "author-preview-tab", tabindex: "0", hidden: "",
     });
     writePane.append(writing);
-    const toolbar = node("div", "", {class: "exam-markdown-toolbar", role: "tablist", "aria-label": "Markdown editor"});
+    const label = markdown.querySelector("label");
+    const header = node("div", "", {class: "exam-markdown-header"});
+    const toolbar = node("div", "", {
+      class: "exam-markdown-toolbar btn-group btn-group-xs", role: "tablist", "aria-label": "Markdown editor",
+    });
     const tabs = [
-      button("Write", () => selectMarkdownTab(0), "text"),
-      button("Preview", () => selectMarkdownTab(1), "text"),
+      button("Write", () => selectMarkdownTab(0), "xs"),
+      button("Preview", () => selectMarkdownTab(1), "xs"),
     ];
     const panes = [writePane, preview];
     function selectMarkdownTab(selected) {
@@ -474,8 +478,11 @@
       });
     });
     toolbar.append(...tabs);
+    header.append(label, toolbar);
+    const surface = node("div", "", {class: "exam-markdown-surface"});
+    surface.append(writePane, preview);
     const markdownBox = node("div", "", {class: "exam-markdown-box"});
-    markdownBox.append(toolbar, writePane, preview);
+    markdownBox.append(header, surface);
     markdown.append(markdownBox);
     selectMarkdownTab(0);
     editor.append(title, markdown);
