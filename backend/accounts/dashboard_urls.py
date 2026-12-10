@@ -43,8 +43,9 @@ urlpatterns = [
         name="batch-student-edit",
     ),
     path("batches/<int:pk>/ban/", batch_views.BanRollView.as_view(), name="batch-ban"),
+    path("batches/<int:pk>/unban/", batch_views.UnbanRollView.as_view(), name="batch-unban-post"),
     path(
-        "batches/<int:pk>/unban/<str:roll_number>/",
+        "batches/<int:pk>/unban/<path:roll_number>/",
         batch_views.UnbanRollView.as_view(),
         name="batch-unban",
     ),

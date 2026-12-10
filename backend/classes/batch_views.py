@@ -5,6 +5,8 @@
 Changing a roster email requires setup again without changing shared credentials.
 """
 
+from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
@@ -83,6 +85,19 @@ def _ingest(batch: Batch, upload) -> tuple[int, list[str], str]:
     return len(parsed.rows), parsed.warnings, ""
 
 
+def _flash_ingest(
+    request, saved: int, warnings: list[str], error: str, *, on_create: bool = False,
+) -> None:
+    if error:
+        prefix = "Batch created, but roster upload failed: " if on_create else ""
+        messages.error(request, f"{prefix}{error}")
+        return
+    if not on_create:
+        messages.success(request, f"Imported {saved} student{'s' if saved != 1 else ''}.")
+    for warning in warnings:
+        messages.warning(request, warning)
+
+
 class BatchListView(TeacherRequiredMixin, View):
     """Redirect to dashboard or handle batch creation."""
 
@@ -137,7 +152,8 @@ class BatchListView(TeacherRequiredMixin, View):
 
         upload = form.cleaned_data.get("roster")
         if upload:
-            _ingest(batch, upload)
+            saved, warnings, error = _ingest(batch, upload)
+            _flash_ingest(request, saved, warnings, error, on_create=True)
 
         return redirect("batch-detail", pk=batch.pk)
 
@@ -195,8 +211,10 @@ class BatchDetailView(TeacherRequiredMixin, View):
             },
         )
 
+    @transaction.atomic
     def post(self, request, pk):  # type: ignore[override]
         """Create a new class inside this batch and start it immediately."""
+        get_user_model().objects.select_for_update().get(pk=request.user.pk)
         batch = _teacher_batch(request, pk)
         active = LabClass.objects.filter(teacher=request.user, status=ClassStatus.ACTIVE).first()
         if active:
@@ -230,9 +248,8 @@ class BatchDetailView(TeacherRequiredMixin, View):
             subject=subject,
             academic_year=yr,
             semester=sem,
-            status=ClassStatus.ACTIVE,
-            started_at=now,
         )
+        cls.start()
         return redirect("classes:detail", code=cls.code)
 
 
@@ -243,10 +260,12 @@ class BatchRosterUploadView(TeacherRequiredMixin, View):
         batch = _teacher_batch(request, pk)
         form = RosterUploadForm(request.POST, request.FILES)
         if not form.is_valid():
-            return redirect("batch-detail", pk=batch.pk)
+            messages.error(request, "Select a valid CSV file to upload.")
+            return redirect(f"{reverse('batch-detail', kwargs={'pk': batch.pk})}#roster")
 
-        _ingest(batch, form.cleaned_data["roster"])
-        return redirect("batch-detail", pk=batch.pk)
+        saved, warnings, error = _ingest(batch, form.cleaned_data["roster"])
+        _flash_ingest(request, saved, warnings, error)
+        return redirect(f"{reverse('batch-detail', kwargs={'pk': batch.pk})}#roster")
 
 
 class BatchStudentDeleteView(TeacherRequiredMixin, View):
@@ -371,16 +390,20 @@ class BanRollView(TeacherRequiredMixin, View):
 class UnbanRollView(TeacherRequiredMixin, View):
     """Lift a ban."""
 
-    def post(self, request, pk, roll_number):  # type: ignore[override]
+    def post(self, request, pk, roll_number=None):  # type: ignore[override]
         batch = _teacher_batch(request, pk)
-        BannedRoll.unban(batch, roll_number)
+        target_roll = (
+            roll_number if roll_number is not None else request.POST.get("roll_number", "").strip()
+        )
+        if target_roll:
+            BannedRoll.unban(batch, target_roll)
         if _is_json_request(request):
             bans_count = BannedRoll.objects.filter(batch=batch).count()
             return JsonResponse(
                 {
                     "status": "ok",
                     "action": "unban",
-                    "roll_number": roll_number,
+                    "roll_number": target_roll,
                     "bans_count": bans_count,
                 }
             )

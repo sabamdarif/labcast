@@ -718,3 +718,84 @@ def test_batch_setup_link_ui_rendering(client):
     assert 'class="pin-banner-copy-btn"' in content
     assert 'data-action="copySetupUrl"' in content
 
+
+@pytest.mark.django_db
+def test_roster_upload_surfaces_errors_and_warnings(client):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    teacher = _teacher("roster_feedback_teacher")
+    batch = _batch(teacher)
+    client.force_login(teacher)
+
+    bad = SimpleUploadedFile(
+        "bad.csv", b"roll_number,name,email\nX01,Bob,not-an-email\n", "text/csv",
+    )
+    resp = client.post(
+        reverse("batch-roster-upload", kwargs={"pk": batch.pk}), {"roster": bad}, follow=True,
+    )
+    assert resp.status_code == 200
+    assert "invalid email address" in resp.content.decode().lower()
+
+    warn = SimpleUploadedFile(
+        "warn.csv", b"roll_number,name\nX01,Bob\nX02,\n", "text/csv",
+    )
+    resp_ok = client.post(
+        reverse("batch-roster-upload", kwargs={"pk": batch.pk}), {"roster": warn}, follow=True,
+    )
+    assert resp_ok.status_code == 200
+    html = resp_ok.content.decode()
+    assert "Imported 1 student." in html
+    assert "1 row(s) skipped" in html
+
+
+@pytest.mark.django_db
+def test_ban_and_unban_roll_with_slashes(client):
+    teacher = _teacher("slash_ban_teacher")
+    batch = _batch(teacher)
+    BatchStudent.objects.create(batch=batch, roll_number="21/CS/01", name="Slash Student")
+    client.force_login(teacher)
+
+    resp_ban = client.post(
+        reverse("batch-ban", kwargs={"pk": batch.pk}), {"roll_number": "21/CS/01"}, follow=True,
+    )
+    assert resp_ban.status_code == 200
+    assert BannedRoll.is_banned(batch, "21/CS/01")
+
+    resp_unban = client.post(
+        reverse("batch-unban-post", kwargs={"pk": batch.pk}),
+        {"roll_number": "21/CS/01"},
+        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+    )
+    assert resp_unban.status_code == 200
+    assert resp_unban.json()["roll_number"] == "21/CS/01"
+    assert not BannedRoll.is_banned(batch, "21/CS/01")
+
+    BannedRoll.ban(batch, "21/CS/01")
+    resp_path = client.post(
+        reverse("batch-unban", kwargs={"pk": batch.pk, "roll_number": "21/CS/01"}),
+    )
+    assert resp_path.status_code == 302
+    assert not BannedRoll.is_banned(batch, "21/CS/01")
+
+
+@pytest.mark.django_db
+def test_batch_detail_post_records_enrolled_roster_snapshot(client):
+    teacher = _teacher("snapshot_teacher")
+    batch = Batch.objects.create(teacher=teacher, name="2025-29")
+    enrolled = BatchStudent.objects.create(batch=batch, roll_number="S01", name="Enrolled")
+    BatchStudent.objects.create(
+        batch=batch, roll_number="S02", name="Dropped", is_enrolled=False,
+    )
+    client.force_login(teacher)
+
+    response = client.post(
+        reverse("batch-detail", kwargs={"pk": batch.pk}), {"subject": "Snapshot Lab"},
+    )
+    assert response.status_code == 302
+    cls = LabClass.objects.filter(batch=batch).latest("created_at")
+    assert cls.status == ClassStatus.ACTIVE
+    assert cls.roster_recorded is True
+    assert list(cls.enrolled_students.values_list("pk", flat=True)) == [enrolled.pk]
+
+
+

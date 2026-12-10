@@ -34,6 +34,12 @@ Batch management: student roster, classes, exams, and bans.
   </div>
 </div>
 
+{% if messages %}
+{% for message in messages %}
+<div class="alert alert-{{ message.tags|default:'info' }} mb-3" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</div>
+{% endfor %}
+{% endif %}
+
 <div class="manage-tabs">
   <button type="button" class="tab-btn active" id="tab-btn-classes" data-action="switchBatchTab" data-arg0="classes">
     <i class="fa-solid fa-tv"></i> Classes (<span id="classes-total-count">{{ classes|length }}</span>)
@@ -383,9 +389,9 @@ Batch management: student roster, classes, exams, and bans.
             <td class="text-sm">{{ ban.reason|default:"-" }}</td>
             <td class="text-sm text-muted">{{ ban.created_at|date:"Y-m-d H:i" }}</td>
             <td>
-              <form method="post" action="{% url 'batch-unban' batch.pk ban.roll_number %}"
+              <form method="post" action="{% url 'batch-unban-post' batch.pk %}"
                 class="inline-form batch-unban-form" data-roll="{{ ban.roll_number }}">
-                {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline">Unban</button>
+                {% csrf_token %}<input type="hidden" name="roll_number" value="{{ ban.roll_number }}"><button type="submit" class="btn btn-sm btn-outline">Unban</button>
               </form>
             </td>
           </tr>
@@ -854,7 +860,8 @@ Batch management: student roster, classes, exams, and bans.
           headers: {
             'X-Requested-With': 'XMLHttpRequest',
             'X-CSRFToken': csrf
-          }
+          },
+          body: new FormData(unbanForm)
         })
           .then(function (res) {
             if (!res.ok) throw new Error('Unban failed');

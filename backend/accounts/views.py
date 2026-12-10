@@ -184,9 +184,10 @@ class DashboardView(TeacherRequiredMixin, TemplateView):
         )
         upload = form.cleaned_data.get("roster")
         if upload:
-            from classes.batch_views import _ingest
+            from classes.batch_views import _flash_ingest, _ingest
 
-            _ingest(batch, upload)
+            saved, warnings, error = _ingest(batch, upload)
+            _flash_ingest(request, saved, warnings, error, on_create=True)
 
         return redirect("batch-detail", pk=batch.pk)
 
