@@ -345,6 +345,26 @@ def test_account_pages_share_controls_and_fit_mobile(
             page.screenshot(path=str(tmp_path / f"{route.replace(':', '-')}-{theme}-{width}.png"))
 
 
+def test_teacher_tables_fit_mobile_without_horizontal_overflow(
+    browser_teacher, browser_page, monkeypatch
+):
+    from classes.models import Batch, ClassStatus, LabClass
+
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    batch = Batch.objects.create(teacher=browser_teacher, name="CS Mobile 2026")
+    LabClass.objects.create(
+        teacher=browser_teacher, batch=batch, name="Mobile Overflow Regression",
+        status=ClassStatus.ENDED,
+    )
+    page, _, origin = browser_page
+    sign_in(page, origin, browser_teacher)
+    page.set_viewport_size({"width": 320, "height": 640})
+    for route in (reverse("dashboard"), reverse("batch-detail", args=[batch.pk])):
+        page.goto(origin + route)
+        page.wait_for_timeout(600)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 def test_practice_reuses_unchanged_checks_and_can_keep_editing(
     browser_teacher,
     browser_page,

@@ -1736,6 +1736,7 @@ code,
 
 /* Flat List Tables (no card per row, hairline dividers) */
 .table-wrap {
+  position: relative;
   overflow-x: auto;
 }
 
