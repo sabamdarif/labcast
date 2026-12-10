@@ -66,7 +66,12 @@ Read-only review with teacher-only grading, local test execution, and inline lin
   <section class="review-question-pane" aria-labelledby="review-question-title">
     <header class="review-pane-header">
       <h2 id="review-question-title">{{ question.title }}</h2>
-      <span class="review-status-pill" data-verdict="{{ selected_status|lower }}">{{ selected_status }}</span>
+      <div class="flex items-center gap-1">
+        {% if practice_url %}
+        <a href="{{ practice_url }}" class="btn btn-primary btn-sm">Practice</a>
+        {% endif %}
+        <span class="review-status-pill" data-verdict="{{ selected_status|lower }}">{{ selected_status }}</span>
+      </div>
     </header>
     <div class="review-question-body">
       {% if question.description_markdown %}

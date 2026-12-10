@@ -289,6 +289,8 @@ def test_missed_class_practice_and_confirmed_submission_date(classroom):
     assert live_result.context["marks"] == "Not submitted"
     assert b"Private draft" not in live_result.content
     assert b"Shown challenge" in live_result.content
+    practice = reverse("students:practice-submit", args=[room.code, shown.pk])
+    assert f'href="{practice}"'.encode() in live_result.content
     dashboard = reverse("students:dashboard")
     assert b"Legacy class" in student.get(dashboard).content
     missed = student.get(dashboard, {"attendance": "missed"}).content

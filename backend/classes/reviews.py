@@ -382,6 +382,10 @@ def _render_review(request, group, back, *, teacher):
         "token": group.token, "published": group.published, "ready": group.ready,
         "ended": group.ended,
         "first_pending_question_id": group.first_pending_question_id,
+        "practice_url": (
+            reverse("students:practice-submit", args=[group.room.code, question.pk])
+            if not teacher and not group.is_exam and question else ""
+        ),
         "marks": marks(len(group.answers), group.pending, group.correct, len(rows),
                        visible=teacher or group.published),
         "editor_data": {
